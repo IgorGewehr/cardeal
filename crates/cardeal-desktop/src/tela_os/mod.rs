@@ -21,6 +21,7 @@ mod nfse;
 mod nova;
 mod orcamento;
 mod pdf;
+mod rendimento;
 mod resultado;
 mod resumo;
 #[cfg(test)]
@@ -170,6 +171,8 @@ enum AbaOs {
     Orcamentos,
     /// A lista de compras: peças sem saldo ou encomendadas, de todas as OS.
     Compras,
+    /// Quanto as OS faturadas renderam (receita, custo, markup, lucro).
+    Rendimento,
 }
 
 /// Estado local da tela — sobrevive entre quadros, não entre reinícios.
@@ -263,6 +266,8 @@ pub struct EstadoTelaOs {
     nfse: nfse::NfseDaOsAberta,
     /// A NFC-e das peças da OS aberta (faturada).
     nfce_pecas: nfce_pecas::NfceDasPecasAberta,
+    /// A aba Rendimento.
+    rendimento: rendimento::EstadoRendimento,
     /// No diálogo de faturar: emitir a NFC-e das peças (`None` = ainda não leu a configuração).
     faturar_nfce: Option<bool>,
     /// No diálogo de faturar, com cartão e NFC-e: foi no débito (senão, crédito).
@@ -523,7 +528,7 @@ pub fn mostrar(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut E
                     crate::tela_orcamentos::abrir_novo(&mut estado.orc);
                 }
             }
-            AbaOs::Compras => {}
+            AbaOs::Compras | AbaOs::Rendimento => {}
         },
         |ui, estado| {
             let rotulo_compras = match estado.pecas_a_comprar.len() {
@@ -534,6 +539,7 @@ pub fn mostrar(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut E
                 (AbaOs::Ordens, "Ordens de serviço"),
                 (AbaOs::Orcamentos, "Orçamentos"),
                 (AbaOs::Compras, rotulo_compras.as_str()),
+                (AbaOs::Rendimento, "Rendimento"),
             ])
             .selecionada(estado.aba)
             .mostrar(ui)
@@ -541,6 +547,9 @@ pub fn mostrar(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut E
                 estado.aba = nova;
                 if nova == AbaOs::Compras {
                     estado.estrutura_compras.carregar(motor, sessao);
+                }
+                if nova == AbaOs::Rendimento {
+                    estado.rendimento.carregar(motor, sessao);
                 }
             }
             ui.add_space(Espaco::E16);
@@ -561,6 +570,7 @@ pub fn mostrar(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut E
                     crate::tela_orcamentos::corpo(ui, motor, sessao, &mut estado.orc);
                 }
                 AbaOs::Compras => aba_compras(ui, estado),
+                AbaOs::Rendimento => rendimento::aba(ui, motor, sessao, &mut estado.rendimento),
             }
         },
     );
@@ -586,6 +596,7 @@ pub fn mostrar(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut E
         AbaOs::Orcamentos => {
             crate::tela_orcamentos::dialogos(ui.ctx(), motor, sessao, &mut estado.orc);
         }
+        AbaOs::Rendimento => {}
     }
 
     confirmacoes(ui.ctx(), motor, sessao, estado);

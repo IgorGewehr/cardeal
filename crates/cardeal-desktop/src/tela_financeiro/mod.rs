@@ -18,7 +18,7 @@ mod contas;
 mod custos;
 mod dfc_mensal;
 mod dre;
-mod exportar;
+pub(crate) mod exportar;
 mod fluxo;
 mod grupo;
 mod importacao;

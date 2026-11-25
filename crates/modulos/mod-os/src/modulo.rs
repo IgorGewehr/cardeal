@@ -74,6 +74,7 @@ impl Modulo for ModuloOs {
             .consulta::<MargemDaOrdem>("os.margem_da_ordem.v1")
             .consulta::<crate::MargemPrevistaDaOrdem>("os.margem_prevista_da_ordem.v1")
             .consulta::<crate::ReceitaPorProduto>("os.receita_por_produto.v1")
+            .consulta::<crate::RendimentoDasOrdens>("os.rendimento_das_ordens.v1")
             .consulta::<UltimoPrecoDaPeca>("os.ultimo_preco_da_peca.v1")
             .consulta::<BuscarDetalheOrdem>("os.buscar_detalhe_ordem.v1")
             .consulta::<OrdensAguardandoAprovacao>("os.ordens_aguardando_aprovacao.v1")

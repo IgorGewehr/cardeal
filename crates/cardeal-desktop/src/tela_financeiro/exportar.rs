@@ -14,7 +14,7 @@ use cardeal_planilha::{Aba as AbaPlanilha, Celula, Planilha};
 
 /// O conteúdo de uma célula.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) enum Valor {
+pub(crate) enum Valor {
     Texto(String),
     Dinheiro(Dinheiro),
     Data(Data),
@@ -22,7 +22,7 @@ pub(super) enum Valor {
 }
 
 impl Valor {
-    pub(super) fn texto(t: impl Into<String>) -> Self {
+    pub(crate) fn texto(t: impl Into<String>) -> Self {
         Self::Texto(t.into())
     }
 
@@ -50,14 +50,14 @@ impl Valor {
 
 /// Uma coluna: o título, o peso na largura e se é número (à direita).
 #[derive(Debug, Clone)]
-pub(super) struct Coluna {
-    pub(super) titulo: String,
-    pub(super) peso: f32,
-    pub(super) numero: bool,
+pub(crate) struct Coluna {
+    pub(crate) titulo: String,
+    pub(crate) peso: f32,
+    pub(crate) numero: bool,
 }
 
 impl Coluna {
-    pub(super) fn texto(titulo: &str, peso: f32) -> Self {
+    pub(crate) fn texto(titulo: &str, peso: f32) -> Self {
         Self {
             titulo: titulo.to_owned(),
             peso,
@@ -65,7 +65,7 @@ impl Coluna {
         }
     }
 
-    pub(super) fn numero(titulo: &str, peso: f32) -> Self {
+    pub(crate) fn numero(titulo: &str, peso: f32) -> Self {
         Self {
             titulo: titulo.to_owned(),
             peso,
@@ -76,14 +76,14 @@ impl Coluna {
 
 /// Uma linha: as células, em negrito (cabeçalho de grupo, total) e o recuo da primeira coluna.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Linha {
-    pub(super) celulas: Vec<Valor>,
-    pub(super) destaque: bool,
-    pub(super) recuo: u8,
+pub(crate) struct Linha {
+    pub(crate) celulas: Vec<Valor>,
+    pub(crate) destaque: bool,
+    pub(crate) recuo: u8,
 }
 
 impl Linha {
-    pub(super) const fn nova(celulas: Vec<Valor>) -> Self {
+    pub(crate) const fn nova(celulas: Vec<Valor>) -> Self {
         Self {
             celulas,
             destaque: false,
@@ -91,12 +91,12 @@ impl Linha {
         }
     }
 
-    pub(super) const fn destaque(mut self) -> Self {
+    pub(crate) const fn destaque(mut self) -> Self {
         self.destaque = true;
         self
     }
 
-    pub(super) const fn recuo(mut self, n: u8) -> Self {
+    pub(crate) const fn recuo(mut self, n: u8) -> Self {
         self.recuo = n;
         self
     }
@@ -104,24 +104,24 @@ impl Linha {
 
 /// Uma tabela (uma seção do PDF, uma aba da planilha).
 #[derive(Debug, Clone)]
-pub(super) struct Tabela {
-    pub(super) titulo: String,
-    pub(super) nota: Option<String>,
-    pub(super) colunas: Vec<Coluna>,
-    pub(super) linhas: Vec<Linha>,
+pub(crate) struct Tabela {
+    pub(crate) titulo: String,
+    pub(crate) nota: Option<String>,
+    pub(crate) colunas: Vec<Coluna>,
+    pub(crate) linhas: Vec<Linha>,
 }
 
 /// O relatório: título, subtítulo (o período, os filtros) e as tabelas.
 #[derive(Debug, Clone)]
-pub(super) struct Relatorio {
-    pub(super) titulo: String,
-    pub(super) subtitulo: String,
-    pub(super) tabelas: Vec<Tabela>,
+pub(crate) struct Relatorio {
+    pub(crate) titulo: String,
+    pub(crate) subtitulo: String,
+    pub(crate) tabelas: Vec<Tabela>,
 }
 
 impl Relatorio {
     /// Os bytes do PDF, com o cabeçalho da empresa.
-    pub(super) fn pdf(&self, motor: &Motor) -> Result<Vec<u8>, String> {
+    pub(crate) fn pdf(&self, motor: &Motor) -> Result<Vec<u8>, String> {
         let ident = motor.identidade_visual().unwrap_or_default();
         let empresa = IdentidadeEmpresa {
             nome_fantasia: ident.nome_fantasia,
@@ -171,7 +171,7 @@ impl Relatorio {
     }
 
     /// Os bytes do `.xlsx`: uma aba por tabela, o cabeçalho em negrito e congelado.
-    pub(super) fn xlsx(&self) -> Vec<u8> {
+    pub(crate) fn xlsx(&self) -> Vec<u8> {
         let mut planilha = Planilha::nova();
         for t in &self.tabelas {
             let nome: String = t.titulo.chars().take(31).collect();
@@ -207,7 +207,7 @@ impl Relatorio {
     }
 
     /// "Contas a pagar - 05-11-2026.pdf": o título e o subtítulo, sem o que o Windows recusa.
-    pub(super) fn nome_de_arquivo(&self, extensao: &str) -> String {
+    pub(crate) fn nome_de_arquivo(&self, extensao: &str) -> String {
         let bruto = format!("{} - {}", self.titulo, self.subtitulo);
         let limpo: String = bruto
             .chars()
@@ -244,7 +244,7 @@ fn gravar_e_abrir(ui: &egui::Ui, destino: &Path, bytes: &[u8]) {
 
 /// Os botões "Exportar PDF" e "Exportar Excel". O relatório só é montado no clique; a pessoa
 /// escolhe onde gravar e o arquivo abre em seguida.
-pub(super) fn botoes(ui: &mut egui::Ui, motor: &Motor, montar: impl FnOnce() -> Relatorio) {
+pub(crate) fn botoes(ui: &mut egui::Ui, motor: &Motor, montar: impl FnOnce() -> Relatorio) {
     let pdf = ui
         .add(Botao::secundario("Exportar PDF").pequeno())
         .clicked();

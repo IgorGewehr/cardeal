@@ -110,6 +110,7 @@ fn sessao_completa(empresa: Id) -> Sessao {
         "os.ordem.ver",
         "os.ordem.cancelar",
         "os.ordem.reabrir",
+        "os.margem.ver",
     ] {
         papel = papel.com_permissao(p);
     }
@@ -3537,4 +3538,102 @@ fn desfaturar_respeita_a_nota_fiscal_que_impede() {
     // Nada mudou: o faturamento continua valendo.
     assert_eq!(lancamentos_vivos_da_os(&arm, empresa), 1);
     assert_eq!(conta_titulos(&arm, empresa), 1);
+}
+
+#[test]
+fn rendimento_das_ordens_soma_receita_custo_da_peca_e_markup() {
+    let (_dir, arm, empresa) = base();
+    let d = Despachante::construir(&[&ModuloClientes, &ModuloEstoque, &ModuloOs]).unwrap();
+    let s = sessao_completa(empresa);
+    let amb = ambiente(empresa);
+    let (cliente, produto, local) = cliente_produto_local_com_saldo(
+        &d,
+        &arm,
+        &s,
+        &amb,
+        Quantidade::unidades(5),
+        Preco::reais(90),
+    );
+    let (os, _) = os_com_peca_aplicada(
+        &d,
+        &arm,
+        &s,
+        &amb,
+        cliente,
+        produto,
+        local,
+        Preco::reais(180),
+    );
+    let _: Id = cmd(
+        &d,
+        &arm,
+        &s,
+        &amb,
+        "os.montar_orcamento.v1",
+        &MontarOrcamentoOs {
+            ordem_servico: os,
+            item: ItemOrcamentoNovo::MaoDeObra {
+                descricao: "Troca de tela".to_string(),
+                valor: Dinheiro::reais(70),
+                tecnico: Id::novo(),
+                horas: None,
+            },
+        },
+    );
+    faturar(&d, &arm, &s, &amb, os);
+
+    let hoje = cardeal_kernel::Data::hoje(cardeal_kernel::Fuso::BRASILIA);
+    let r: mod_os::RendimentoDoPeriodo = postcard::from_bytes(
+        &d.executar_consulta(
+            "os.rendimento_das_ordens.v1",
+            &carga(&mod_os::RendimentoDasOrdens {
+                periodo: cardeal_kernel::Periodo::novo(hoje.mais_dias(-1), hoje.mais_dias(1)),
+            }),
+            &s,
+            &amb,
+            arm.leitor(),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(r.ordens.len(), 1);
+    let o = &r.ordens[0];
+    assert_eq!(o.cliente, "Cliente Teste");
+    assert_eq!(o.receita_pecas, Dinheiro::reais(180));
+    assert_eq!(
+        o.custo_pecas,
+        Dinheiro::reais(90),
+        "o custo em que a peça saiu do estoque"
+    );
+    assert_eq!(o.receita_mao_de_obra, Dinheiro::reais(70));
+    assert_eq!(o.receita(), Dinheiro::reais(250));
+    assert_eq!(
+        o.markup_pecas(),
+        Some(cardeal_kernel::Percentual::de_str("200").unwrap())
+    );
+    assert_eq!(o.lucro(), o.receita() - o.custo() - o.encargos);
+    assert_eq!(r.totais.ordens, 1);
+    assert_eq!(r.totais.receita(), Dinheiro::reais(250));
+    assert_eq!(r.totais.ticket_medio(), Some(Dinheiro::reais(250)));
+    assert_eq!(r.pecas.len(), 1);
+    assert_eq!(r.pecas[0].custo, Dinheiro::reais(90));
+    assert_eq!(r.pecas[0].lucro(), Dinheiro::reais(90));
+    // A entrada foi manual, não por nota de compra: não há "última compra".
+    assert!(r.pecas[0].ultimo_custo_de_compra.is_none());
+
+    // Fora do período, nada.
+    let vazio: mod_os::RendimentoDoPeriodo = postcard::from_bytes(
+        &d.executar_consulta(
+            "os.rendimento_das_ordens.v1",
+            &carga(&mod_os::RendimentoDasOrdens {
+                periodo: cardeal_kernel::Periodo::novo(hoje.mais_dias(-30), hoje.mais_dias(-20)),
+            }),
+            &s,
+            &amb,
+            arm.leitor(),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert!(vazio.ordens.is_empty());
 }

@@ -1056,3 +1056,37 @@ fn escolher_sugestao_respeita_a_ordem() {
     assert_eq!(escolher_sugestao(None, None, u.clone()), u);
     assert_eq!(escolher_sugestao(None, None, None), None);
 }
+
+#[test]
+fn rendimento_mostra_a_os_faturada_com_as_somas() {
+    let mut c = cenario();
+    com_mao_de_obra_de_300(&mut c);
+    let os = c.estado.detalhe.as_ref().expect("detalhe").ordem.clone();
+    c.estado.dlg = Dlg::faturar();
+    if let Dlg::Faturar(p) = &mut c.estado.dlg {
+        p.condicao.a_prazo = true;
+        p.condicao.parcelas = "1".to_owned();
+        p.condicao.primeiro_vencimento = Data::hoje(Fuso::BRASILIA).mais_dias(30).to_string();
+        p.condicao.intervalo_dias = "30".to_owned();
+    }
+    faturar_os(&c.ctx, &c.motor, &c.sessao, &mut c.estado, &os);
+    c.estado.dlg = Dlg::Fechado;
+    c.estado.aba = AbaOs::Rendimento;
+    let ctx = egui::Context::default();
+    cardeal_ui::tokens::instalar_fontes(&ctx);
+    cardeal_ui::tokens::instalar_estilo(&ctx, cardeal_ui::tokens::Tema::Claro);
+    for _ in 0..2 {
+        let _ = ctx.run(egui::RawInput::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                mostrar(ui, &c.motor, &c.sessao, &mut c.estado);
+            });
+        });
+    }
+    let r = &c.estado.rendimento;
+    assert!(r.erro().is_none(), "{:?}", r.erro());
+    assert_eq!(r.totais().ordens, 1);
+    assert_eq!(
+        r.totais().receita(),
+        "300,00".parse::<Dinheiro>().expect("valor")
+    );
+}

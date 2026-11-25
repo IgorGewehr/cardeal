@@ -48,7 +48,7 @@ pub fn tabela_custo_hora(conexao: &Connection, empresa: Id) -> Resultado<TabelaC
 
 /// Os segundos apontados (encerrados) de cada técnico numa OS.
 #[cfg(feature = "sqlite")]
-fn segundos_por_tecnico(conexao: &Connection, ordem: Id) -> Resultado<HashMap<Id, i64>> {
+pub(super) fn segundos_por_tecnico(conexao: &Connection, ordem: Id) -> Resultado<HashMap<Id, i64>> {
     let mut stmt = conexao
         .prepare(
             "SELECT tecnico, SUM(fim - inicio) FROM os_apontamento_tempo

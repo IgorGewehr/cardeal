@@ -59,9 +59,11 @@ impl No {
                 }
                 Event::Text(t) => {
                     if let Some(atual) = pilha.last_mut() {
-                        atual
-                            .texto
-                            .push_str(&t.unescape().map(std::borrow::Cow::into_owned).unwrap_or_default());
+                        atual.texto.push_str(
+                            &t.unescape()
+                                .map(std::borrow::Cow::into_owned)
+                                .unwrap_or_default(),
+                        );
                     }
                 }
                 Event::CData(t) => {

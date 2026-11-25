@@ -25,6 +25,7 @@ use crate::repositorio::{
 mod listagem;
 mod margem;
 mod receita;
+mod rendimento;
 pub use listagem::{ItemListaOrdem, ListarOrdens};
 pub use margem::CustosHora;
 pub use margem::{
@@ -32,6 +33,9 @@ pub use margem::{
     MargemPrevistaDaOrdem,
 };
 pub use receita::ReceitaPorProduto;
+pub use rendimento::{
+    RendimentoDaOs, RendimentoDaPeca, RendimentoDasOrdens, RendimentoDoPeriodo, TotaisDoRendimento,
+};
 
 /// Busca uma ordem de serviço pelo id.
 ///
