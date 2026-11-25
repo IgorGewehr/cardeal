@@ -28,6 +28,7 @@ enum Aba {
     Impressao,
     Aparencia,
     Acesso,
+    Backup,
 }
 
 /// Estado local da tela de Configurações.
@@ -166,6 +167,7 @@ pub fn mostrar(
                 Aba::Impressao => secao_impressao(ui, motor, sessao, estado),
                 Aba::Aparencia => secao_aparencia(ui, tema),
                 Aba::Acesso => secao_acesso(ui, motor, sessao, estado),
+                Aba::Backup => secao_backup(ui, sessao),
             }
         },
     );
@@ -178,6 +180,7 @@ fn abas(ui: &mut egui::Ui, estado: &mut EstadoTelaSettings) {
         (Aba::Impressao, "Impressão"),
         (Aba::Aparencia, "Aparência"),
         (Aba::Acesso, "Usuários e acesso"),
+        (Aba::Backup, "Cópia de segurança"),
     ])
     .selecionada(estado.aba)
     .mostrar(ui)
@@ -461,6 +464,128 @@ fn secao_impressao(
             impressora::secao(ui, pode, bobina, &mut estado.impressora_local);
         });
     }
+}
+
+/// A cópia de segurança automática da base local ([`crate::backup_local`]).
+fn secao_backup(ui: &mut egui::Ui, sessao: &Sessao) {
+    cartao(ui, |ui| {
+        ui.add(Rotulo::titulo_secao("Cópia de segurança"));
+        ui.add_space(Espaco::E8);
+        let Some(dados) = crate::backup_local::pasta_de_dados() else {
+            ui.add(
+                Rotulo::campo(
+                    "Esta instalação usa o servidor: a cópia de segurança é feita por ele.",
+                )
+                .quebravel(),
+            );
+            return;
+        };
+        ui.add(
+            Rotulo::apoio(
+                "A base é copiada sozinha ao abrir o programa e a cada meia hora, quando algo \
+                 mudou. A cópia no computador volta um erro; a da pasta externa (pendrive, HD \
+                 externo ou a pasta do Google Drive) sobrevive se o computador estragar.",
+            )
+            .quebravel(),
+        );
+        ui.add_space(Espaco::E12);
+        let situacao = crate::backup_local::situacao();
+        dado(
+            ui,
+            "Última cópia",
+            situacao
+                .ultima_copia
+                .as_deref()
+                .unwrap_or("nenhuma nesta sessão (a base não mudou desde a anterior)"),
+        );
+        if let Some(e) = &situacao.erro {
+            ui.add(
+                Rotulo::interface(e.clone())
+                    .quebravel()
+                    .cor(ui.cores().negativo),
+            );
+        }
+        dado(
+            ui,
+            "No computador",
+            &crate::backup_local::pasta_local(&dados)
+                .display()
+                .to_string(),
+        );
+        let externa = crate::backup_local::pasta_externa(&dados);
+        dado(
+            ui,
+            "Pasta externa",
+            &externa.as_ref().map_or_else(
+                || "nenhuma — escolha uma".to_owned(),
+                |p| p.display().to_string(),
+            ),
+        );
+        ui.add_space(Espaco::E12);
+        let pode = sessao.concede("empresa.usuarios.gerenciar");
+        ui.horizontal(|ui| {
+            if ui
+                .add(Botao::primario("Escolher pasta externa").habilitado(pode))
+                .clicked()
+            {
+                if let Some(pasta) = rfd::FileDialog::new().pick_folder() {
+                    match crate::backup_local::definir_pasta_externa(&dados, Some(&pasta)) {
+                        Ok(()) => {
+                            crate::backup_local::rodar_agora();
+                            notificar(ui.ctx(), Notificacao::sucesso("Pasta externa escolhida"));
+                        }
+                        Err(e) => notificar(ui.ctx(), Notificacao::erro(e.to_string())),
+                    }
+                }
+            }
+            if externa.is_some()
+                && ui
+                    .add(Botao::fantasma("Parar de copiar para ela").habilitado(pode))
+                    .clicked()
+            {
+                if let Err(e) = crate::backup_local::definir_pasta_externa(&dados, None) {
+                    notificar(ui.ctx(), Notificacao::erro(e.to_string()));
+                }
+            }
+            if ui.add(Botao::secundario("Copiar agora")).clicked() {
+                let s = crate::backup_local::rodar_agora();
+                match s.erro {
+                    Some(e) => notificar(ui.ctx(), Notificacao::aviso(e)),
+                    None => notificar(ui.ctx(), Notificacao::sucesso("Cópia em dia")),
+                }
+            }
+        });
+        ui.add_space(Espaco::E16);
+        ui.add(Rotulo::sobrelinha("Chave do cofre"));
+        ui.add_space(Espaco::E4);
+        ui.add(
+            Rotulo::apoio(
+                "O certificado digital, o CSC e a chave da API fiscal ficam cifrados com a chave \
+                 do cofre, que não vai na cópia (quem pegasse a pasta levaria o certificado). \
+                 Guarde uma cópia dela num lugar separado — sem ela, a base restaurada em outro \
+                 computador abre, mas esses três precisam ser cadastrados de novo.",
+            )
+            .quebravel(),
+        );
+        ui.add_space(Espaco::E8);
+        if ui
+            .add(Botao::secundario("Salvar a chave do cofre…").habilitado(pode))
+            .clicked()
+        {
+            if let Some(destino) = rfd::FileDialog::new()
+                .set_file_name("cofre.chave")
+                .save_file()
+            {
+                match crate::backup_local::salvar_chave_do_cofre(&dados, &destino) {
+                    Ok(()) => notificar(ui.ctx(), Notificacao::sucesso("Chave do cofre salva")),
+                    Err(e) => notificar(
+                        ui.ctx(),
+                        Notificacao::erro("Não deu para salvar a chave").detalhe(e.to_string()),
+                    ),
+                }
+            }
+        }
+    });
 }
 
 fn secao_aparencia(ui: &mut egui::Ui, tema: &mut Tema) {

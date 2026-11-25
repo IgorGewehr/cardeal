@@ -280,7 +280,12 @@ mesmo código, só o bloco de identificação muda.
 4. **Reincidência dentro do prazo de garantia nunca cobra peça/mão de obra cobertas** — a nova OS
    nasce vinculada e o item correspondente já entra com `coberto_garantia = Sim`.
 5. **Cancelamento de OS não fatura, mas peça já aplicada precisa de estorno explícito** (devolução ao
-   estoque) — nunca fica um consumo órfão sem contrapartida.
+   estoque) — nunca fica um consumo órfão sem contrapartida. **Reabrir** a OS cancelada devolve essas
+   peças ao orçamento (2026-11-25): faturar as tira do estoque de novo, com o custo do dia.
+6. **Desfaturar** (2026-11-25) estorna todo lançamento do faturamento pela origem — também o só-CMV
+   da OS de garantia, que não tem título — e é barrado pela nota fiscal viva da OS (NFS-e ou NFC-e
+   das peças autorizada ou a caminho: cancele a nota antes). A NFC-e das peças que não saiu é
+   anulada e o número inutilizado pela fila.
 
 ## 12. Comportamento offline
 

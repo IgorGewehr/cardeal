@@ -139,6 +139,8 @@ fn cargo_build_release(raiz: &Path, pular: bool) -> Result<()> {
 /// só sem arte no menu) e avisa claramente em vez de falhar.
 fn encontrar_icone(raiz: &Path) -> Option<PathBuf> {
     [
+        // A marca do app é o Lunno (a janela já usa este ícone, `LOGO_PNG` no desktop).
+        "assets/marca/lunno-icone-256.png",
         "assets/marca/cardeal-icone-256.png",
         "assets/marca/cardeal-icone-512.png",
         "packaging/linux/icon.png",

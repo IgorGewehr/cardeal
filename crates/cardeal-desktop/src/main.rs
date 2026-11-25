@@ -15,6 +15,7 @@
 )]
 
 mod aviso_defasados;
+mod backup_local;
 mod compras_fundo;
 mod comprovante;
 mod danfce;
@@ -705,6 +706,7 @@ impl App {
         .and_then(|m| Ok(m.com_recursos(cardeal_distribuicao::recursos(&diretorio_de_dados())?)));
         match aberto {
             Ok(motor) => {
+                backup_local::iniciar(caminho_da_base(), diretorio_de_dados());
                 let precisa_config = motor.precisa_de_configuracao_inicial().unwrap_or(true);
                 self.motor = Some(motor);
                 self.tela = if precisa_config {

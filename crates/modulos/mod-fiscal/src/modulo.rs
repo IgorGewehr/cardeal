@@ -34,6 +34,7 @@ impl Modulo for ModuloFiscal {
             .comando::<InstalarCertificado>("fiscal.instalar_certificado.v1")
             .comando::<RemoverCertificado>("fiscal.remover_certificado.v1")
             .comando::<DefinirAmbienteFiscal>("fiscal.definir_ambiente.v1")
+            .comando::<crate::comandos::DefinirChaveDaApiFiscal>("fiscal.definir_chave_da_api.v1")
             .consulta::<SituacaoFiscal>("fiscal.situacao.v1")
             .consulta::<StatusDaSefaz>("fiscal.status_sefaz.v1")
             .comando::<ConfigurarNfce>("fiscal.configurar_nfce.v1")
@@ -55,6 +56,10 @@ impl Modulo for ModuloFiscal {
             .comando::<crate::nfse::EmitirNfseDaOs>("fiscal.emitir_nfse_da_os.v1")
             .consulta::<crate::nfse::NfseDaOs>("fiscal.nfse_da_os.v1")
             .comando::<crate::nfse::CancelarNfse>("fiscal.cancelar_nfse.v1")
+            .comando::<crate::nfce_os::EmitirNfceDasPecasDaOs>(
+                "fiscal.emitir_nfce_das_pecas_da_os.v1",
+            )
+            .consulta::<crate::nfce_os::NfceDasPecasDaOs>("fiscal.nfce_das_pecas_da_os.v1")
             .comando::<crate::devolucao_venda::EmitirNfeDaDevolucaoDeVenda>(
                 "fiscal.emitir_nfe_da_devolucao_de_venda.v1",
             )

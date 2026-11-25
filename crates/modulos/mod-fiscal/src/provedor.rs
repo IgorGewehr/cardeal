@@ -22,6 +22,8 @@ pub struct ProvedorFiscal {
     fabrica: Box<Fabrica>,
     /// A NFS-e do padrão nacional sai direto na Sefin Nacional (ADR-0020) — não no simulado.
     nfse_nacional: bool,
+    /// A instalação tem a chave do `sefaz-api` (variável de ambiente).
+    com_chave: bool,
 }
 
 impl std::fmt::Debug for ProvedorFiscal {
@@ -37,6 +39,7 @@ impl ProvedorFiscal {
         let config = Arc::new(config);
         Self {
             nfse_nacional: true,
+            com_chave: true,
             nome: format!("sefaz-api ({}) + NFS-e nacional direta", config.url),
             fabrica: Box::new(move |certificado, ambiente| {
                 Ok(Box::new(ApiFiscalHttp::novo(
@@ -53,6 +56,7 @@ impl ProvedorFiscal {
     pub fn simulado(porta: Arc<FiscalSimulado>) -> Self {
         Self {
             nfse_nacional: false,
+            com_chave: true,
             nome: "simulado".into(),
             fabrica: Box::new(move |_, _| Ok(Box::new(Arc::clone(&porta)))),
         }
@@ -65,6 +69,7 @@ impl ProvedorFiscal {
     pub fn nao_configurado() -> Self {
         Self {
             nfse_nacional: true,
+            com_chave: false,
             nome: "sem sefaz-api (só NFS-e nacional direta)".into(),
             fabrica: Box::new(|_, _| {
                 Err(Erro::de_dominio(&ErroModuloFiscal::ProvedorNaoConfigurado))
@@ -83,6 +88,34 @@ impl ProvedorFiscal {
     #[must_use]
     pub fn nome(&self) -> &str {
         &self.nome
+    }
+
+    /// A instalação já fala com o `sefaz-api` sozinha (chave na variável de ambiente, ou o
+    /// simulado) — sem precisar da chave da empresa.
+    #[must_use]
+    pub const fn tem_chave(&self) -> bool {
+        self.com_chave
+    }
+
+    /// A porta com a chave do `sefaz-api` que a empresa cadastrou (Configurações › Fiscal) — a
+    /// instalação local, sem variável de ambiente. No simulado, a chave não muda nada.
+    ///
+    /// # Errors
+    /// Como [`Self::porta`].
+    pub fn porta_com_chave(
+        &self,
+        certificado: CertificadoA1,
+        ambiente: AmbienteFiscal,
+        chave: Option<String>,
+    ) -> Resultado<Box<dyn PortaFiscal>> {
+        match chave {
+            Some(token) if self.nfse_nacional => Self::sefaz_api(ConfigApiFiscal::nova(
+                ConfigApiFiscal::url_do_ambiente(),
+                token,
+            ))
+            .porta(certificado, ambiente),
+            _ => self.porta(certificado, ambiente),
+        }
     }
 
     /// A porta para um certificado e um ambiente.
@@ -176,6 +209,23 @@ pub fn porta_da_empresa_no_ambiente(
         pfx: Segredo::novo(segredo.pfx.clone()),
         senha: Segredo::novo(segredo.senha.clone()),
     };
+    let chave = match crate::sql::chave_da_api_selada(c, ctx.empresa)? {
+        Some(chave_selada) => {
+            let chave_aberta = cofre
+                .abrir(&chave_selada, &contexto_da_chave(ctx.empresa))
+                .map_err(|e| Erro::de_dominio(&e))?;
+            Some(String::from_utf8_lossy(chave_aberta.expor()).into_owned())
+        }
+        None => None,
+    };
     ctx.recurso::<ProvedorFiscal>()?
-        .porta(certificado, ambiente)
+        .porta_com_chave(certificado, ambiente, chave)
+}
+
+/// O contexto do selado da chave do `sefaz-api` da empresa.
+#[cfg(feature = "sqlite")]
+pub(crate) fn contexto_da_chave(empresa: cardeal_kernel::Id) -> Vec<u8> {
+    let mut c = b"fiscal.api/".to_vec();
+    c.extend_from_slice(&empresa.em_bytes());
+    c
 }

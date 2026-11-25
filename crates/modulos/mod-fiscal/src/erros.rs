@@ -41,7 +41,7 @@ pub enum ErroModuloFiscal {
     DadosFiscaisIncompletos,
 
     /// Esta instalação não tem a chave da API fiscal.
-    #[error("A API fiscal não está configurada nesta instalação (variável CARDEAL_FISCAL_TOKEN) — fale com o suporte")]
+    #[error("A API fiscal não está configurada: informe a chave do sefaz-api em Configurações › Fiscal › Conexão (ou a variável CARDEAL_FISCAL_TOKEN)")]
     ProvedorNaoConfigurado,
 }
 

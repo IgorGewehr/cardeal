@@ -158,3 +158,65 @@ impl Comando for DefinirAmbienteFiscal {
         crate::sql::gravar_ambiente(uow.conexao(), ctx.empresa, self.ambiente)
     }
 }
+
+/// Guarda (ou, com `None`, apaga) a chave do `sefaz-api` da empresa, selada pelo cofre — a
+/// instalação local fala com a emissão sem variável de ambiente. A chave da empresa vale mais
+/// que a da instalação (`CARDEAL_FISCAL_TOKEN`).
+#[derive(Clone, Serialize, Deserialize)]
+pub struct DefinirChaveDaApiFiscal {
+    /// A chave; `None` apaga a guardada.
+    pub chave: Option<String>,
+}
+
+impl std::fmt::Debug for DefinirChaveDaApiFiscal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DefinirChaveDaApiFiscal")
+            .field("chave", &self.chave.as_ref().map(|_| "[oculta]"))
+            .finish()
+    }
+}
+
+impl Drop for DefinirChaveDaApiFiscal {
+    fn drop(&mut self) {
+        if let Some(c) = self.chave.as_mut() {
+            zeroize::Zeroize::zeroize(c);
+        }
+    }
+}
+
+impl Comando for DefinirChaveDaApiFiscal {
+    type Saida = bool;
+    const PERMISSAO: &'static str = "fiscal.configurar";
+    const RISCO: Risco = Risco::Alto;
+    const AUDITA: bool = true;
+
+    #[cfg(feature = "sqlite")]
+    fn executar(self, ctx: &Ctx, uow: &mut UnidadeDeTrabalho) -> Resultado<bool> {
+        use cardeal_kernel::{CodigoErro, Erro};
+        use cardeal_storage::Cofre;
+
+        let chave = self
+            .chave
+            .as_deref()
+            .map(str::trim)
+            .filter(|c| !c.is_empty());
+        let selada = match chave {
+            Some(c) => {
+                if c.len() > 512 || c.chars().any(char::is_whitespace) {
+                    return Err(Erro::novo(
+                        CodigoErro::VALOR_INVALIDO,
+                        "A chave da API fiscal é um código sem espaços (até 512 caracteres)",
+                    )
+                    .no_campo("chave"));
+                }
+                Some(ctx.recurso::<Cofre>()?.selar(
+                    c.as_bytes(),
+                    &crate::provedor::contexto_da_chave(ctx.empresa),
+                ))
+            }
+            None => None,
+        };
+        crate::sql::gravar_chave_da_api(uow.conexao(), ctx.empresa, selada.as_deref())?;
+        Ok(selada.is_some())
+    }
+}

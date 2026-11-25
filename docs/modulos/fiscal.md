@@ -501,6 +501,22 @@ totais, e item a item o CFOP, a unidade, o ICMS, o ST, o IPI, o PIS e a COFINS).
   como substituto), o E500 (IPI de quem é indústria), o CT-e (bloco D) e ajustes (E111). Não conferido no PVA
   desta máquina: o contador valida.
 
+### 7.x NFC-e das peças da OS (2026-11-25)
+
+`mod_fiscal::nfce_os`. As peças cobradas (aplicadas, não estornadas, com preço) da OS faturada saem
+numa NFC-e; a mão de obra, na NFS-e. **Uma por faturamento**: `origem_modulo = "os_pecas"`,
+`origem_id` = o lançamento do faturamento; `fiscal_os_pecas` (v14) guarda a OS e o meio de pagamento
+para o reenvio remontar. `fiscal.emitir_nfce_das_pecas_da_os.v1` (meio `None` = crédito loja, a
+prazo), `fiscal.nfce_das_pecas_da_os.v1`. A opção `nfce_nas_os` (Configurações › Fiscal) deixa o
+diálogo de faturar já marcado. O desfaturamento da OS consulta `notas_fiscais_da_os()` (recurso
+injetado pela distribuição).
+
+### 7.y A chave do `sefaz-api` da empresa (2026-11-25)
+
+`fiscal.definir_chave_da_api.v1` guarda a chave selada pelo cofre (`fiscal_configuracao.
+api_chave_selada`, contexto `fiscal.api/<empresa>`); `porta_da_empresa_no_ambiente` a usa antes da
+`CARDEAL_FISCAL_TOKEN`. A instalação local não precisa de variável de ambiente.
+
 ## 8. Telas
 
 Configurações › **Fiscal**: pendências no topo; dados fiscais do emitente; certificado (titular, CNPJ,

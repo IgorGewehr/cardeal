@@ -22,6 +22,9 @@ use crate::documento::{DocumentoResumo, EstadoDocumento, ResumoFiscal};
 pub struct ConfiguracaoNfce {
     /// Emitir NFC-e automaticamente a cada venda do PDV.
     pub emitir_nas_vendas: bool,
+    /// Ao faturar a OS, emitir a NFC-e das peças cobradas (a tela já vem marcada).
+    #[serde(default)]
+    pub emitir_nas_os: bool,
     /// A série.
     pub serie: u32,
     /// O próximo número da série, no ambiente atual.
@@ -39,6 +42,9 @@ pub struct ConfiguracaoNfce {
 pub struct ConfigurarNfce {
     /// Emitir a cada venda do PDV.
     pub emitir_nas_vendas: bool,
+    /// Ao faturar a OS, emitir a NFC-e das peças cobradas.
+    #[serde(default)]
+    pub emitir_nas_os: bool,
     /// A série (1 a 889).
     pub serie: u32,
     /// O próximo número no ambiente atual (≥ 1, e acima do maior já usado).
@@ -53,6 +59,7 @@ impl std::fmt::Debug for ConfigurarNfce {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ConfigurarNfce")
             .field("emitir_nas_vendas", &self.emitir_nas_vendas)
+            .field("emitir_nas_os", &self.emitir_nas_os)
             .field("serie", &self.serie)
             .field("proximo_numero", &self.proximo_numero)
             .field("csc_id", &self.csc_id)
@@ -397,7 +404,7 @@ pub(crate) mod sqlite {
     use crate::sql_documento as sqld;
 
     pub(crate) const ORIGEM_PDV: &str = "pdv";
-    const MODELO: ModeloFiscal = ModeloFiscal::Nfce;
+    pub(crate) const MODELO: ModeloFiscal = ModeloFiscal::Nfce;
 
     fn contexto_csc(empresa: Id) -> Vec<u8> {
         let mut c = b"fiscal.csc/".to_vec();
@@ -439,10 +446,10 @@ pub(crate) mod sqlite {
             .map(str::trim)
             .filter(|t| !t.is_empty());
         let tera_token = token.is_some() || atual.csc_selado.is_some();
-        if cmd.emitir_nas_vendas && (csc_id.is_empty() || !tera_token) {
+        if (cmd.emitir_nas_vendas || cmd.emitir_nas_os) && (csc_id.is_empty() || !tera_token) {
             return Err(Erro::novo(
                 CodigoErro::CAMPO_OBRIGATORIO,
-                "Para emitir NFC-e nas vendas, informe o CSC (identificador e token) da SEFAZ",
+                "Para emitir NFC-e, informe o CSC (identificador e token) da SEFAZ",
             )
             .no_campo("csc_id"));
         }
@@ -475,6 +482,7 @@ pub(crate) mod sqlite {
             csc_id,
             selado.as_deref(),
         )?;
+        sqld::gravar_nfce_nas_os(c, ctx.empresa, cmd.emitir_nas_os)?;
         sqld::definir_proximo(
             c,
             ctx.empresa,
@@ -491,6 +499,7 @@ pub(crate) mod sqlite {
         let ambiente = crate::sql::ambiente(c, ctx.empresa)?;
         Ok(ConfiguracaoNfce {
             emitir_nas_vendas: g.emitir,
+            emitir_nas_os: g.nas_os,
             serie: g.serie,
             proximo_numero: sqld::proximo_numero(c, ctx.empresa, MODELO, g.serie, ambiente)?,
             csc_id: g.csc_id.unwrap_or_default(),
@@ -629,7 +638,7 @@ pub(crate) mod sqlite {
         Ok((cupom.total, nota))
     }
 
-    fn consumidor(c: &Connection, cliente: Id) -> Resultado<Option<Consumidor>> {
+    pub(crate) fn consumidor(c: &Connection, cliente: Id) -> Resultado<Option<Consumidor>> {
         let documento = mod_clientes::documentos_da_pessoa(c, cliente)?
             .into_iter()
             .find_map(|d| match d.tipo {
@@ -651,7 +660,7 @@ pub(crate) mod sqlite {
     }
 
     /// O que falta na instalação para transmitir (certificado, CSC).
-    fn pendencias_de_configuracao(ctx: &Ctx, c: &Connection) -> Resultado<Vec<String>> {
+    pub(crate) fn pendencias_de_configuracao(ctx: &Ctx, c: &Connection) -> Resultado<Vec<String>> {
         let mut p = Vec::new();
         if crate::sql::certificado(c, ctx.empresa)?.is_none() {
             p.push("o certificado digital A1 não está instalado (Configurações › Fiscal)".into());
@@ -750,6 +759,17 @@ pub(crate) mod sqlite {
         }
         let (total, blob, motivo) = if origem_modulo == ORIGEM_PDV {
             let (total, nota) = montar_do_cupom(
+                ctx,
+                uow,
+                resumo.origem,
+                resumo.serie,
+                resumo.numero,
+                resumo.ambiente,
+            )?;
+            let (blob, motivo) = blob_ou_motivo(nota)?;
+            (total, blob, motivo)
+        } else if origem_modulo == crate::nfce_os::ORIGEM_OS_PECAS {
+            let (total, nota) = crate::nfce_os::sqlite::montar(
                 ctx,
                 uow,
                 resumo.origem,

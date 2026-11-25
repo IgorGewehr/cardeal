@@ -151,6 +151,21 @@ impl ItemPeca {
         self.estornada = true;
         Ok(())
     }
+
+    /// A peça que voltou ao estoque (cancelamento) passa a ser só orçada de novo — chamado ao
+    /// reabrir a OS. Sem isso, a OS reaberta cobraria a peça sem tirá-la do estoque nem
+    /// lançar o custo (e não daria para aplicá-la de novo). Devolve se mudou algo.
+    pub fn voltar_ao_orcamento(&mut self) -> bool {
+        if !self.estornada {
+            return false;
+        }
+        self.aplicada = false;
+        self.estornada = false;
+        self.custo_unitario = Preco::ZERO;
+        self.local = None;
+        self.lote = None;
+        true
+    }
 }
 
 /// Um item de mão de obra no orçamento de uma ordem de serviço.

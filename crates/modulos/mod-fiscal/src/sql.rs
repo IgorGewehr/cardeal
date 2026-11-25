@@ -83,6 +83,34 @@ pub(crate) fn selado(c: &Connection, empresa: Id) -> Resultado<Option<Vec<u8>>> 
     .map_err(falha)
 }
 
+/// A chave do `sefaz-api` da empresa, selada (`None`: usa a da instalação, se houver).
+pub(crate) fn chave_da_api_selada(c: &Connection, empresa: Id) -> Resultado<Option<Vec<u8>>> {
+    Ok(c.query_row(
+        "SELECT api_chave_selada FROM fiscal_configuracao WHERE empresa = ?1",
+        [empresa.em_bytes().as_slice()],
+        |r| r.get::<_, Option<Vec<u8>>>(0),
+    )
+    .optional()
+    .map_err(falha)?
+    .flatten())
+}
+
+/// Grava (ou, com `None`, apaga) a chave do `sefaz-api` da empresa, já selada.
+pub(crate) fn gravar_chave_da_api(
+    c: &Connection,
+    empresa: Id,
+    selada: Option<&[u8]>,
+) -> Resultado<()> {
+    c.execute(
+        "INSERT INTO fiscal_configuracao (empresa, ambiente, api_chave_selada)
+         VALUES (?1, 'homologacao', ?2)
+         ON CONFLICT(empresa) DO UPDATE SET api_chave_selada = excluded.api_chave_selada",
+        rusqlite::params![empresa.em_bytes().as_slice(), selada],
+    )
+    .map(|_| ())
+    .map_err(falha)
+}
+
 /// Remove o certificado da empresa. Devolve se havia um.
 pub(crate) fn remover_certificado(c: &Connection, empresa: Id) -> Resultado<bool> {
     c.execute(

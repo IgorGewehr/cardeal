@@ -14,9 +14,9 @@ use cardeal_storage::{
 };
 use mod_empresa::{DadosFiscais, DefinirDadosFiscaisEmpresa, EnderecoFiscal, ModuloEmpresa};
 use mod_fiscal::{
-    AmbienteFiscal, CertificadoResumo, DefinirAmbienteFiscal, InstalarCertificado, ModeloFiscal,
-    ModuloFiscal, PendenciaFiscal, ProvedorFiscal, RemoverCertificado, SituacaoFiscal,
-    SituacaoFiscalDaEmpresa, StatusDaSefaz, StatusSefaz,
+    AmbienteFiscal, CertificadoResumo, DefinirAmbienteFiscal, DefinirChaveDaApiFiscal,
+    InstalarCertificado, ModeloFiscal, ModuloFiscal, PendenciaFiscal, ProvedorFiscal,
+    RemoverCertificado, SituacaoFiscal, SituacaoFiscalDaEmpresa, StatusDaSefaz, StatusSefaz,
 };
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -378,6 +378,52 @@ fn recursos_ausentes_ou_de_outra_instalacao() {
     let erro = m.status().unwrap_err();
     assert_eq!(erro.codigo, CodigoErro::ESTADO_INVALIDO);
     assert!(erro.mensagem.contains("CARDEAL_FISCAL_TOKEN"));
+    assert!(erro.mensagem.contains("Configurações › Fiscal"));
+    let s = m.situacao();
+    assert!(!s.api_fiscal && !s.chave_da_empresa);
+
+    // A chave do sefaz-api cadastrada na empresa (instalação local, sem variável): guardada
+    // selada, e a situação passa a mostrar a API configurada. Com espaço, recusada.
+    let invalida: Result<bool, _> = m.executar(
+        "fiscal.definir_chave_da_api.v1",
+        &DefinirChaveDaApiFiscal {
+            chave: Some("abc def".into()),
+        },
+    );
+    assert_eq!(invalida.unwrap_err().campo.as_deref(), Some("chave"));
+    let guardada: bool = m
+        .executar(
+            "fiscal.definir_chave_da_api.v1",
+            &DefinirChaveDaApiFiscal {
+                chave: Some(" chave-secreta-123 ".into()),
+            },
+        )
+        .unwrap();
+    assert!(guardada);
+    let s = m.situacao();
+    assert!(s.api_fiscal && s.chave_da_empresa);
+    let em_claro = m
+        .arm
+        .leitor()
+        .consultar(|c| {
+            c.query_row(
+                "SELECT COUNT(*) FROM fiscal_configuracao
+                 WHERE instr(CAST(api_chave_selada AS TEXT), 'chave-secreta') > 0",
+                [],
+                |r| r.get::<_, i64>(0),
+            )
+            .map_err(|e| cardeal_storage::ErroArmazenamento::Sqlite(e.to_string()))
+        })
+        .unwrap();
+    assert_eq!(em_claro, 0, "a chave nunca fica em claro na base");
+    let apagada: bool = m
+        .executar(
+            "fiscal.definir_chave_da_api.v1",
+            &DefinirChaveDaApiFiscal { chave: None },
+        )
+        .unwrap();
+    assert!(!apagada);
+    assert!(!m.situacao().chave_da_empresa);
 
     // Sem cofre: não instala.
     m.ambiente = m.com_recursos(Recursos::novo());

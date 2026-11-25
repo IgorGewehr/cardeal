@@ -58,6 +58,15 @@ impl ConfigApiFiscal {
         }
     }
 
+    /// A URL do `sefaz-api`: [`Self::VAR_URL`] ou a publicada.
+    #[must_use]
+    pub fn url_do_ambiente() -> String {
+        std::env::var(Self::VAR_URL)
+            .ok()
+            .filter(|u| !u.trim().is_empty())
+            .unwrap_or_else(|| Self::URL_PADRAO.to_string())
+    }
+
     /// A configuração do ambiente do processo: [`Self::VAR_TOKEN`] obrigatória,
     /// [`Self::VAR_URL`] opcional. `None` sem chave — o fiscal fica no simulado.
     #[must_use]

@@ -1871,6 +1871,8 @@ fn aviso_do_certificado_vencendo_na_visao_pede_a_configuracao_fiscal() {
         certificado: None,
         ambiente: mod_fiscal::AmbienteFiscal::Producao,
         pendencias: vec![mod_fiscal::PendenciaFiscal::CertificadoVencendo { dias: 9 }],
+        api_fiscal: true,
+        chave_da_empresa: false,
     });
     let ctx = egui::Context::default();
     cardeal_ui::tokens::instalar_fontes(&ctx);

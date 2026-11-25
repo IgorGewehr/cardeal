@@ -1015,6 +1015,38 @@ WhatsApp, classificação de extrato, NCM por NLP), microsserviços/AWS/Postgres
   anualização do RBT12 foi feita em 2026-10-26); o PDV só avisa preço abaixo do mínimo de empate (etiqueta "abaixo do mínimo" na linha do
   cupom, depois do desconto); não bloqueia a venda e não é o painel de margem completo.
 
+### 1.13 Sessão 2026-11-25 — Pronto para a produção num PC (auditoria + correções)
+
+Auditoria antes do uso real (notas de compra da SEFAZ, NFC-e/NFS-e, certificado, OS). O fiscal
+estava sólido; a OS tinha três erros de dinheiro/estoque, e a instalação local dependia de variável
+de ambiente e não tinha backup. Feito:
+
+- **OS — desfaturar estorna o custo da OS de garantia.** O lançamento do faturamento é achado pela
+  origem (`mod_os::lancamentos_do_faturamento`), não pelo título: a OS de valor zero com peça (só
+  CMV, sem título) não lançava mais o custo duas vezes ao refaturar.
+- **OS — reabrir a cancelada devolve a peça ao orçamento** (`ItemPeca::voltar_ao_orcamento`): antes
+  ela continuava cobrada, sem sair do estoque nem ter custo, e não dava para aplicá-la de novo.
+- **OS — desfaturar respeita as notas fiscais** (recurso `mod_os::NotasFiscaisDaOs`, montado pelo
+  `mod-fiscal` em `nfce_os::notas_fiscais_da_os` e injetado pela distribuição — a OS não depende do
+  fiscal): NFS-e ou NFC-e autorizada (ou a caminho) impede; a NFC-e que não saiu é anulada e a fila
+  inutiliza o número.
+- **NFC-e das peças da OS** (`mod_fiscal::nfce_os`, migração fiscal v14): uma NFC-e por faturamento
+  (a origem é o lançamento), pela fila do PDV, com o cliente como consumidor e a forma de pagamento
+  do faturamento. Configurações › Fiscal › NFC-e: "Emitir ao faturar a OS" deixa a caixa marcada no
+  diálogo de faturar (o usuário desmarca); a OS faturada tem o painel "NFC-e das peças" (emitir com
+  a forma de pagamento, DANFCE, emitir de novo, cancelar).
+- **Chave do `sefaz-api` pela tela** (`fiscal.definir_chave_da_api.v1`, selada pelo cofre, vale mais
+  que `CARDEAL_FISCAL_TOKEN`): Configurações › Fiscal › Conexão. A situação fiscal diz se há chave.
+- **Backup automático no desktop** (`cardeal-desktop/src/backup_local.rs`, sobre
+  `cardeal_storage::copiar_se_mudou`, que saiu do servidor): ao abrir e a cada 30 min, se a base
+  mudou, em `<dados>/backup` (48 cópias) e na pasta externa escolhida (60). A chave do cofre não vai
+  junto; Configurações › Cópia de segurança salva uma cópia dela à parte.
+- **Pacote:** o `.rpm` sai como Lunno (nome e ícone) e pede `openssl-libs` (a NFS-e nacional).
+
+Não verificado (pede o certificado e a empresa reais): a primeira NFC-e/NFS-e autorizada em
+produção e a busca DF-e contra o Ambiente Nacional. O `infRespTec` da primeira contingência sem
+nenhuma nota autorizada antes ainda pede `CARDEAL_RESP_TEC_*`.
+
 ## 2. Decisão estratégica registrada: por que Rust, não C#/.NET
 
 Em 2026-09-02 avaliamos um projeto irmão do mesmo autor, **SistemaX** (`../sistemax`), um ERP

@@ -90,6 +90,8 @@ pub struct EstadoFiscal {
     pub trocando: bool,
     /// O último teste de conexão, por modelo.
     pub teste: Vec<(ModeloFiscal, Result<StatusSefaz, String>)>,
+    /// A chave do `sefaz-api` digitada (nunca volta da base: vazio = manter a guardada).
+    pub chave_api: String,
     pub erro: Option<String>,
     /// O formulário da NFC-e.
     pub nfce: FormNfce,
@@ -106,6 +108,8 @@ pub struct EstadoFiscal {
 #[derive(Default, Clone)]
 pub struct FormNfce {
     pub emitir: bool,
+    /// Ao faturar a OS, a NFC-e das peças já vem marcada.
+    pub emitir_nas_os: bool,
     pub serie: String,
     pub proximo: String,
     pub csc_id: String,
@@ -118,6 +122,7 @@ impl FormNfce {
     fn de(c: &ConfiguracaoNfce) -> Self {
         Self {
             emitir: c.emitir_nas_vendas,
+            emitir_nas_os: c.emitir_nas_os,
             serie: c.serie.to_string(),
             proximo: c.proximo_numero.to_string(),
             csc_id: c.csc_id.clone(),
@@ -169,6 +174,7 @@ pub fn salvar_nfce(motor: &Motor, sessao: &Sessao, estado: &mut EstadoFiscal) ->
         .and_then(|(serie, proximo_numero)| {
             let comando = ConfigurarNfce {
                 emitir_nas_vendas: f.emitir,
+                emitir_nas_os: f.emitir_nas_os,
                 serie,
                 proximo_numero,
                 csc_id: f.csc_id.trim().to_string(),
@@ -613,10 +619,10 @@ fn secao_nfce(
     );
     let mut salvar = false;
     cartao(ui, |ui| {
-        ui.add(Rotulo::titulo_secao("NFC-e nas vendas do PDV"));
+        ui.add(Rotulo::titulo_secao("NFC-e"));
         ui.add_space(Espaco::E4);
         ui.add(Rotulo::apoio(
-            "Ligada, cada venda finalizada vira NFC-e na hora e vai para a SEFAZ em segundo plano — a venda não espera. Sem internet, a nota espera na fila.",
+            "Nas vendas do PDV: ligada, cada venda finalizada vira NFC-e na hora e vai para a SEFAZ em segundo plano — a venda não espera. Sem internet, a nota espera na fila.",
         ));
         ui.add_space(Espaco::E12);
         ui.horizontal(|ui| {
@@ -628,6 +634,32 @@ fn secao_nfce(
                 };
                 if ui.add_enabled(pode_configurar, b).clicked() {
                     f.emitir = valor;
+                }
+            }
+        });
+        ui.add_space(Espaco::E12);
+        ui.add(Rotulo::sobrelinha("Peças da ordem de serviço"));
+        ui.add_space(Espaco::E4);
+        ui.add(
+            Rotulo::apoio(
+                "Ligada, faturar a OS já vem marcado para emitir a NFC-e das peças cobradas (a mão \
+                 de obra sai na NFS-e). Em cada OS dá para desmarcar, e emitir depois pela OS.",
+            )
+            .quebravel(),
+        );
+        ui.add_space(Espaco::E4);
+        ui.horizontal(|ui| {
+            for (valor, rotulo) in [
+                (true, "Emitir ao faturar a OS"),
+                (false, "Só quando eu pedir"),
+            ] {
+                let b = if f.emitir_nas_os == valor {
+                    Botao::primario(rotulo).pequeno()
+                } else {
+                    Botao::fantasma(rotulo).pequeno()
+                };
+                if ui.add_enabled(pode_configurar, b).clicked() {
+                    f.emitir_nas_os = valor;
                 }
             }
         });
@@ -719,6 +751,75 @@ fn secao_conexao(
         ui.add(Rotulo::apoio(
             "Em homologação as notas não têm valor fiscal. Passe para produção depois de emitir notas de teste.",
         ));
+        ui.add_space(Espaco::E16);
+        ui.add(Rotulo::sobrelinha("Chave da API fiscal (sefaz-api)"));
+        ui.add_space(Espaco::E4);
+        let (api, da_empresa) = estado
+            .situacao
+            .as_ref()
+            .map_or((false, false), |s| (s.api_fiscal, s.chave_da_empresa));
+        ui.add(
+            Rotulo::apoio(match (api, da_empresa) {
+                (_, true) => "Guardada nesta empresa (cifrada). Deixe em branco para manter.",
+                (true, false) => "Esta instalação já tem a chave (variável de ambiente).",
+                (false, false) => {
+                    "Sem a chave, só a NFS-e do padrão nacional sai: NFC-e, NF-e e a busca das \
+                     notas de compra precisam dela."
+                }
+            })
+            .quebravel(),
+        );
+        ui.add_space(Espaco::E4);
+        ui.add(
+            Campo::novo("Chave", &mut estado.chave_api)
+                .senha(true)
+                .marcador(if da_empresa {
+                    "guardada"
+                } else {
+                    "a chave recebida do suporte"
+                }),
+        );
+        ui.add_space(Espaco::E4);
+        let mut chave = None;
+        ui.horizontal(|ui| {
+            if ui
+                .add_enabled(
+                    pode_configurar && !estado.chave_api.trim().is_empty(),
+                    Botao::primario("Salvar chave").pequeno(),
+                )
+                .clicked()
+            {
+                chave = Some(Some(estado.chave_api.trim().to_owned()));
+            }
+            if da_empresa
+                && ui
+                    .add_enabled(pode_configurar, Botao::fantasma("Remover chave").pequeno())
+                    .clicked()
+            {
+                chave = Some(None);
+            }
+        });
+        if let Some(chave) = chave {
+            match motor.executar(
+                sessao,
+                "fiscal.definir_chave_da_api.v1",
+                &mod_fiscal::DefinirChaveDaApiFiscal { chave },
+            ) {
+                Ok(guardada) => {
+                    estado.chave_api.clear();
+                    estado.carregar(motor, sessao);
+                    notificar(
+                        ui.ctx(),
+                        Notificacao::sucesso(if guardada {
+                            "Chave da API fiscal guardada — teste a conexão"
+                        } else {
+                            "Chave da API fiscal removida"
+                        }),
+                    );
+                }
+                Err(e) => notificar(ui.ctx(), Notificacao::erro(e.mensagem)),
+            }
+        }
         ui.add_space(Espaco::E16);
         if ui.add(Botao::secundario("Testar conexão")).clicked() {
             testar_conexao(motor, sessao, estado);

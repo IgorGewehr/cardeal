@@ -3219,3 +3219,322 @@ fn listagem_paginada_de_os_busca_pelo_nome_do_cliente_no_servidor() {
         .all(|i| i.cliente_nome.as_deref() == Some("João Açúcar")));
     assert_eq!(listar("#7", PedidoPagina::primeira(10)).itens.len(), 1);
 }
+
+// ------------------------------------------------------------------ desfaturar e reabrir sem
+// custo dobrado nem peça fantasma (auditoria de 2026-11-25)
+
+/// Executa um comando e devolve a saída já decodificada.
+fn cmd<T: serde::de::DeserializeOwned>(
+    d: &Despachante,
+    arm: &Armazenamento,
+    s: &Sessao,
+    amb: &Ambiente,
+    nome: &str,
+    v: &impl serde::Serialize,
+) -> T {
+    postcard::from_bytes(
+        &d.executar_comando(nome, &carga(v), s, amb, arm.escritor())
+            .unwrap(),
+    )
+    .unwrap()
+}
+
+/// Os lançamentos do faturamento da OS que valem (nem estornados, nem estornos).
+fn lancamentos_vivos_da_os(arm: &Armazenamento, empresa: Id) -> i64 {
+    arm.leitor()
+        .consultar(|c| {
+            c.query_row(
+                "SELECT COUNT(*) FROM razao_lancamento
+                 WHERE empresa = ?1 AND origem_modulo = 'os' AND estado <> 'Estornado'
+                   AND estorna IS NULL",
+                [empresa.em_bytes().as_slice()],
+                |r| r.get(0),
+            )
+            .map_err(|e| ErroArmazenamento::Sqlite(e.to_string()))
+        })
+        .unwrap()
+}
+
+/// Abre uma OS com uma peça (cobrada por `preco`), aplica a peça e devolve (os, item).
+#[allow(clippy::too_many_arguments)]
+fn os_com_peca_aplicada(
+    d: &Despachante,
+    arm: &Armazenamento,
+    s: &Sessao,
+    amb: &Ambiente,
+    cliente: Id,
+    produto: Id,
+    local: Id,
+    preco: Preco,
+) -> (Id, Id) {
+    let os: OrdemServicoAberta = cmd(
+        d,
+        arm,
+        s,
+        amb,
+        "os.abrir_ordem_servico.v1",
+        &AbrirOrdemServico {
+            cliente,
+            equipamento: "Notebook".to_string(),
+            defeito_relatado: "Tela quebrada".to_string(),
+            tecnico_responsavel: Id::novo(),
+            garantia_dias: 90,
+            ficha: mod_os::FichaEntrada::default(),
+        },
+    );
+    let ordem_servico = os.ordem_servico;
+    let item_peca: Id = cmd(
+        d,
+        arm,
+        s,
+        amb,
+        "os.montar_orcamento.v1",
+        &MontarOrcamentoOs {
+            ordem_servico,
+            item: ItemOrcamentoNovo::Peca {
+                produto,
+                quantidade: Quantidade::unidades(1),
+                preco_unitario: preco,
+            },
+        },
+    );
+    let _: () = cmd(
+        d,
+        arm,
+        s,
+        amb,
+        "os.enviar_para_aprovacao.v1",
+        &EnviarParaAprovacao { ordem_servico },
+    );
+    let _: () = cmd(
+        d,
+        arm,
+        s,
+        amb,
+        "os.aprovar_orcamento.v1",
+        &AprovarOrcamentoOs {
+            ordem_servico,
+            identificacao_aprovador: "Cliente Teste".to_string(),
+        },
+    );
+    let _: () = cmd(
+        d,
+        arm,
+        s,
+        amb,
+        "os.iniciar_execucao.v1",
+        &IniciarExecucao { ordem_servico },
+    );
+    let _: PecaFoiAplicada = cmd(
+        d,
+        arm,
+        s,
+        amb,
+        "os.aplicar_peca.v1",
+        &AplicarPeca {
+            ordem_servico,
+            item_peca,
+            local,
+            lote: None,
+        },
+    );
+    (ordem_servico, item_peca)
+}
+
+fn faturar(d: &Despachante, arm: &Armazenamento, s: &Sessao, amb: &Ambiente, os: Id) {
+    let _: OrdemServicoFaturada = cmd(
+        d,
+        arm,
+        s,
+        amb,
+        "os.faturar_ordem_servico.v1",
+        &FaturarOrdemServico {
+            ordem_servico: os,
+            parcelas: 1,
+            primeiro_vencimento: cardeal_kernel::Data::de_dias(20_000),
+            intervalo_dias: 0,
+            pago_no_ato: None,
+        },
+    );
+}
+
+#[test]
+fn desfaturar_os_de_garantia_estorna_o_custo_e_refaturar_nao_dobra() {
+    let (_dir, arm, empresa) = base();
+    let d = Despachante::construir(&[&ModuloClientes, &ModuloEstoque, &ModuloOs]).unwrap();
+    let s = sessao_completa(empresa);
+    let amb = ambiente(empresa);
+    let (cliente, produto, local) = cliente_produto_local_com_saldo(
+        &d,
+        &arm,
+        &s,
+        &amb,
+        Quantidade::unidades(5),
+        Preco::reais(90),
+    );
+    // Garantia: nada cobrado, mas a peça (custo 90) saiu do estoque.
+    let (os, _) = os_com_peca_aplicada(&d, &arm, &s, &amb, cliente, produto, local, Preco::ZERO);
+    faturar(&d, &arm, &s, &amb, os);
+    assert_eq!(lancamentos_vivos_da_os(&arm, empresa), 1);
+
+    let desfeita: OrdemServicoDesfaturada = cmd(
+        &d,
+        &arm,
+        &s,
+        &amb,
+        "os.desfaturar_ordem_servico.v1",
+        &DesfaturarOrdemServico { ordem_servico: os },
+    );
+    assert!(desfeita.titulo.is_none());
+    // O custo da peça lançado no faturamento foi estornado junto.
+    assert_eq!(lancamentos_vivos_da_os(&arm, empresa), 0);
+
+    faturar(&d, &arm, &s, &amb, os);
+    assert_eq!(lancamentos_vivos_da_os(&arm, empresa), 1);
+    // A peça saiu do estoque uma vez só.
+    assert_eq!(saldo_disponivel(&arm, produto), Quantidade::unidades(4));
+}
+
+#[test]
+fn cancelar_reabrir_e_faturar_tira_a_peca_do_estoque_de_novo_e_lanca_o_custo() {
+    let (_dir, arm, empresa) = base();
+    let d = Despachante::construir(&[&ModuloClientes, &ModuloEstoque, &ModuloOs]).unwrap();
+    let s = sessao_completa(empresa);
+    let amb = ambiente(empresa);
+    let (cliente, produto, local) = cliente_produto_local_com_saldo(
+        &d,
+        &arm,
+        &s,
+        &amb,
+        Quantidade::unidades(5),
+        Preco::reais(90),
+    );
+    let (os, _) = os_com_peca_aplicada(
+        &d,
+        &arm,
+        &s,
+        &amb,
+        cliente,
+        produto,
+        local,
+        Preco::reais(160),
+    );
+    assert_eq!(saldo_disponivel(&arm, produto), Quantidade::unidades(4));
+
+    let _: OrdemServicoCancelada = cmd(
+        &d,
+        &arm,
+        &s,
+        &amb,
+        "os.cancelar_ordem_servico.v1",
+        &CancelarOrdemServico { ordem_servico: os },
+    );
+    assert_eq!(saldo_disponivel(&arm, produto), Quantidade::unidades(5));
+
+    let _: () = cmd(
+        &d,
+        &arm,
+        &s,
+        &amb,
+        "os.reabrir_ordem_servico.v1",
+        &ReabrirOrdemServico { ordem_servico: os },
+    );
+    // A peça voltou ao estoque: na OS reaberta ela é de novo só orçada.
+    let detalhe: DetalheOrdem = postcard::from_bytes::<Option<DetalheOrdem>>(
+        &d.executar_consulta(
+            "os.buscar_detalhe_ordem.v1",
+            &carga(&BuscarDetalheOrdem { ordem_servico: os }),
+            &s,
+            &amb,
+            arm.leitor(),
+        )
+        .unwrap(),
+    )
+    .unwrap()
+    .unwrap();
+    assert!(!detalhe.itens_peca[0].aplicada);
+    assert!(!detalhe.itens_peca[0].estornada);
+    assert_eq!(detalhe.ordem.valor_total, Dinheiro::reais(160));
+
+    // Faturar cobra a peça e a tira do estoque de novo, com o custo no lançamento.
+    let faturada: OrdemServicoFaturada = cmd(
+        &d,
+        &arm,
+        &s,
+        &amb,
+        "os.faturar_ordem_servico.v1",
+        &FaturarOrdemServico {
+            ordem_servico: os,
+            parcelas: 1,
+            primeiro_vencimento: cardeal_kernel::Data::de_dias(20_000),
+            intervalo_dias: 0,
+            pago_no_ato: None,
+        },
+    );
+    assert_eq!(faturada.valor_total, Dinheiro::reais(160));
+    assert_eq!(saldo_disponivel(&arm, produto), Quantidade::unidades(4));
+    let custo: i64 = arm
+        .leitor()
+        .consultar(|c| {
+            c.query_row(
+                "SELECT COALESCE(SUM(p.valor), 0) FROM razao_partida p
+                 JOIN razao_lancamento l ON l.id = p.lancamento
+                 WHERE l.empresa = ?1 AND l.origem_modulo = 'os' AND p.valor > 0
+                   AND p.conta = (SELECT id FROM razao_conta
+                                  WHERE empresa = ?1 AND codigo = '5.2')",
+                [empresa.em_bytes().as_slice()],
+                |r| r.get(0),
+            )
+            .map_err(|e| ErroArmazenamento::Sqlite(e.to_string()))
+        })
+        .unwrap();
+    assert_eq!(Dinheiro::centavos(custo), Dinheiro::reais(90));
+}
+
+#[test]
+fn desfaturar_respeita_a_nota_fiscal_que_impede() {
+    let (_dir, arm, empresa) = base();
+    let d = Despachante::construir(&[&ModuloClientes, &ModuloEstoque, &ModuloOs]).unwrap();
+    let s = sessao_completa(empresa);
+    let notas = mod_os::NotasFiscaisDaOs::nova(|_, _, _| {
+        Ok(Some(
+            "A NFS-e desta OS está autorizada — cancele a NFS-e antes de desfaturar".into(),
+        ))
+    });
+    let amb = ambiente(empresa).com_recursos(std::sync::Arc::new(
+        cardeal_modkit::Recursos::novo().com(std::sync::Arc::new(notas)),
+    ));
+    let (cliente, produto, local) = cliente_produto_local_com_saldo(
+        &d,
+        &arm,
+        &s,
+        &amb,
+        Quantidade::unidades(5),
+        Preco::reais(90),
+    );
+    let (os, _) = os_com_peca_aplicada(
+        &d,
+        &arm,
+        &s,
+        &amb,
+        cliente,
+        produto,
+        local,
+        Preco::reais(160),
+    );
+    faturar(&d, &arm, &s, &amb, os);
+    let erro = d
+        .executar_comando(
+            "os.desfaturar_ordem_servico.v1",
+            &carga(&DesfaturarOrdemServico { ordem_servico: os }),
+            &s,
+            &amb,
+            arm.escritor(),
+        )
+        .unwrap_err();
+    assert_eq!(erro.codigo, CodigoErro::REGRA_VIOLADA);
+    assert!(erro.mensagem.contains("NFS-e"));
+    // Nada mudou: o faturamento continua valendo.
+    assert_eq!(lancamentos_vivos_da_os(&arm, empresa), 1);
+    assert_eq!(conta_titulos(&arm, empresa), 1);
+}

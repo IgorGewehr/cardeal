@@ -1,4 +1,5 @@
-//! Reabre uma ordem de serviço cancelada: `Cancelada` → `Aberta`.
+//! Reabre uma ordem de serviço cancelada: `Cancelada` → `Aberta` (as peças devolvidas ao
+//! estoque no cancelamento voltam a ser só orçadas).
 //!
 //! `docs/modulos/os.md` §4 e §5. Uma OS cancelada nunca chegou a ser faturada (`cancelar` só
 //! é aceito antes de `Concluida`/`Faturada`), então não há financeiro para reverter aqui —
@@ -43,8 +44,15 @@ impl Comando for ReabrirOrdemServico {
         // 2. Validar (domínio puro): transiciona Cancelada -> Aberta.
         os.reabrir().map_err(|e| Erro::de_dominio(&e))?;
 
-        // 3. Persistir.
-        RepositorioOs::novo(uow).atualizar_ordem(&os)?;
+        // 3. Persistir. A peça devolvida ao estoque no cancelamento volta a ser só orçada:
+        // faturar (ou aplicar) a tira do estoque de novo, com o custo do dia.
+        let mut repo = RepositorioOs::novo(uow);
+        for mut item in repo.itens_peca_da_ordem(os.id)? {
+            if item.voltar_ao_orcamento() {
+                repo.atualizar_item_peca(&item)?;
+            }
+        }
+        repo.atualizar_ordem(&os)?;
 
         // 4. Publicar.
         uow.publicar(OrdemReaberta {

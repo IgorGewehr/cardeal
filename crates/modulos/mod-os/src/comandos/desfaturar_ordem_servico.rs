@@ -69,6 +69,17 @@ impl Comando for DesfaturarOrdemServico {
 
         // 2. Validar (domínio puro): transiciona Faturada -> Concluida.
         os.desfaturar().map_err(|e| Erro::de_dominio(&e))?;
+        // A nota fiscal da OS (NFS-e da mão de obra, NFC-e das peças) que vale ou está a
+        // caminho barra o desfaturamento: a OS voltaria a "Concluída" com a nota emitida.
+        // Quem sabe das notas é o `mod-fiscal`, pelo recurso que a distribuição injeta.
+        if let Ok(notas) = ctx.recurso::<NotasFiscaisDaOs>() {
+            if let Some(motivo) = notas.impedimento(uow.conexao(), ctx.empresa, os.id)? {
+                return Err(Erro::novo(
+                    cardeal_kernel::CodigoErro::REGRA_VIOLADA,
+                    motivo,
+                ));
+            }
+        }
 
         // 3. Reverter o financeiro, se houve cobrança.
         let mut baixas_estornadas = 0usize;
@@ -82,20 +93,6 @@ impl Comando for DesfaturarOrdemServico {
                     estornar_baixa_comum(baixa, "Desfaturamento da ordem de serviço", ctx, uow)?;
                     baixas_estornadas += 1;
                 }
-            }
-
-            // Reverte o lançamento combinado (receita + CMV) — um só lançamento cobre todas
-            // as parcelas dessa OS (`FaturarOrdemServico` nunca cria um por parcela, ver o
-            // doc daquele comando), então basta reverter o da primeira.
-            if let Some(lancamento) = parcelas.first().and_then(|p| p.lancamento) {
-                let mut repo = RepositorioRazao::novo(uow);
-                Razao::estornar(
-                    &mut repo,
-                    lancamento,
-                    "Desfaturamento da ordem de serviço",
-                    ctx.hoje(),
-                )
-                .map_err(|e| Erro::de_dominio(&e))?;
             }
 
             // Cancela as parcelas e o título — nunca apaga a linha.
@@ -112,10 +109,24 @@ impl Comando for DesfaturarOrdemServico {
             None
         };
 
-        // 4. Persistir.
+        // 4. Reverter o lançamento do faturamento (receita + CMV). Procurado pela origem, não
+        // pelo título: a OS de garantia (nada cobrado, peça com custo) lança o CMV sem gerar
+        // título, e esse custo também tem de voltar — senão refaturar o lançaria duas vezes.
+        for lancamento in lancamentos_do_faturamento(uow.conexao(), ctx.empresa, os.id)? {
+            let mut repo = RepositorioRazao::novo(uow);
+            Razao::estornar(
+                &mut repo,
+                lancamento,
+                "Desfaturamento da ordem de serviço",
+                ctx.hoje(),
+            )
+            .map_err(|e| Erro::de_dominio(&e))?;
+        }
+
+        // 5. Persistir.
         RepositorioOs::novo(uow).atualizar_ordem(&os)?;
 
-        // 5. Publicar.
+        // 6. Publicar.
         uow.publicar(OrdemDesfaturada {
             ordem_servico: os.id,
             titulo: titulo_id,
@@ -126,5 +137,77 @@ impl Comando for DesfaturarOrdemServico {
             titulo: titulo_id,
             baixas_estornadas,
         })
+    }
+}
+
+/// Os lançamentos do faturamento da OS que ainda valem (nem estornados, nem estornos) — o
+/// receituário (`crate::receituario`) é o único que lança com a origem `os/ordem_servico`.
+/// O `mod-fiscal` usa o último como a origem da NFC-e das peças (um por faturamento).
+///
+/// # Errors
+/// Erro do SQLite.
+#[cfg(feature = "sqlite")]
+pub fn lancamentos_do_faturamento(
+    c: &rusqlite::Connection,
+    empresa: Id,
+    ordem: Id,
+) -> Resultado<Vec<Id>> {
+    use crate::repositorio::{blob, id_de, persist};
+    let mut stmt = c
+        .prepare(
+            "SELECT id FROM razao_lancamento
+             WHERE empresa = ?1 AND origem_modulo = 'os' AND origem_tipo = 'ordem_servico'
+               AND origem_id = ?2 AND estado <> 'Estornado' AND estorna IS NULL
+             ORDER BY numero",
+        )
+        .map_err(persist)?;
+    let ids = stmt
+        .query_map(rusqlite::params![blob(empresa), blob(ordem)], |r| {
+            r.get::<_, Vec<u8>>(0)
+        })
+        .map_err(persist)?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(persist)?;
+    Ok(ids.into_iter().map(id_de).collect())
+}
+
+/// O que impede desfaturar uma OS por causa das notas fiscais dela — o `mod-fiscal` monta (ele
+/// depende da OS, não o contrário) e a distribuição injeta como recurso
+/// ([`cardeal_modkit::Recursos`]). Sem o recurso, nada impede (instalação sem fiscal).
+#[cfg(feature = "sqlite")]
+pub struct NotasFiscaisDaOs(Box<Consulta>);
+
+#[cfg(feature = "sqlite")]
+type Consulta =
+    dyn Fn(&rusqlite::Connection, Id, Id) -> Resultado<Option<String>> + Send + Sync + 'static;
+
+#[cfg(feature = "sqlite")]
+impl NotasFiscaisDaOs {
+    /// A partir da função `(conexão, empresa, ordem) -> motivo`, que devolve `Some` com a frase
+    /// para o usuário quando há nota que impede.
+    pub fn nova(
+        f: impl Fn(&rusqlite::Connection, Id, Id) -> Resultado<Option<String>> + Send + Sync + 'static,
+    ) -> Self {
+        Self(Box::new(f))
+    }
+
+    /// O motivo que impede desfaturar a OS, se há.
+    ///
+    /// # Errors
+    /// Erro do SQLite.
+    pub fn impedimento(
+        &self,
+        c: &rusqlite::Connection,
+        empresa: Id,
+        ordem: Id,
+    ) -> Resultado<Option<String>> {
+        (self.0)(c, empresa, ordem)
+    }
+}
+
+#[cfg(feature = "sqlite")]
+impl std::fmt::Debug for NotasFiscaisDaOs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("NotasFiscaisDaOs")
     }
 }

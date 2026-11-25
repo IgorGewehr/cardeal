@@ -29,6 +29,7 @@ fn id_de(bytes: &[u8]) -> Id {
 #[derive(Debug, Clone, Default)]
 pub(crate) struct ConfigNfceGravada {
     pub emitir: bool,
+    pub nas_os: bool,
     pub serie: u32,
     pub csc_id: Option<String>,
     pub csc_selado: Option<Vec<u8>>,
@@ -36,7 +37,7 @@ pub(crate) struct ConfigNfceGravada {
 
 pub(crate) fn config_nfce(c: &Connection, empresa: Id) -> Resultado<ConfigNfceGravada> {
     Ok(c.query_row(
-        "SELECT emitir_nfce, serie_nfce, csc_id, csc_selado FROM fiscal_configuracao
+        "SELECT emitir_nfce, serie_nfce, csc_id, csc_selado, nfce_nas_os FROM fiscal_configuracao
          WHERE empresa = ?1",
         [empresa.em_bytes().as_slice()],
         |r| {
@@ -45,6 +46,7 @@ pub(crate) fn config_nfce(c: &Connection, empresa: Id) -> Resultado<ConfigNfceGr
                 serie: r.get(1)?,
                 csc_id: r.get(2)?,
                 csc_selado: r.get(3)?,
+                nas_os: r.get(4)?,
             })
         },
     )
@@ -72,6 +74,16 @@ pub(crate) fn gravar_config_nfce(
            serie_nfce = excluded.serie_nfce, csc_id = excluded.csc_id,
            csc_selado = COALESCE(excluded.csc_selado, fiscal_configuracao.csc_selado)",
         params![empresa.em_bytes().as_slice(), emitir, serie, csc_id, csc_selado],
+    )
+    .map(|_| ())
+    .map_err(falha)
+}
+
+/// Liga/desliga a NFC-e das peças ao faturar a OS (a linha já existe: `gravar_config_nfce`).
+pub(crate) fn gravar_nfce_nas_os(c: &Connection, empresa: Id, nas_os: bool) -> Resultado<()> {
+    c.execute(
+        "UPDATE fiscal_configuracao SET nfce_nas_os = ?2 WHERE empresa = ?1",
+        params![empresa.em_bytes().as_slice(), nas_os],
     )
     .map(|_| ())
     .map_err(falha)

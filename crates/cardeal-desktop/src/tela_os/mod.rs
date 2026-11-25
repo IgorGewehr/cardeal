@@ -16,6 +16,7 @@ mod ficha;
 mod itens;
 mod laudo;
 mod lista;
+mod nfce_pecas;
 mod nfse;
 mod nova;
 mod orcamento;
@@ -260,6 +261,12 @@ pub struct EstadoTelaOs {
     aprovador: String,
     /// A NFS-e da OS aberta (faturada).
     nfse: nfse::NfseDaOsAberta,
+    /// A NFC-e das peças da OS aberta (faturada).
+    nfce_pecas: nfce_pecas::NfceDasPecasAberta,
+    /// No diálogo de faturar: emitir a NFC-e das peças (`None` = ainda não leu a configuração).
+    faturar_nfce: Option<bool>,
+    /// No diálogo de faturar, com cartão e NFC-e: foi no débito (senão, crédito).
+    faturar_debito: bool,
 }
 
 impl EstadoTelaOs {

@@ -26,6 +26,7 @@ impl Consulta for SituacaoFiscal {
         let dados = mod_empresa::sql::dados_fiscais(c, ctx.empresa)?;
         let nfce = crate::sql_documento::config_nfce(c, ctx.empresa)?;
         let falta_csc = nfce.emitir && nfce.csc_selado.is_none();
+        let chave_da_empresa = crate::sql::chave_da_api_selada(c, ctx.empresa)?.is_some();
         Ok(SituacaoFiscalDaEmpresa {
             pendencias: crate::tipos::pendencias(
                 certificado.as_ref(),
@@ -36,6 +37,11 @@ impl Consulta for SituacaoFiscal {
             ),
             certificado,
             ambiente: crate::sql::ambiente(c, ctx.empresa)?,
+            api_fiscal: chave_da_empresa
+                || ctx
+                    .recurso::<crate::ProvedorFiscal>()
+                    .is_ok_and(|p| p.tem_chave()),
+            chave_da_empresa,
         })
     }
 }

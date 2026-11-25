@@ -1,0 +1,194 @@
+//! A **cópia de segurança automática** da base local (`cardeal_storage::copiar_se_mudou`):
+//! uma rodada ao abrir e a cada [`INTERVALO`], só quando a base mudou, em duas pastas:
+//!
+//! - `<dados>/backup` — no próprio computador: volta um erro ("apaguei sem querer", base
+//!   corrompida), não um disco perdido;
+//! - a **pasta externa** que o dono escolhe em Configurações › Cópia de segurança (um pendrive,
+//!   um HD externo, a pasta do Google Drive/OneDrive) — essa sobrevive ao computador.
+//!
+//! A chave do cofre (`cofre.chave`) **não** vai junto: quem pegasse a pasta levaria o
+//! certificado A1. Ela se guarda à parte ([`salvar_chave_do_cofre`]); sem ela, a base restaurada
+//! em outro computador abre, mas o certificado, o CSC e a chave da API fiscal precisam ser
+//! cadastrados de novo.
+
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
+use std::time::Duration;
+
+/// De quanto em quanto tempo a rodada roda (pula se a base não mudou).
+pub const INTERVALO: Duration = Duration::from_secs(30 * 60);
+/// Cópias guardadas no computador (~1 dia de uso com uma cópia a cada meia hora).
+pub const RETER_LOCAL: usize = 48;
+/// Cópias guardadas na pasta externa.
+pub const RETER_EXTERNA: usize = 60;
+
+/// O resultado da última rodada, para a tela.
+#[derive(Debug, Clone, Default)]
+pub struct Situacao {
+    /// Quando foi a última cópia feita (hora local, texto).
+    pub ultima_copia: Option<String>,
+    /// O erro da última rodada, se houve.
+    pub erro: Option<String>,
+}
+
+struct Estado {
+    base: PathBuf,
+    dados: PathBuf,
+    situacao: Situacao,
+}
+
+fn estado() -> &'static Mutex<Option<Estado>> {
+    static E: OnceLock<Mutex<Option<Estado>>> = OnceLock::new();
+    E.get_or_init(|| Mutex::new(None))
+}
+
+/// A pasta do backup no computador.
+#[must_use]
+pub fn pasta_local(dados: &Path) -> PathBuf {
+    dados.join("backup")
+}
+
+fn arquivo_da_pasta_externa(dados: &Path) -> PathBuf {
+    dados.join("backup-externo.txt")
+}
+
+/// A pasta externa escolhida, se há.
+#[must_use]
+pub fn pasta_externa(dados: &Path) -> Option<PathBuf> {
+    std::fs::read_to_string(arquivo_da_pasta_externa(dados))
+        .ok()
+        .map(|t| PathBuf::from(t.trim()))
+        .filter(|p| !p.as_os_str().is_empty())
+}
+
+/// Grava (ou, com `None`, esquece) a pasta externa.
+///
+/// # Errors
+/// Falha ao gravar o arquivo de configuração.
+pub fn definir_pasta_externa(dados: &Path, pasta: Option<&Path>) -> std::io::Result<()> {
+    let arquivo = arquivo_da_pasta_externa(dados);
+    match pasta {
+        Some(p) => std::fs::write(arquivo, p.to_string_lossy().as_bytes()),
+        None => match std::fs::remove_file(arquivo) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+            _ => Ok(()),
+        },
+    }
+}
+
+/// A situação da última rodada.
+#[must_use]
+pub fn situacao() -> Situacao {
+    estado()
+        .lock()
+        .ok()
+        .and_then(|e| e.as_ref().map(|e| e.situacao.clone()))
+        .unwrap_or_default()
+}
+
+/// A pasta de dados (a do `cofre.chave`), quando ligado.
+#[must_use]
+pub fn pasta_de_dados() -> Option<PathBuf> {
+    estado()
+        .lock()
+        .ok()
+        .and_then(|e| e.as_ref().map(|e| e.dados.clone()))
+}
+
+/// Uma rodada: a pasta local e, se escolhida, a externa. Devolve a situação.
+pub fn rodar_agora() -> Situacao {
+    let Some((base, dados)) = estado()
+        .lock()
+        .ok()
+        .and_then(|e| e.as_ref().map(|e| (e.base.clone(), e.dados.clone())))
+    else {
+        return Situacao::default();
+    };
+    let mut erros = Vec::new();
+    let mut copiou = false;
+    match cardeal_storage::copiar_se_mudou(&base, &pasta_local(&dados), RETER_LOCAL) {
+        Ok(Some(_)) => copiou = true,
+        Ok(None) => {}
+        Err(e) => erros.push(format!("no computador: {}", e.mensagem)),
+    }
+    if let Some(externa) = pasta_externa(&dados) {
+        if externa.is_dir() {
+            match cardeal_storage::copiar_se_mudou(&base, &externa.join("cardeal"), RETER_EXTERNA) {
+                Ok(Some(_)) => copiou = true,
+                Ok(None) => {}
+                Err(e) => erros.push(format!("na pasta externa: {}", e.mensagem)),
+            }
+        } else {
+            erros.push(format!(
+                "a pasta externa {} não está disponível (pendrive ou HD desligado?)",
+                externa.display()
+            ));
+        }
+    }
+    let agora = cardeal_kernel::Instante::agora();
+    let fuso = cardeal_kernel::Fuso::BRASILIA;
+    let mut guarda = estado().lock().ok();
+    let Some(Some(e)) = guarda.as_deref_mut() else {
+        return Situacao::default();
+    };
+    if copiou {
+        e.situacao.ultima_copia = Some(format!(
+            "{} {}",
+            agora.data(fuso).formatar(),
+            agora.hora(fuso).formatar()
+        ));
+    }
+    e.situacao.erro = (!erros.is_empty()).then(|| erros.join("; "));
+    if let Some(m) = &e.situacao.erro {
+        tracing::warn!("backup: {m}");
+    }
+    e.situacao.clone()
+}
+
+/// Liga o backup automático da base local: uma rodada agora e a cada [`INTERVALO`], numa
+/// linha de execução própria (a tela não espera).
+pub fn iniciar(base: PathBuf, dados: PathBuf) {
+    if let Ok(mut e) = estado().lock() {
+        if e.is_some() {
+            return;
+        }
+        *e = Some(Estado {
+            base,
+            dados,
+            situacao: Situacao::default(),
+        });
+    }
+    let _ = std::thread::Builder::new()
+        .name("backup".into())
+        .spawn(|| loop {
+            rodar_agora();
+            std::thread::sleep(INTERVALO);
+        });
+}
+
+/// Salva uma cópia da chave do cofre em `destino` (guarde longe da pasta de backup).
+///
+/// # Errors
+/// A chave não existe (a chave vem da variável de ambiente) ou a cópia falhou.
+pub fn salvar_chave_do_cofre(dados: &Path, destino: &Path) -> std::io::Result<()> {
+    std::fs::copy(dados.join("cofre.chave"), destino).map(|_| ())
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn pasta_externa_grava_e_esquece() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(pasta_externa(dir.path()).is_none());
+        definir_pasta_externa(dir.path(), Some(Path::new("/media/pendrive"))).unwrap();
+        assert_eq!(
+            pasta_externa(dir.path()),
+            Some(PathBuf::from("/media/pendrive"))
+        );
+        definir_pasta_externa(dir.path(), None).unwrap();
+        assert!(pasta_externa(dir.path()).is_none());
+        definir_pasta_externa(dir.path(), None).unwrap();
+    }
+}

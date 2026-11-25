@@ -100,6 +100,13 @@ pub struct SituacaoFiscalDaEmpresa {
     pub ambiente: AmbienteFiscal,
     /// O que falta, do mais grave ao mais leve.
     pub pendencias: Vec<PendenciaFiscal>,
+    /// Há chave do `sefaz-api` (a da empresa ou a da instalação): sem ela, só a NFS-e do
+    /// padrão nacional sai (NFC-e, NF-e e as notas de compra precisam dela).
+    #[serde(default)]
+    pub api_fiscal: bool,
+    /// A chave do `sefaz-api` é a cadastrada na empresa (Configurações › Fiscal).
+    #[serde(default)]
+    pub chave_da_empresa: bool,
 }
 
 impl SituacaoFiscalDaEmpresa {
@@ -211,6 +218,8 @@ mod testes {
             certificado: None,
             ambiente: AmbienteFiscal::Homologacao,
             pendencias: vec![PendenciaFiscal::CertificadoVencendo { dias: 5 }],
+            api_fiscal: true,
+            chave_da_empresa: false,
         };
         assert!(situacao.pronta_para_emitir());
     }

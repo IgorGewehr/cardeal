@@ -46,16 +46,21 @@ pub fn modulos() -> Vec<&'static dyn Modulo> {
 /// # Errors
 /// Chave do cofre inválida ou arquivo da chave ilegível.
 pub fn recursos(pasta_dados: &Path) -> Resultado<Recursos> {
-    let cofre = match std::env::var(VAR_CHAVE_COFRE) {
-        Ok(hex) => Cofre::da_chave_hex(&hex),
-        Err(_) => Cofre::do_arquivo(&pasta_dados.join("cofre.chave")),
+    // Vazia conta como ausente (o compose repassa a variável mesmo quando não definida).
+    let cofre = match std::env::var(VAR_CHAVE_COFRE)
+        .ok()
+        .filter(|h| !h.trim().is_empty())
+    {
+        Some(hex) => Cofre::da_chave_hex(&hex),
+        None => Cofre::do_arquivo(&pasta_dados.join("cofre.chave")),
     }
     .map_err(|e| Erro::de_dominio(&e))?;
     let provedor = ProvedorFiscal::do_ambiente();
     tracing::info!(provedor = provedor.nome(), "provedor fiscal");
     Ok(Recursos::novo()
         .com(Arc::new(cofre))
-        .com(Arc::new(provedor)))
+        .com(Arc::new(provedor))
+        .com(Arc::new(mod_fiscal::nfce_os::notas_fiscais_da_os())))
 }
 
 /// Recursos de demonstração e de teste: cofre com chave aleatória (só vale enquanto o
@@ -67,6 +72,7 @@ pub fn recursos_simulados() -> Recursos {
         .com(Arc::new(ProvedorFiscal::simulado(Arc::new(
             cardeal_fiscal::FiscalSimulado::novo(),
         ))))
+        .com(Arc::new(mod_fiscal::nfce_os::notas_fiscais_da_os()))
 }
 
 /// Liga todos os módulos **e todos os seus submódulos** — as telas usam funcionalidade de

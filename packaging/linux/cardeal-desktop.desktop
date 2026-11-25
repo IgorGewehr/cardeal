@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
-Name=Cardeal
-GenericName=ERP de assistência técnica
-Comment=Gestão de ordens de serviço, estoque, vendas, financeiro e PDV
+Name=Lunno
+GenericName=Gestão da loja e da assistência técnica
+Comment=Ordens de serviço, estoque, vendas, financeiro, PDV e notas fiscais
 Exec=cardeal-desktop
 Icon=cardeal
 Terminal=false

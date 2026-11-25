@@ -521,6 +521,7 @@ impl Mundo {
             "fiscal.configurar_nfce.v1",
             &ConfigurarNfce {
                 emitir_nas_vendas: true,
+                emitir_nas_os: false,
                 serie: 1,
                 proximo_numero: proximo,
                 csc_id: "000001".into(),
@@ -631,6 +632,7 @@ fn venda_vira_nfce_autorizada_pela_fila() {
             "fiscal.configurar_nfce.v1",
             &ConfigurarNfce {
                 emitir_nas_vendas: true,
+                emitir_nas_os: false,
                 serie: 1,
                 proximo_numero: 2,
                 csc_id: "000001".into(),
@@ -1386,6 +1388,7 @@ fn cada_caixa_numera_na_sua_serie() {
             "fiscal.configurar_nfce.v1",
             &ConfigurarNfce {
                 emitir_nas_vendas: true,
+                emitir_nas_os: false,
                 serie: 2,
                 proximo_numero: 1,
                 csc_id: "000001".into(),
@@ -2459,4 +2462,184 @@ fn o_mes_vira_efd_icms_ipi_com_a_apuracao_e_o_saldo_credor() {
     );
     assert!(!seguinte.avisos.iter().any(|x| x.contains("Sem a apuração")));
     assert_eq!(seguinte.documentos, 0);
+}
+
+// ------------------------------------------------------------------ NFC-e das peças da OS
+
+/// Uma OS faturada com uma peça cobrada (`produto`, 2 × R$ 100) e R$ 100 de mão de obra, e o
+/// lançamento do faturamento (a origem da NFC-e das peças).
+fn os_faturada_com_peca(m: &Mundo, cliente: Id, produto: Id) -> Id {
+    let (empresa, ordem) = (m.empresa, Id::novo());
+    m.arm
+        .escritor()
+        .executar(
+            ContextoEscrita::novo(empresa, Id::novo(), Id::novo(), Id::novo()),
+            move |uow| {
+                let c = uow.conexao();
+                let erro = |e: rusqlite::Error| ErroArmazenamento::Sqlite(e.to_string());
+                let b = |i: Id| i.em_bytes().to_vec();
+                c.execute(
+                    "INSERT INTO os_ordem_servico
+                       (id, empresa, numero, cliente, equipamento, data_abertura,
+                        tecnico_responsavel, estado, valor_total)
+                     VALUES (?1, ?2, 7, ?3, 'Celular', 0, ?4, 'Faturada', 30000)",
+                    rusqlite::params![b(ordem), b(empresa), b(cliente), b(Id::novo())],
+                )
+                .map_err(erro)?;
+                c.execute(
+                    "INSERT INTO os_item_peca
+                       (id, ordem_servico, produto, quantidade, preco_unitario, custo_unitario,
+                        aplicada)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, 1)",
+                    rusqlite::params![
+                        b(Id::novo()),
+                        b(ordem),
+                        b(produto),
+                        Quantidade::unidades(2).unidades_internas(),
+                        Preco::reais(100).unidades_internas(),
+                        Preco::reais(40).unidades_internas()
+                    ],
+                )
+                .map_err(erro)?;
+                c.execute(
+                    "INSERT INTO os_item_mao_de_obra (id, ordem_servico, descricao, valor, tecnico)
+                     VALUES (?1, ?2, 'Troca de tela', 10000, ?3)",
+                    rusqlite::params![b(Id::novo()), b(ordem), b(Id::novo())],
+                )
+                .map_err(erro)?;
+                c.execute(
+                    "INSERT INTO razao_lancamento
+                       (id, empresa, numero, competencia, estado, origem_modulo, origem_tipo,
+                        origem_id, historico, criado_em, criado_por, dispositivo)
+                     VALUES (?1, ?2, 9001, 0, 'Confirmado', 'os', 'ordem_servico', ?3,
+                             'Ordem de serviço #7 faturada', 0, ?4, ?4)",
+                    rusqlite::params![b(Id::novo()), b(empresa), b(ordem), b(Id::novo())],
+                )
+                .map_err(erro)?;
+                Ok(())
+            },
+        )
+        .unwrap();
+    ordem
+}
+
+/// O que as notas da OS dizem ao desfaturar (o recurso que a distribuição injeta no `mod-os`).
+fn ao_desfaturar(m: &Mundo, ordem: Id) -> Option<String> {
+    let empresa = m.empresa;
+    m.arm
+        .escritor()
+        .executar(
+            ContextoEscrita::novo(empresa, Id::novo(), Id::novo(), Id::novo()),
+            move |uow| {
+                mod_fiscal::nfce_os::notas_fiscais_da_os()
+                    .impedimento(uow.conexao(), empresa, ordem)
+                    .map_err(|e| ErroArmazenamento::Sqlite(e.mensagem))
+            },
+        )
+        .unwrap()
+        .valor
+}
+
+#[test]
+fn as_pecas_da_os_faturada_saem_em_nfce_e_a_nota_autorizada_barra_o_desfaturamento() {
+    use mod_fiscal::nfce_os::{EmitirNfceDasPecasDaOs, NfceDasPecasDaOs};
+    let m = Mundo::novo();
+    let cen = m.cenario();
+    m.configurar(1);
+    let ordem = os_faturada_com_peca(&m, cen.cliente, cen.produto);
+    assert!(ao_desfaturar(&m, ordem).is_none(), "sem nota, nada impede");
+
+    let emitir = |meio| -> DocumentoResumo {
+        m.executar(
+            "fiscal.emitir_nfce_das_pecas_da_os.v1",
+            &EmitirNfceDasPecasDaOs { ordem, meio },
+        )
+        .unwrap()
+    };
+    let doc = emitir(Some(cardeal_fiscal::MeioPagamento::Pix));
+    assert_eq!(doc.estado, EstadoDocumento::Pendente, "{:?}", doc.motivo);
+    assert_eq!(doc.total, Dinheiro::reais(200), "só as peças");
+    // Emitir de novo devolve a mesma nota.
+    assert_eq!(emitir(None).id, doc.id);
+    let nota = m.documento(doc.id).nota.unwrap();
+    assert_eq!(nota.itens.len(), 1);
+    assert_eq!(nota.pagamentos[0].meio, cardeal_fiscal::MeioPagamento::Pix);
+    assert_eq!(nota.pagamentos[0].valor, Dinheiro::reais(200));
+    assert!(
+        nota.consumidor.is_some(),
+        "o cliente da OS vai como consumidor"
+    );
+
+    assert!(m.transmitir().contains("1 autorizada"));
+    let autorizada: Option<DocumentoResumo> = m.consultar(
+        "fiscal.nfce_das_pecas_da_os.v1",
+        &NfceDasPecasDaOs { ordem },
+    );
+    assert_eq!(autorizada.unwrap().estado, EstadoDocumento::Autorizada);
+    let motivo = ao_desfaturar(&m, ordem).expect("a NFC-e autorizada impede");
+    assert!(motivo.contains("cancele a NFC-e"), "{motivo}");
+
+    // Cancelada (pela fila), a OS pode ser desfaturada.
+    let _: DocumentoResumo = m
+        .executar(
+            "fiscal.cancelar_nfce.v1",
+            &CancelarNfce {
+                documento: doc.id,
+                justificativa: "Cliente devolveu a peça trocada".into(),
+            },
+        )
+        .unwrap();
+    assert!(ao_desfaturar(&m, ordem).unwrap().contains("na fila"));
+    assert!(m.transmitir().contains("1 cancelada"));
+    assert!(ao_desfaturar(&m, ordem).is_none());
+}
+
+#[test]
+fn a_nfce_das_pecas_que_nao_saiu_e_anulada_ao_desfaturar_e_a_nfse_autorizada_impede() {
+    use mod_fiscal::nfce_os::EmitirNfceDasPecasDaOs;
+    let m = Mundo::novo();
+    let cen = m.cenario();
+    m.configurar(1);
+    // A peça sem NCM: a nota nasce rejeitada (o que corrigir).
+    let ordem = os_faturada_com_peca(&m, cen.cliente, cen.sem_ncm);
+    let doc: DocumentoResumo = m
+        .executar(
+            "fiscal.emitir_nfce_das_pecas_da_os.v1",
+            &EmitirNfceDasPecasDaOs { ordem, meio: None },
+        )
+        .unwrap();
+    assert_eq!(doc.estado, EstadoDocumento::Rejeitada);
+    // Desfaturar não trava: a nota que não saiu é anulada e o número vai ser inutilizado.
+    assert!(ao_desfaturar(&m, ordem).is_none());
+    let anulada = m.documento(doc.id).resumo;
+    assert!(anulada.anulada);
+    assert_eq!(anulada.pedido, Some(PedidoDocumento::Inutilizar));
+
+    // A NFS-e autorizada da mesma OS impede.
+    let empresa = m.empresa;
+    m.arm
+        .escritor()
+        .executar(
+            ContextoEscrita::novo(empresa, Id::novo(), Id::novo(), Id::novo()),
+            move |uow| {
+                uow.conexao()
+                    .execute(
+                        "INSERT INTO fiscal_nfse
+                           (id, empresa, origem_modulo, origem, ambiente, serie, numero, estado,
+                            total, criado_em)
+                         VALUES (?1, ?2, 'os', ?3, 'homologacao', 900, 1, 'Autorizada', 10000, 0)",
+                        rusqlite::params![
+                            Id::novo().em_bytes().to_vec(),
+                            empresa.em_bytes().to_vec(),
+                            ordem.em_bytes().to_vec()
+                        ],
+                    )
+                    .map(|_| ())
+                    .map_err(|e| ErroArmazenamento::Sqlite(e.to_string()))
+            },
+        )
+        .unwrap();
+    assert!(ao_desfaturar(&m, ordem)
+        .unwrap()
+        .contains("cancele a NFS-e"));
 }

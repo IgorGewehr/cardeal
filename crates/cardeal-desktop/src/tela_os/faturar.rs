@@ -20,6 +20,13 @@ pub(super) fn dialogo_faturar(
     let enter =
         ctx.input(|i| i.key_pressed(egui::Key::Enter)) && !ctx.memory(|m| m.any_popup_open());
     let titulo = format!("Faturar OS #{} · {}", os.numero, equipamento_label(&os));
+    let com_pecas =
+        super::nfce_pecas::tem_peca_cobrada(&detalhe) && sessao.concede("fiscal.emitir");
+    if estado.faturar_nfce.is_none() {
+        estado.faturar_nfce =
+            Some(com_pecas && super::nfce_pecas::emitir_ao_faturar(motor, sessao));
+        estado.faturar_debito = false;
+    }
 
     let fechar = Dialogo::nova(titulo).largura(520.0).mostrar(
         ctx,
@@ -49,6 +56,35 @@ pub(super) fn dialogo_faturar(
                     crate::pagamento::Prazo::Parcelado,
                 );
             }
+            if com_pecas {
+                ui.add_space(Espaco::E12);
+                let mut nfce = estado.faturar_nfce.unwrap_or(false);
+                ui.add(Caixa::nova(
+                    &mut nfce,
+                    "Emitir a NFC-e das peças cobradas (a mão de obra sai na NFS-e)",
+                ));
+                estado.faturar_nfce = Some(nfce);
+                let cartao = matches!(
+                    &estado.dlg,
+                    Dlg::Faturar(p) if !p.condicao.a_prazo
+                        && p.condicao.meio == Some(MeioPagamento::Cartao)
+                );
+                if nfce && cartao {
+                    ui.add_space(Espaco::E4);
+                    ui.horizontal(|ui| {
+                        for (debito, rotulo) in [(false, "Crédito"), (true, "Débito")] {
+                            let b = if estado.faturar_debito == debito {
+                                Botao::primario(rotulo).pequeno()
+                            } else {
+                                Botao::fantasma(rotulo).pequeno()
+                            };
+                            if ui.add(b).clicked() {
+                                estado.faturar_debito = debito;
+                            }
+                        }
+                    });
+                }
+            }
         },
         |ui, estado| {
             if ui.add(Botao::primario("Faturar")).clicked() || enter {
@@ -61,6 +97,9 @@ pub(super) fn dialogo_faturar(
     );
     if fechar {
         estado.dlg = Dlg::Detalhe;
+    }
+    if !matches!(estado.dlg, Dlg::Faturar(_)) {
+        estado.faturar_nfce = None;
     }
 }
 
@@ -120,14 +159,30 @@ pub(super) fn faturar_os(
             estado.recarregar_lista(motor, sessao);
             estado.abrir_detalhe(motor, sessao, os.id);
             estado.dlg = Dlg::Detalhe;
-            let msg = if f.titulo_pago {
+            let mut msg = if f.titulo_pago {
                 "OS faturada e recebida".to_owned()
             } else if f.titulo.is_some() {
                 format!("OS faturada — {parcelas} parcela(s) a receber no Financeiro")
             } else {
                 "OS faturada (sem cobrança)".to_owned()
             };
+            let mut aviso = None;
+            if estado.faturar_nfce == Some(true) {
+                let meio = super::nfce_pecas::meio_do_faturamento(
+                    pago_no_ato.map(|p| p.meio_pagamento),
+                    estado.faturar_debito,
+                );
+                match super::nfce_pecas::emitir(ctx, motor, sessao, os.id, meio) {
+                    Ok(m) => msg = format!("{msg} · {m}"),
+                    Err(m) => aviso = Some(m),
+                }
+                estado.nfce_pecas.esquecer();
+            }
+            estado.faturar_nfce = None;
             notificar(ctx, Notificacao::sucesso(msg));
+            if let Some(m) = aviso {
+                notificar(ctx, Notificacao::aviso(m));
+            }
         }
         Err(e) => notificar(ctx, Notificacao::erro(e.mensagem)),
     }

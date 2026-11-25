@@ -40,6 +40,7 @@ mod modulo;
 #[cfg(feature = "sqlite")]
 mod montagem;
 mod nfce;
+pub mod nfce_os;
 mod nfe_venda;
 pub mod nfse;
 mod provedor;
@@ -53,7 +54,9 @@ pub mod transferencia;
 mod tributacao;
 
 pub use cardeal_fiscal::{AmbienteFiscal, ModeloFiscal, StatusSefaz};
-pub use comandos::{DefinirAmbienteFiscal, InstalarCertificado, RemoverCertificado};
+pub use comandos::{
+    DefinirAmbienteFiscal, DefinirChaveDaApiFiscal, InstalarCertificado, RemoverCertificado,
+};
 pub use consultas::{SituacaoFiscal, StatusDaSefaz};
 pub use documento::{
     decidir, decidir_busca, decidir_evento, em_contingencia, espera, esperar,

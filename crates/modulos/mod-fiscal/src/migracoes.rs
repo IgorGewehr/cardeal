@@ -385,6 +385,23 @@ CREATE UNIQUE INDEX fiscal_nfse_origem ON fiscal_nfse(empresa, origem_modulo, or
 CREATE INDEX fiscal_nfse_fila ON fiscal_nfse(empresa, proxima_tentativa);
 ";
 
+/// v14: a NFC-e das peças da OS — a opção da empresa (`nfce_nas_os`) e, por faturamento da OS
+/// (o lançamento, que é a origem do documento), a OS e o meio de pagamento, para o reenvio
+/// remontar a nota; e a chave do `sefaz-api` da empresa, selada pelo cofre (a instalação local
+/// não depende de variável de ambiente).
+const SQL_V14: &str = "
+ALTER TABLE fiscal_configuracao ADD COLUMN api_chave_selada BLOB;
+ALTER TABLE fiscal_configuracao ADD COLUMN nfce_nas_os INTEGER NOT NULL DEFAULT 0
+    CHECK (nfce_nas_os IN (0,1));
+CREATE TABLE fiscal_os_pecas (
+    lancamento BLOB PRIMARY KEY,
+    empresa    BLOB NOT NULL REFERENCES nucleo_empresa(id),
+    ordem      BLOB NOT NULL,
+    meio       TEXT NOT NULL
+) STRICT;
+CREATE INDEX fiscal_os_pecas_ordem ON fiscal_os_pecas(empresa, ordem);
+";
+
 const MIGRACOES: &[Migracao] = &[
     Migracao {
         versao: 1,
@@ -462,6 +479,12 @@ const MIGRACOES: &[Migracao] = &[
         versao: 13,
         nome: "fiscal_sped",
         sql: SQL_V13,
+        tipo: TipoMigracao::Esquema,
+    },
+    Migracao {
+        versao: 14,
+        nome: "fiscal_nfce_das_pecas_da_os_e_chave_da_api",
+        sql: SQL_V14,
         tipo: TipoMigracao::Esquema,
     },
 ];

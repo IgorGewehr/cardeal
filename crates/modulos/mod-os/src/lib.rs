@@ -86,6 +86,8 @@ pub use comandos::DefinirCustoHora;
 pub use comandos::{
     desfazer_encomendas_do_pedido_comum, encomendar_pelo_pedido_comum, peca_espera_o_pedido,
 };
+#[cfg(feature = "sqlite")]
+pub use comandos::{lancamentos_do_faturamento, NotasFiscaisDaOs};
 pub use comandos::{
     AbrirOrdemComClienteNovo, AbrirOrdemServico, AjustarApontamento, AplicarPeca, AplicarPecas,
     ApontamentoIniciado, AprovarOrcamentoOs, CancelarOrdemServico, ConcluirExecucao,

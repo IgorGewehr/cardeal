@@ -20,6 +20,8 @@ BuildArch:      x86_64
 # via crates puras, sem GTK/Qt do sistema) — só depende da libc/libgcc que todo Fedora
 # Workstation já tem por definição. Ver docs/build/empacotamento.md.
 Requires:       glibc
+# A NFS-e nacional fala com a Sefin pelo TLS do sistema (renegociação, ADR-0020).
+Requires:       openssl-libs
 
 %description
 ERP desktop para assistência técnica, escrito em Rust puro (egui/eframe), com banco SQLite

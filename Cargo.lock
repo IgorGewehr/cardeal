@@ -846,6 +846,7 @@ dependencies = [
  "cardeal-modkit",
  "cardeal-pdf",
  "cardeal-planilha",
+ "cardeal-storage",
  "cardeal-tributos",
  "cardeal-ui",
  "eframe",

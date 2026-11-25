@@ -35,6 +35,8 @@ pub use cancelar_ordem_servico::{CancelarOrdemServico, OrdemServicoCancelada};
 pub use concluir_execucao::ConcluirExecucao;
 pub use definir_custo_hora::DefinirCustoHora;
 pub use definir_preco_da_peca::DefinirPrecoDaPeca;
+#[cfg(feature = "sqlite")]
+pub use desfaturar_ordem_servico::{lancamentos_do_faturamento, NotasFiscaisDaOs};
 pub use desfaturar_ordem_servico::{DesfaturarOrdemServico, OrdemServicoDesfaturada};
 pub use editar_dados_da_ordem::EditarDadosDaOrdem;
 pub use encerrar_apontamento::EncerrarApontamento;
