@@ -1047,6 +1047,20 @@ Não verificado (pede o certificado e a empresa reais): a primeira NFC-e/NFS-e a
 produção e a busca DF-e contra o Ambiente Nacional. O `infRespTec` da primeira contingência sem
 nenhuma nota autorizada antes ainda pede `CARDEAL_RESP_TEC_*`.
 
+### 1.14 Sessão 2026-11-25 (tarde) — DANFSe e Rendimento das OS
+
+- **DANFSe da NT 008/2026 v1.02** (`cardeal_pdf::gerar_danfse`): A4, uma página, o modelo do
+  Anexo I, QR da consulta pública (`https://www.nfse.gov.br/ConsultaPublica/?tpc=1&chave=`),
+  homologação em vermelho, marca d'água CANCELADA, a logo oficial em `cardeal-pdf/assets`. Os
+  textos saem do **XML autorizado** (`cardeal-desktop/src/danfse.rs`, sobre
+  `cardeal_fiscal::xml_arvore::No`), como a NT exige. A OS faturada tem "PDF da NFS-e" e
+  "Enviar pelo WhatsApp" (mensagem com o link da consulta). Fontes: Helvetica (métrica de
+  Arial) — não embutimos Arial/MS Sans Serif.
+- **Rendimento das OS** (`os.rendimento_das_ordens.v1`, aba Ordens de serviço › Rendimento):
+  OS a OS e por peça — receita, custo das peças (o de saída do estoque, das notas de compra),
+  custo da mão de obra, encargos (percentuais do preço sugerido), lucro, margem, markup, a
+  última nota de compra da peça; exporta PDF e Excel.
+
 ## 2. Decisão estratégica registrada: por que Rust, não C#/.NET
 
 Em 2026-09-02 avaliamos um projeto irmão do mesmo autor, **SistemaX** (`../sistemax`), um ERP
