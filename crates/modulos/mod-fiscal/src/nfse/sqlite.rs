@@ -170,6 +170,25 @@ fn resumo_de(r: &Row<'_>) -> rusqlite::Result<NfseResumo> {
 }
 
 /// A NFS-e de uma origem: a viva, ou a última cancelada.
+pub(crate) fn com_xml(
+    c: &Connection,
+    empresa: Id,
+    nfse: Id,
+) -> Resultado<Option<super::NfseComXml>> {
+    c.query_row(
+        &format!("SELECT {COLUNAS}, xml FROM fiscal_nfse WHERE empresa = ?1 AND id = ?2"),
+        params![empresa.em_bytes().as_slice(), nfse.em_bytes().as_slice()],
+        |r| {
+            Ok(super::NfseComXml {
+                resumo: resumo_de(r)?,
+                xml: r.get(14)?,
+            })
+        },
+    )
+    .optional()
+    .map_err(falha)
+}
+
 pub(crate) fn da_origem(
     c: &Connection,
     empresa: Id,

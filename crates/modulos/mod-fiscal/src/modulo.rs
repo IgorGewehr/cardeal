@@ -55,6 +55,7 @@ impl Modulo for ModuloFiscal {
             .consulta::<crate::nfse::ConfiguracaoDaNfse>("fiscal.configuracao_nfse.v1")
             .comando::<crate::nfse::EmitirNfseDaOs>("fiscal.emitir_nfse_da_os.v1")
             .consulta::<crate::nfse::NfseDaOs>("fiscal.nfse_da_os.v1")
+            .consulta::<crate::nfse::XmlDaNfse>("fiscal.xml_da_nfse.v1")
             .comando::<crate::nfse::CancelarNfse>("fiscal.cancelar_nfse.v1")
             .comando::<crate::nfce_os::EmitirNfceDasPecasDaOs>(
                 "fiscal.emitir_nfce_das_pecas_da_os.v1",

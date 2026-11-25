@@ -178,6 +178,38 @@ impl Canvas {
         let _ = writeln!(self.ops, " Tj ET");
     }
 
+    /// Texto girado `graus` no sentido anti-horário em torno da âncora (a marca d'água).
+    #[allow(clippy::too_many_arguments)]
+    pub fn texto_girado(
+        &mut self,
+        x_mm: f32,
+        y_base_mm: f32,
+        fonte: Fonte,
+        tam_pt: f32,
+        cor: Cor,
+        graus: f32,
+        s: &str,
+    ) {
+        let (seno, cosseno) = graus.to_radians().sin_cos();
+        let _ = write!(
+            self.ops,
+            "BT /{} {:.2} Tf {:.3} {:.3} {:.3} rg {:.4} {:.4} {:.4} {:.4} {:.2} {:.2} Tm ",
+            fonte.recurso(),
+            tam_pt,
+            cor.0,
+            cor.1,
+            cor.2,
+            cosseno,
+            seno,
+            -seno,
+            cosseno,
+            x_mm * MM,
+            self.y(y_base_mm),
+        );
+        self.ops.extend_from_slice(&literal_pdf(s));
+        let _ = writeln!(self.ops, " Tj ET");
+    }
+
     /// Desenha a `indice`-ésima imagem do documento numa caixa em mm.
     pub fn imagem(&mut self, indice: usize, x_mm: f32, y_mm: f32, larg_mm: f32, alt_mm: f32) {
         let _ = writeln!(

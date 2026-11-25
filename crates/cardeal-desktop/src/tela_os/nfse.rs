@@ -11,7 +11,7 @@ use cardeal_ui::organisms::{notificar, Notificacao};
 use cardeal_ui::tokens::Espaco;
 use eframe::egui;
 use mod_fiscal::nfse::{
-    CancelarNfse, EmitirNfseDaOs, EstadoNfse, NfseDaOs, NfseResumo, JUSTIFICATIVA_MINIMA,
+    CancelarNfse, EmitirNfseDaOs, EstadoNfse, NfseDaOs, NfseResumo, XmlDaNfse, JUSTIFICATIVA_MINIMA,
 };
 
 use crate::fiscal_fundo;
@@ -47,6 +47,86 @@ impl NfseDaOsAberta {
     }
 }
 
+/// Para quem vai o PDF da NFS-e.
+pub(super) struct Contato {
+    /// O nome do cliente.
+    pub nome: String,
+    /// O telefone (para o WhatsApp).
+    pub telefone: Option<String>,
+    /// O número da OS (vai na mensagem).
+    pub numero_os: u64,
+}
+
+/// Gera o `DANFSe` da NFS-e, salva onde o usuário escolher e abre. Com `contato` e telefone,
+/// abre o WhatsApp do cliente com a mensagem e o link da consulta pública.
+fn pdf_da_nfse(
+    ctx: &egui::Context,
+    motor: &Motor,
+    sessao: &Sessao,
+    nfse: Id,
+    whatsapp: Option<&Contato>,
+) {
+    let resultado = motor
+        .consultar(sessao, "fiscal.xml_da_nfse.v1", &XmlDaNfse { nfse })
+        .map_err(|e| e.mensagem)
+        .and_then(|n| n.ok_or_else(|| "NFS-e não encontrada".to_owned()))
+        .and_then(|n| {
+            let xml = n.xml.ok_or_else(|| {
+                "O XML desta NFS-e não está guardado — sem ele não há DANFSe".to_owned()
+            })?;
+            let d = crate::danfse::montar(&xml, n.resumo.estado == EstadoNfse::Cancelada)?;
+            let pdf = cardeal_pdf::gerar_danfse(&d).map_err(|e| e.to_string())?;
+            Ok((d, pdf))
+        });
+    let (d, pdf) = match resultado {
+        Ok(r) => r,
+        Err(e) => {
+            notificar(
+                ctx,
+                Notificacao::erro("Não deu para gerar o PDF da NFS-e").detalhe(e),
+            );
+            return;
+        }
+    };
+    if !super::pdf::salvar_e_abrir_pdf(ctx, &pdf, &crate::danfse::nome_do_arquivo(&d.numero)) {
+        return;
+    }
+    let Some(c) = whatsapp else {
+        return;
+    };
+    let Some(tel) = c.telefone.as_deref() else {
+        notificar(
+            ctx,
+            Notificacao::aviso("O cliente não tem telefone cadastrado para o WhatsApp"),
+        );
+        return;
+    };
+    let primeiro_nome = c.nome.split_whitespace().next().unwrap_or("");
+    let texto = format!(
+        "Olá, {primeiro_nome}! Segue a nota fiscal de serviço (NFS-e nº {}) da OS #{}. \
+         Você também pode conferir no portal nacional: {}",
+        d.numero,
+        c.numero_os,
+        cardeal_pdf::url_consulta_publica(&d.chave)
+    );
+    match crate::telefone::link_whatsapp(tel, &texto) {
+        Some(link) => match open::that_detached(&link) {
+            Ok(()) => notificar(
+                ctx,
+                Notificacao::info("WhatsApp aberto — anexe o PDF que acabou de ser salvo."),
+            ),
+            Err(e) => notificar(
+                ctx,
+                Notificacao::erro("Não foi possível abrir o WhatsApp").detalhe(e.to_string()),
+            ),
+        },
+        None => notificar(
+            ctx,
+            Notificacao::aviso("O telefone do cliente não parece um celular válido"),
+        ),
+    }
+}
+
 /// A seção da NFS-e na OS faturada.
 pub(super) fn secao(
     ui: &mut egui::Ui,
@@ -54,6 +134,7 @@ pub(super) fn secao(
     sessao: &Sessao,
     estado: &mut NfseDaOsAberta,
     ordem: Id,
+    contato: &Contato,
 ) {
     if !sessao.concede("fiscal.ver") {
         return;
@@ -63,6 +144,7 @@ pub(super) fn secao(
     ui.add_space(Espaco::E8);
     let mut emitir = false;
     let mut abrir_cancelamento = false;
+    let mut pdf: Option<(Id, bool)> = None;
     match estado.nfse.clone() {
         None => {
             ui.add(
@@ -108,6 +190,16 @@ pub(super) fn secao(
                 {
                     emitir = true;
                 }
+                if matches!(n.estado, EstadoNfse::Autorizada | EstadoNfse::Cancelada)
+                    && ui.add(Botao::secundario("PDF da NFS-e")).clicked()
+                {
+                    pdf = Some((n.id, false));
+                }
+                if n.estado == EstadoNfse::Autorizada
+                    && ui.add(Botao::secundario("Enviar pelo WhatsApp")).clicked()
+                {
+                    pdf = Some((n.id, true));
+                }
                 if n.estado == EstadoNfse::Autorizada
                     && !n.cancelamento_pedido
                     && estado.cancelando.is_none()
@@ -118,6 +210,9 @@ pub(super) fn secao(
                 }
             });
         }
+    }
+    if let Some((nfse, whatsapp)) = pdf {
+        pdf_da_nfse(ui.ctx(), motor, sessao, nfse, whatsapp.then_some(contato));
     }
     if abrir_cancelamento {
         estado.cancelando = Some((None, String::new()));

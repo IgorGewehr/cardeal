@@ -47,6 +47,7 @@ mod porta;
 mod sefaz_api;
 mod simulado;
 mod simulado_xml;
+pub mod xml_arvore;
 
 pub use certificado::{
     abrir_para_assinar, conferir_padrao_icp, ler_certificado_a1, preparar_certificado_a1,

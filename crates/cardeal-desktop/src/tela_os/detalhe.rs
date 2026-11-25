@@ -185,7 +185,13 @@ pub(super) fn corpo_detalhe(
                     }
                 }
                 ui.add_space(Espaco::E16);
-                super::nfse::secao(ui, motor, sessao, &mut estado.nfse, os.id);
+                let cliente = estado.clientes.iter().find(|c| c.pessoa == os.cliente);
+                let contato = super::nfse::Contato {
+                    nome: cliente.map(|c| c.nome.clone()).unwrap_or_default(),
+                    telefone: cliente.and_then(|c| c.telefone.clone()),
+                    numero_os: os.numero,
+                };
+                super::nfse::secao(ui, motor, sessao, &mut estado.nfse, os.id, &contato);
                 ui.add_space(Espaco::E16);
                 super::nfce_pecas::secao(ui, motor, sessao, &mut estado.nfce_pecas, detalhe);
             });

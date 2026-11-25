@@ -230,6 +230,32 @@ impl Consulta for NfseDaOs {
     }
 }
 
+/// A NFS-e com o XML autorizado — para o `DANFSe` (o PDF que vai ao cliente).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NfseComXml {
+    /// O resumo (a situação decide a marca d'água).
+    pub resumo: NfseResumo,
+    /// O XML da NFS-e autorizada, como o município devolveu.
+    pub xml: Option<String>,
+}
+
+/// A NFS-e e o XML dela.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct XmlDaNfse {
+    /// A NFS-e.
+    pub nfse: Id,
+}
+
+impl Consulta for XmlDaNfse {
+    type Saida = Option<NfseComXml>;
+    const PERMISSAO: &'static str = "fiscal.ver";
+
+    #[cfg(feature = "sqlite")]
+    fn executar(self, ctx: &Ctx, c: &Connection) -> Resultado<Option<NfseComXml>> {
+        sqlite::com_xml(c, ctx.empresa, self.nfse)
+    }
+}
+
 /// Pede o cancelamento de uma NFS-e autorizada; a fila o leva ao município.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CancelarNfse {
