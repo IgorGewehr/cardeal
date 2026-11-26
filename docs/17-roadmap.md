@@ -68,7 +68,7 @@ Primeiro cliente real: um MEI ou prestador de serviços.
 - [x] `mod-financeiro` — caixa, contas a receber, contas a pagar, contas bancárias
 - [ ] **Pulso** — Rio do Caixa, fôlego, exige ação hoje
 - [x] Recorrências e projeção de fluxo
-- [ ] Backup automático e restauração guiada
+- [x] Backup automático e restauração guiada *(desktop, 2026-11-25/26: cópia ao abrir e a cada 30 min no computador e numa pasta externa; Configurações › Cópia de segurança › Restaurar confere a cópia e troca a base na próxima partida, guardando a de antes)*
 
 **Critério de saída:** um MEI real usando por 30 dias sem perda de dado e sem suporte diário.
 
@@ -101,7 +101,7 @@ Números que o usuário consegue conferir, sem modelo estatístico por trás.
 - [x] Curva ABC, giro, cobertura, ruptura e encalhe (aba Análise do estoque)
 - [x] Margem prevista e real (pedido, OS), DRE, DFC (direto e indireto), aging, score de saúde
 - [x] Rentabilidade por nível da estrutura mercadológica, comissão por estrutura e a apuração/pagamento mensal da comissão do vendedor *(com a comissão no PDV e o ajuste pela devolução, 2026-10-27/28)*
-- [ ] Preços defasados (custo mudou, margem caiu) e reajuste em lote
+- [x] Preços defasados (custo mudou, margem caiu) e reajuste em lote *(desde 2026-10-12: aba Preços do estoque e aviso ao confirmar a compra)*
 - [ ] Cartões fixáveis no Pulso e exportações: Excel, Power BI, Parquet
 
 ## Fase 5 — Verticais

@@ -7,7 +7,9 @@
 use cardeal_cliente::{EmpresaResumo, IdentidadeVisual, Motor, PapelResumo, Sessao, UsuarioResumo};
 use cardeal_ui::atoms::{Botao, Caixa, Rotulo};
 use cardeal_ui::molecules::{dado, Abas, Campo, SeletorOpcao};
-use cardeal_ui::organisms::{notificar, ColunaGrade, Grade, LayoutTela, Notificacao, Painel};
+use cardeal_ui::organisms::{
+    dialogo_confirmacao, notificar, ColunaGrade, Grade, LayoutTela, Notificacao, Painel,
+};
 use cardeal_ui::tokens::{Espaco, Tema, TemaUi};
 use eframe::egui;
 
@@ -68,6 +70,20 @@ pub struct EstadoTelaSettings {
     /// O cadastro de um CNPJ pedido no cartão (razão social, CNPJ) — quem é dono do motor o
     /// executa e chama [`EstadoTelaSettings::cnpj_adicionado`].
     pub pedido_cnpj: Option<(String, String)>,
+    /// A restauração de uma cópia de segurança.
+    restauracao: EstadoRestauracao,
+}
+
+/// Restaurar uma cópia: a escolha e a confirmação.
+#[derive(Default)]
+struct EstadoRestauracao {
+    /// As cópias encontradas (lidas ao abrir a aba e depois de cada ação).
+    copias: Option<Vec<crate::backup_local::Copia>>,
+    escolhida: Option<usize>,
+    /// Um arquivo escolhido fora da lista (outra pasta, outro computador).
+    arquivo: Option<std::path::PathBuf>,
+    /// O "tem certeza?" aberto, com a cópia que vai entrar.
+    confirmar: Option<std::path::PathBuf>,
 }
 
 impl EstadoTelaSettings {
@@ -167,7 +183,7 @@ pub fn mostrar(
                 Aba::Impressao => secao_impressao(ui, motor, sessao, estado),
                 Aba::Aparencia => secao_aparencia(ui, tema),
                 Aba::Acesso => secao_acesso(ui, motor, sessao, estado),
-                Aba::Backup => secao_backup(ui, sessao),
+                Aba::Backup => secao_backup(ui, sessao, &mut estado.restauracao),
             }
         },
     );
@@ -467,7 +483,7 @@ fn secao_impressao(
 }
 
 /// A cópia de segurança automática da base local ([`crate::backup_local`]).
-fn secao_backup(ui: &mut egui::Ui, sessao: &Sessao) {
+fn secao_backup(ui: &mut egui::Ui, sessao: &Sessao, restauracao: &mut EstadoRestauracao) {
     cartao(ui, |ui| {
         ui.add(Rotulo::titulo_secao("Cópia de segurança"));
         ui.add_space(Espaco::E8);
@@ -585,7 +601,125 @@ fn secao_backup(ui: &mut egui::Ui, sessao: &Sessao) {
                 }
             }
         }
+        ui.add_space(Espaco::E16);
+        secao_restaurar(ui, &dados, pode, restauracao);
     });
+}
+
+/// Voltar a base a uma cópia: confere a cópia agora e troca na próxima vez que o programa
+/// abrir (`backup_local::agendar_restauracao`) — a base em uso fica guardada, não é apagada.
+fn secao_restaurar(
+    ui: &mut egui::Ui,
+    dados: &std::path::Path,
+    pode: bool,
+    estado: &mut EstadoRestauracao,
+) {
+    ui.add(Rotulo::sobrelinha("Restaurar uma cópia"));
+    ui.add_space(Espaco::E4);
+    if crate::backup_local::restauracao_agendada(dados) {
+        ui.add(
+            Rotulo::interface(
+                "Restauração agendada: feche o programa e abra de novo para a cópia entrar no \
+                 lugar da base. O que for feito até lá se perde (a base de agora fica guardada \
+                 na pasta do backup).",
+            )
+            .quebravel()
+            .cor(ui.cores().atencao),
+        );
+        ui.add_space(Espaco::E8);
+        ui.horizontal(|ui| {
+            if ui.add(Botao::primario("Fechar o programa agora")).clicked() {
+                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+            if ui.add(Botao::fantasma("Desistir da restauração")).clicked() {
+                crate::backup_local::desistir_da_restauracao(dados);
+                notificar(ui.ctx(), Notificacao::info("Restauração cancelada"));
+            }
+        });
+        return;
+    }
+    ui.add(
+        Rotulo::apoio(
+            "Volta a base inteira ao momento da cópia — tudo o que foi feito depois dela some. \
+             A cópia é conferida antes e a base de agora fica guardada na pasta do backup.",
+        )
+        .quebravel(),
+    );
+    ui.add_space(Espaco::E8);
+    let copias = estado
+        .copias
+        .get_or_insert_with(|| crate::backup_local::copias_disponiveis(dados));
+    if copias.is_empty() && estado.arquivo.is_none() {
+        ui.add(Rotulo::apoio("Nenhuma cópia encontrada ainda.").quebravel());
+    } else if !copias.is_empty() {
+        SeletorOpcao::novo("Cópia", &mut estado.escolhida)
+            .placeholder("Escolha a cópia")
+            .opcoes(
+                copias
+                    .iter()
+                    .enumerate()
+                    .map(|(i, c)| (i, c.descricao.clone())),
+            )
+            .mostrar(ui);
+    }
+    if let Some(a) = &estado.arquivo {
+        dado(ui, "Arquivo escolhido", &a.display().to_string());
+    }
+    ui.add_space(Espaco::E8);
+    let alvo = estado.arquivo.clone().or_else(|| {
+        estado
+            .escolhida
+            .and_then(|i| copias.get(i))
+            .map(|c| c.caminho.clone())
+    });
+    ui.horizontal(|ui| {
+        if ui
+            .add(Botao::destrutivo("Restaurar esta cópia…").habilitado(pode && alvo.is_some()))
+            .clicked()
+        {
+            estado.confirmar.clone_from(&alvo);
+        }
+        if ui
+            .add(Botao::secundario("Outro arquivo…").habilitado(pode))
+            .clicked()
+        {
+            if let Some(f) = rfd::FileDialog::new()
+                .add_filter("Cópia do Lunno", &["zst", "db"])
+                .pick_file()
+            {
+                estado.arquivo = Some(f);
+            }
+        }
+        if ui.add(Botao::fantasma("Atualizar a lista")).clicked() {
+            estado.copias = None;
+        }
+    });
+    if let Some(copia) = estado.confirmar.clone() {
+        let r = dialogo_confirmacao(
+            ui.ctx(),
+            "Restaurar a cópia?",
+            "A base volta ao momento desta cópia: o que foi feito depois dela some. A base de \
+             agora fica guardada na pasta do backup. A troca acontece ao fechar e abrir o \
+             programa.",
+            "Restaurar",
+        );
+        if r.confirmado {
+            match crate::backup_local::agendar_restauracao(dados, &copia) {
+                Ok(()) => notificar(
+                    ui.ctx(),
+                    Notificacao::sucesso("Cópia conferida e pronta")
+                        .detalhe("Feche o programa e abra de novo para ela entrar."),
+                ),
+                Err(e) => notificar(
+                    ui.ctx(),
+                    Notificacao::erro("Esta cópia não pode ser restaurada").detalhe(e),
+                ),
+            }
+        }
+        if r.fechar {
+            estado.confirmar = None;
+        }
+    }
 }
 
 fn secao_aparencia(ui: &mut egui::Ui, tema: &mut Tema) {

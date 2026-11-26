@@ -57,7 +57,7 @@ pub use armazenamento::Armazenamento;
 pub use cofre::{Cofre, ErroCofre};
 pub use config::ConfigArmazenamento;
 pub use contexto::{Confirmado, ContextoEscrita};
-pub use copia::copiar_se_mudou;
+pub use copia::{aplicar_restauracao, copiar_se_mudou, preparar_restauracao};
 pub use erros::ErroArmazenamento;
 pub use escritor::{Escritor, MetricasEscritor};
 pub use evento::{EventoDominio, RegistroAuditoria};

@@ -1061,6 +1061,19 @@ nenhuma nota autorizada antes ainda pede `CARDEAL_RESP_TEC_*`.
   custo da mão de obra, encargos (percentuais do preço sugerido), lucro, margem, markup, a
   última nota de compra da peça; exporta PDF e Excel.
 
+### 1.15 Sessão 2026-11-26 — restauração guiada do backup local
+
+- **Restaurar pela tela** (Configurações › Cópia de segurança › Restaurar uma cópia): lista as
+  cópias do computador e da pasta externa (ou outro arquivo `.db.zst`/`.db`), pede confirmação e
+  **confere a cópia na hora** (`cardeal_storage::preparar_restauracao`: descomprime, `PRAGMA
+  integrity_check`, exige `nucleo_migracao`) para `<dados>/restauracao-pendente.db`. A troca
+  só acontece **na próxima partida, antes de o `Motor` abrir a base**
+  (`cardeal_storage::aplicar_restauracao`): a base em uso vai, com `-wal`/`-shm`, para
+  `backup/antes-da-restauracao-<carimbo>.db` (fora do padrão `.db.zst`, a retenção não apaga);
+  se um passo falha, a base de antes volta ao lugar. Um aviso na abertura diz onde ela ficou.
+- Roadmap: marcados "backup automático e restauração guiada" e "preços defasados" (este já
+  existia desde 2026-10-12).
+
 ## 2. Decisão estratégica registrada: por que Rust, não C#/.NET
 
 Em 2026-09-02 avaliamos um projeto irmão do mesmo autor, **SistemaX** (`../sistemax`), um ERP

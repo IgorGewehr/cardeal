@@ -625,6 +625,9 @@ struct App {
     escolhendo_empresa: bool,
     /// Os primeiros passos, quando abertos.
     passos: Option<Vec<primeiros_passos::Passo>>,
+    /// O resultado da restauração aplicada na partida, para avisar uma vez (onde a base de
+    /// antes ficou, ou o erro).
+    aviso_restauracao: Option<Result<PathBuf, String>>,
 }
 
 /// Onde a preferência de tema fica gravada (ao lado da base).
@@ -666,6 +669,7 @@ impl App {
             verificando_atualizacao: true,
             escolhendo_empresa: false,
             passos: None,
+            aviso_restauracao: None,
             #[cfg(feature = "demo")]
             demo: demo_app::Captura::do_ambiente(),
         }
@@ -699,6 +703,11 @@ impl App {
             }
             return;
         }
+        // Uma restauração agendada em Configurações › Cópia de segurança entra aqui, antes de
+        // qualquer conexão abrir a base (`backup_local::aplicar_restauracao_pendente`).
+        self.aviso_restauracao =
+            backup_local::aplicar_restauracao_pendente(&diretorio_de_dados(), &caminho_da_base())
+                .transpose();
         let aberto = Motor::abrir(
             &caminho_da_base(),
             &cardeal_distribuicao::modulos(),
@@ -800,6 +809,21 @@ impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         if self.motor.is_none() && !matches!(self.tela, Tela::FalhaAoAbrir(_)) {
             self.carregar();
+        }
+        match self.aviso_restauracao.take() {
+            Some(Ok(antiga)) => notificar(
+                ctx,
+                Notificacao::sucesso("Cópia de segurança restaurada").detalhe(format!(
+                    "A base de antes da restauração ficou guardada em {}.",
+                    antiga.display()
+                )),
+            ),
+            Some(Err(e)) => notificar(
+                ctx,
+                Notificacao::erro("A restauração não foi feita; a base continua a de antes")
+                    .detalhe(e),
+            ),
+            None => {}
         }
         if self.tema_aplicado != Some(self.tema) {
             instalar_estilo(ctx, self.tema);

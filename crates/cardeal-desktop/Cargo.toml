@@ -69,4 +69,5 @@ wgpu = { version = "22.1", default-features = false, features = ["dx12"] }
 
 [dev-dependencies]
 tempfile.workspace = true
+rusqlite.workspace = true
 cardeal-auth.workspace = true

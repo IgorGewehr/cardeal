@@ -10,8 +10,10 @@
 //! - **zstd** (nível 9): uma base de ERP comprime ~5–10×.
 //! - **Retenção**: as `reter` cópias mais novas; as mais velhas são apagadas.
 //!
-//! Restaurar: fechar o programa, `zstd -d <cópia>.db.zst -o cardeal.db` no lugar da base e
-//! apagar os `-wal`/`-shm` velhos.
+//! Restaurar (o desktop faz isso pela tela, em dois passos — ver [`preparar_restauracao`] e
+//! [`aplicar_restauracao`]): a cópia é descomprimida e conferida **com o programa aberto**, e
+//! só troca de lugar com a base na próxima partida, antes de qualquer conexão abrir. A base que
+//! estava em uso nunca é apagada: vai para a pasta de guarda, com o `-wal` junto.
 
 use std::fs;
 use std::io::Write as _;
@@ -123,6 +125,112 @@ fn aplicar_retencao(pasta: &Path, reter: usize) {
     }
 }
 
+/// Descomprime a cópia `copia` (`.db.zst`, ou um `.db` cru) em `pendente` e confere que ela é
+/// uma base do Cardeal íntegra (`PRAGMA integrity_check` e a tabela de migrações do núcleo).
+/// Nada da base em uso é tocado: a troca é [`aplicar_restauracao`], na próxima partida.
+///
+/// # Errors
+/// A cópia não abre, não é SQLite, está corrompida ou não é uma base do Cardeal — nesses
+/// casos `pendente` não fica para trás.
+pub fn preparar_restauracao(copia: &Path, pendente: &Path) -> Resultado<()> {
+    let tmp = pendente.with_extension("tmp");
+    let _ = fs::remove_file(&tmp);
+    let resultado = (|| {
+        let mut entrada = fs::File::open(copia).map_err(|e| disco(&e, copia))?;
+        let mut saida = fs::File::create(&tmp).map_err(|e| disco(&e, &tmp))?;
+        if copia.to_string_lossy().ends_with(".zst") {
+            zstd::stream::copy_decode(&mut entrada, &mut saida).map_err(|e| {
+                Erro::novo(
+                    CodigoErro::REGRA_VIOLADA,
+                    format!(
+                        "a cópia {} não pôde ser descomprimida: {e}",
+                        copia.display()
+                    ),
+                )
+            })?;
+        } else {
+            std::io::copy(&mut entrada, &mut saida).map_err(|e| disco(&e, &tmp))?;
+        }
+        saida.sync_all().map_err(|e| disco(&e, &tmp))?;
+        drop(saida);
+        conferir_base(&tmp)?;
+        fs::rename(&tmp, pendente).map_err(|e| disco(&e, pendente))
+    })();
+    if resultado.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    resultado
+}
+
+fn conferir_base(arquivo: &Path) -> Resultado<()> {
+    let invalida = |m: String| Erro::novo(CodigoErro::REGRA_VIOLADA, m);
+    let conn = Connection::open_with_flags(arquivo, OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .map_err(|e| invalida(format!("a cópia não abre: {e}")))?;
+    let integridade: String = conn
+        .query_row("PRAGMA integrity_check", [], |r| r.get(0))
+        .map_err(|e| invalida(format!("a cópia não é uma base SQLite: {e}")))?;
+    if integridade != "ok" {
+        return Err(invalida(format!("a cópia está corrompida: {integridade}")));
+    }
+    let do_cardeal: bool = conn
+        .query_row(
+            "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'nucleo_migracao')",
+            [],
+            |r| r.get(0),
+        )
+        .map_err(|e| invalida(e.to_string()))?;
+    if !do_cardeal {
+        return Err(invalida("o arquivo não é uma base do Cardeal".into()));
+    }
+    Ok(())
+}
+
+/// Se há uma restauração `pendente` (de [`preparar_restauracao`]), põe-na no lugar de `base`.
+/// A base que estava em uso (com `-wal` e `-shm`) vai para `guarda/antes-da-restauracao-<carimbo>.db`
+/// — fora do padrão `.db.zst`, a retenção não a apaga. Chamar **antes** de abrir a base.
+/// Devolve onde a base antiga foi guardada; `None` sem restauração pendente.
+///
+/// # Errors
+/// Falha ao mover os arquivos; a base antiga é devolvida ao lugar se a troca não terminou.
+pub fn aplicar_restauracao(
+    pendente: &Path,
+    base: &Path,
+    guarda: &Path,
+) -> Resultado<Option<PathBuf>> {
+    if !pendente.exists() {
+        return Ok(None);
+    }
+    fs::create_dir_all(guarda).map_err(|e| disco(&e, guarda))?;
+    let antiga = guarda.join(format!("antes-da-restauracao-{}.db", carimbo_utc()));
+    let com_sufixo = |p: &Path, sufixo: &str| {
+        let mut s = p.as_os_str().to_owned();
+        s.push(sufixo);
+        PathBuf::from(s)
+    };
+    if base.exists() {
+        fs::rename(base, &antiga).map_err(|e| disco(&e, base))?;
+    }
+    for sufixo in ["-wal", "-shm"] {
+        let de = com_sufixo(base, sufixo);
+        if de.exists() {
+            if let Err(e) = fs::rename(&de, com_sufixo(&antiga, sufixo)) {
+                // Sem o `-wal` junto, a base antiga perderia o que não passou por checkpoint:
+                // desfaz e não restaura.
+                let _ = fs::rename(&antiga, base);
+                return Err(disco(&e, &de));
+            }
+        }
+    }
+    if let Err(e) = fs::rename(pendente, base) {
+        let _ = fs::rename(&antiga, base);
+        for sufixo in ["-wal", "-shm"] {
+            let _ = fs::rename(com_sufixo(&antiga, sufixo), com_sufixo(base, sufixo));
+        }
+        return Err(disco(&e, base));
+    }
+    Ok(Some(antiga))
+}
+
 /// `AAAAMMDDTHHMMSSmmmZ` — ordena como texto e não colide em rodadas no mesmo segundo.
 fn carimbo_utc() -> String {
     let agora = SystemTime::now()
@@ -221,5 +329,60 @@ mod testes {
             .query_row("SELECT COUNT(*) FROM t", [], |r| r.get(0))
             .unwrap();
         assert_eq!(n, 2, "a cópia traz o que estava no WAL");
+    }
+    #[test]
+    fn restauracao_confere_troca_e_guarda_a_antiga() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = dir.path().join("cardeal.db");
+        let pasta = dir.path().join("backup");
+        let pendente = dir.path().join("restauracao-pendente.db");
+        let c = Connection::open(&base).unwrap();
+        c.execute_batch(
+            "PRAGMA journal_mode=WAL; CREATE TABLE nucleo_migracao (v INTEGER); \
+             CREATE TABLE t (x INTEGER); INSERT INTO t VALUES (1);",
+        )
+        .unwrap();
+        copiar_se_mudou(&base, &pasta, 5).unwrap();
+        c.execute("INSERT INTO t VALUES (2)", []).unwrap();
+        let copia = fs::read_dir(&pasta)
+            .unwrap()
+            .flatten()
+            .map(|e| e.path())
+            .find(|p| p.to_string_lossy().ends_with(".db.zst"))
+            .unwrap();
+
+        // Lixo e uma base que não é do Cardeal são recusados sem deixar nada para trás.
+        let lixo = dir.path().join("lixo.db.zst");
+        fs::write(&lixo, b"nao sou zstd").unwrap();
+        assert!(preparar_restauracao(&lixo, &pendente).is_err());
+        let alheia = dir.path().join("alheia.db");
+        Connection::open(&alheia)
+            .unwrap()
+            .execute_batch("CREATE TABLE x (y INTEGER);")
+            .unwrap();
+        assert!(preparar_restauracao(&alheia, &pendente).is_err());
+        assert!(!pendente.exists());
+        assert!(aplicar_restauracao(&pendente, &base, &pasta)
+            .unwrap()
+            .is_none());
+
+        preparar_restauracao(&copia, &pendente).unwrap();
+        drop(c);
+        let guardada = aplicar_restauracao(&pendente, &base, &pasta)
+            .unwrap()
+            .unwrap();
+        assert!(!pendente.exists());
+        let conta = |p: &Path| -> i64 {
+            Connection::open(p)
+                .unwrap()
+                .query_row("SELECT COUNT(*) FROM t", [], |r| r.get(0))
+                .unwrap()
+        };
+        assert_eq!(conta(&base), 1, "a base voltou ao que estava na cópia");
+        assert_eq!(
+            conta(&guardada),
+            2,
+            "a base de antes ficou guardada, com o WAL"
+        );
     }
 }

@@ -174,6 +174,97 @@ pub fn salvar_chave_do_cofre(dados: &Path, destino: &Path) -> std::io::Result<()
     std::fs::copy(dados.join("cofre.chave"), destino).map(|_| ())
 }
 
+/// Uma cópia que dá para restaurar.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Copia {
+    /// O arquivo `.db.zst`.
+    pub caminho: PathBuf,
+    /// Quando foi feita (hora de Brasília, texto) e de onde ("computador"/"pasta externa").
+    pub descricao: String,
+}
+
+fn quando(caminho: &Path) -> Option<String> {
+    let micros = std::fs::metadata(caminho)
+        .ok()?
+        .modified()
+        .ok()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_micros();
+    let instante = cardeal_kernel::Instante::de_micros(i64::try_from(micros).ok()?);
+    let fuso = cardeal_kernel::Fuso::BRASILIA;
+    Some(format!(
+        "{} {}",
+        instante.data(fuso).formatar(),
+        instante.hora(fuso).formatar()
+    ))
+}
+
+fn copias_em(pasta: &Path, origem: &str) -> Vec<Copia> {
+    let Ok(entradas) = std::fs::read_dir(pasta) else {
+        return Vec::new();
+    };
+    entradas
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.to_string_lossy().ends_with(".db.zst"))
+        .map(|caminho| Copia {
+            descricao: format!(
+                "{} — {origem}",
+                quando(&caminho).unwrap_or_else(|| "data desconhecida".into())
+            ),
+            caminho,
+        })
+        .collect()
+}
+
+/// As cópias do computador e da pasta externa, da mais nova para a mais velha (o nome do
+/// arquivo é o carimbo UTC, então ordena pelo nome).
+#[must_use]
+pub fn copias_disponiveis(dados: &Path) -> Vec<Copia> {
+    let mut todas = copias_em(&pasta_local(dados), "neste computador");
+    if let Some(externa) = pasta_externa(dados) {
+        todas.extend(copias_em(&externa.join("cardeal"), "pasta externa"));
+    }
+    todas.sort_by(|a, b| b.caminho.file_name().cmp(&a.caminho.file_name()));
+    todas
+}
+
+fn arquivo_pendente(dados: &Path) -> PathBuf {
+    dados.join("restauracao-pendente.db")
+}
+
+/// Há uma restauração esperando o programa fechar.
+#[must_use]
+pub fn restauracao_agendada(dados: &Path) -> bool {
+    arquivo_pendente(dados).exists()
+}
+
+/// Confere a cópia e deixa-a pronta para entrar no lugar da base na próxima partida. Antes,
+/// tira uma cópia da base atual (a troca guarda a base inteira também, mas assim ela entra na
+/// lista de cópias se for preciso voltar).
+///
+/// # Errors
+/// A cópia não é uma base do Cardeal íntegra (mensagem para a tela).
+pub fn agendar_restauracao(dados: &Path, copia: &Path) -> Result<(), String> {
+    cardeal_storage::preparar_restauracao(copia, &arquivo_pendente(dados)).map_err(|e| e.mensagem)
+}
+
+/// Desiste de uma restauração agendada.
+pub fn desistir_da_restauracao(dados: &Path) {
+    let _ = std::fs::remove_file(arquivo_pendente(dados));
+}
+
+/// Na partida, **antes de abrir a base**: se há restauração agendada, troca a base por ela.
+/// Devolve onde a base de antes ficou guardada.
+///
+/// # Errors
+/// A troca não pôde ser feita (a base de antes continua no lugar).
+pub fn aplicar_restauracao_pendente(dados: &Path, base: &Path) -> Result<Option<PathBuf>, String> {
+    cardeal_storage::aplicar_restauracao(&arquivo_pendente(dados), base, &pasta_local(dados))
+        .map_err(|e| e.mensagem)
+}
+
 #[cfg(test)]
 mod testes {
     use super::*;
@@ -190,5 +281,38 @@ mod testes {
         definir_pasta_externa(dir.path(), None).unwrap();
         assert!(pasta_externa(dir.path()).is_none());
         definir_pasta_externa(dir.path(), None).unwrap();
+    }
+
+    #[test]
+    fn agenda_lista_e_aplica_a_restauracao() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = dir.path().join("cardeal.db");
+        rusqlite::Connection::open(&base)
+            .unwrap()
+            .execute_batch("CREATE TABLE nucleo_migracao (v INTEGER); CREATE TABLE t (x INTEGER);")
+            .unwrap();
+        cardeal_storage::copiar_se_mudou(&base, &pasta_local(dir.path()), 5).unwrap();
+        let copias = copias_disponiveis(dir.path());
+        assert_eq!(copias.len(), 1);
+        assert!(copias[0].descricao.ends_with("neste computador"));
+        assert!(!restauracao_agendada(dir.path()));
+        agendar_restauracao(dir.path(), &copias[0].caminho).unwrap();
+        assert!(restauracao_agendada(dir.path()));
+        desistir_da_restauracao(dir.path());
+        assert!(!restauracao_agendada(dir.path()));
+        assert!(aplicar_restauracao_pendente(dir.path(), &base)
+            .unwrap()
+            .is_none());
+        agendar_restauracao(dir.path(), &copias[0].caminho).unwrap();
+        let guardada = aplicar_restauracao_pendente(dir.path(), &base)
+            .unwrap()
+            .unwrap();
+        assert!(guardada.exists() && base.exists());
+        assert!(!restauracao_agendada(dir.path()));
+        assert_eq!(
+            copias_disponiveis(dir.path()).len(),
+            1,
+            "a guardada não é .db.zst"
+        );
     }
 }
