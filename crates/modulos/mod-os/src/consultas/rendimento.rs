@@ -54,6 +54,9 @@ pub struct RendimentoDaOs {
     pub peca_sem_custo: bool,
     /// Encargos sobre a receita (imposto, comissão, taxa, operação).
     pub encargos: Dinheiro,
+    /// Os custos internos (o que o cliente não vê, [`crate::custo_interno`]).
+    #[serde(default)]
+    pub custos_internos: Dinheiro,
 }
 
 impl RendimentoDaOs {
@@ -63,10 +66,10 @@ impl RendimentoDaOs {
         self.receita_pecas + self.receita_mao_de_obra
     }
 
-    /// Custo direto (peças + mão de obra).
+    /// Custo direto (peças + mão de obra + custos internos).
     #[must_use]
     pub fn custo(&self) -> Dinheiro {
-        self.custo_pecas + self.custo_mao_de_obra
+        self.custo_pecas + self.custo_mao_de_obra + self.custos_internos
     }
 
     /// Lucro bruto: receita − custo direto.
@@ -140,6 +143,9 @@ pub struct TotaisDoRendimento {
     pub custo_mao_de_obra: Dinheiro,
     /// Encargos.
     pub encargos: Dinheiro,
+    /// Os custos internos.
+    #[serde(default)]
+    pub custos_internos: Dinheiro,
 }
 
 impl TotaisDoRendimento {
@@ -152,7 +158,7 @@ impl TotaisDoRendimento {
     /// Lucro bruto.
     #[must_use]
     pub fn lucro_bruto(&self) -> Dinheiro {
-        self.receita() - self.custo_pecas - self.custo_mao_de_obra
+        self.receita() - self.custo_pecas - self.custo_mao_de_obra - self.custos_internos
     }
 
     /// Lucro líquido.
@@ -192,6 +198,9 @@ pub struct RendimentoDoPeriodo {
     pub totais: TotaisDoRendimento,
     /// O percentual de encargos aplicado sobre a receita.
     pub encargos_pct: Percentual,
+    /// Os custos internos do período somados por categoria (a maior primeiro).
+    #[serde(default)]
+    pub custos_internos_por_categoria: Vec<(crate::CategoriaCustoInterno, Dinheiro)>,
 }
 
 /// Lucro ÷ receita.
@@ -260,6 +269,7 @@ impl Consulta for RendimentoDasOrdens {
             ..RendimentoDoPeriodo::default()
         };
         let mut por_peca: BTreeMap<Id, (Quantidade, Dinheiro, Dinheiro)> = BTreeMap::new();
+        let mut por_categoria: BTreeMap<crate::CategoriaCustoInterno, Dinheiro> = BTreeMap::new();
         for (id, numero, cliente, equipamento, faturada) in linhas {
             let mut os = RendimentoDaOs {
                 id,
@@ -274,7 +284,12 @@ impl Consulta for RendimentoDasOrdens {
                 mao_de_obra_sem_custo: false,
                 peca_sem_custo: false,
                 encargos: Dinheiro::ZERO,
+                custos_internos: Dinheiro::ZERO,
             };
+            for c in crate::custo_interno::custos_internos(conexao, ctx.empresa, id)? {
+                os.custos_internos += c.valor;
+                *por_categoria.entry(c.categoria).or_insert(Dinheiro::ZERO) += c.valor;
+            }
             for p in itens_peca_da_ordem(conexao, id)? {
                 if p.estornada {
                     continue;
@@ -307,8 +322,13 @@ impl Consulta for RendimentoDasOrdens {
             t.receita_mao_de_obra += os.receita_mao_de_obra;
             t.custo_mao_de_obra += os.custo_mao_de_obra;
             t.encargos += os.encargos;
+            t.custos_internos += os.custos_internos;
             relatorio.ordens.push(os);
         }
+        relatorio.custos_internos_por_categoria = por_categoria.into_iter().collect();
+        relatorio
+            .custos_internos_por_categoria
+            .sort_by_key(|a| std::cmp::Reverse(a.1));
 
         let mut nome = conexao
             .prepare_cached("SELECT nome FROM estoque_produto WHERE id = ?1")
@@ -373,6 +393,7 @@ mod testes {
             mao_de_obra_sem_custo: false,
             peca_sem_custo: false,
             encargos: Dinheiro::reais(40),
+            custos_internos: Dinheiro::ZERO,
         };
         assert_eq!(os.receita(), Dinheiro::reais(400));
         assert_eq!(os.lucro_bruto(), Dinheiro::reais(280));
@@ -388,5 +409,15 @@ mod testes {
         assert_eq!(t.ticket_medio(), Some(Dinheiro::reais(200)));
         assert_eq!(t.markup_pecas(), None, "sem custo, sem markup");
         assert_eq!(TotaisDoRendimento::default().margem(), None);
+        let com_interno = RendimentoDaOs {
+            custos_internos: Dinheiro::reais(30),
+            ..os
+        };
+        assert_eq!(com_interno.custo(), Dinheiro::reais(150));
+        assert_eq!(
+            com_interno.lucro(),
+            Dinheiro::reais(210),
+            "o custo interno sai do lucro"
+        );
     }
 }

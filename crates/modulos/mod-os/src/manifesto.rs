@@ -92,6 +92,12 @@ const PERMISSOES: &[Permissao] = &[
         None,
     ),
     perm(
+        "os.custo_interno.registrar",
+        "Lançar e tirar custos internos da OS (o que o cliente não vê)",
+        Risco::Medio,
+        None,
+    ),
+    perm(
         "os.custo_hora.definir",
         "Definir o custo-hora dos técnicos e o padrão da oficina",
         Risco::Medio,

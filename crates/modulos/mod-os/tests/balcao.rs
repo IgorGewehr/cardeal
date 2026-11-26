@@ -1230,3 +1230,119 @@ fn iniciar_servico_no_balcao_aprova_e_inicia_numa_vez() {
     assert!(r.is_err());
     assert_eq!(b.detalhe(vazia).ordem.estado, mod_os::EstadoOs::Aberta);
 }
+
+/// Pedido do usuário (2026-11-26): custos internos da OS — o que a OS custou e o cliente não
+/// vê. Saem do lucro da OS e do Rendimento, somados por categoria, e não mexem no total da OS.
+#[test]
+fn custos_internos_saem_do_lucro_e_nao_mexem_no_total_da_os() {
+    use cardeal_kernel::Dinheiro;
+    use mod_os::{CategoriaCustoInterno as Cat, CustoInternoRegistrado, RegistrarCustoInterno};
+
+    let b = Balcao::novo(
+        &[
+            TODAS,
+            &["os.faturar", "os.margem.ver", "os.custo_interno.registrar"],
+        ]
+        .concat(),
+    );
+    let cliente = b.cliente("Joana");
+    let (produto, _) = produto_com_estoque(&b);
+    let os = b.abrir(cliente, "Notebook", "Tela").ordem_servico;
+    orcar_peca(&b, os, produto); // cobra R$ 200
+    let lancar = |categoria, valor: i64| -> Result<CustoInternoRegistrado, _> {
+        b.cmd(
+            "os.registrar_custo_interno.v1",
+            &RegistrarCustoInterno {
+                ordem_servico: os,
+                categoria,
+                descricao: "  motoboy até o fornecedor ".into(),
+                valor: Dinheiro::reais(valor),
+            },
+        )
+    };
+    lancar(Cat::Frete, 25).unwrap();
+    let errado = lancar(Cat::Deslocamento, 40).unwrap();
+    lancar(Cat::MaterialDeConsumo, 10).unwrap();
+    assert!(lancar(Cat::Outro, 0).is_err(), "valor zero não entra");
+    let () = b
+        .cmd(
+            "os.remover_custo_interno.v1",
+            &mod_os::RemoverCustoInterno {
+                ordem_servico: os,
+                custo: errado.id,
+            },
+        )
+        .unwrap();
+
+    let custos: Vec<mod_os::CustoInterno> = b.consulta(
+        "os.custos_internos_da_ordem.v1",
+        &mod_os::CustosInternosDaOrdem { ordem_servico: os },
+    );
+    assert_eq!(custos.len(), 2);
+    assert_eq!(custos[0].descricao, "motoboy até o fornecedor");
+    assert_eq!(
+        b.detalhe(os).ordem.valor_total,
+        Dinheiro::reais(200),
+        "o cliente não paga o custo interno"
+    );
+
+    let hoje = cardeal_kernel::Data::hoje(cardeal_kernel::Fuso::BRASILIA);
+    let _: mod_os::OrdemServicoFaturada = b
+        .cmd(
+            "os.faturar_ordem_servico.v1",
+            &mod_os::FaturarOrdemServico {
+                ordem_servico: os,
+                parcelas: 1,
+                primeiro_vencimento: hoje,
+                intervalo_dias: 0,
+                pago_no_ato: None,
+            },
+        )
+        .unwrap();
+    let m: Option<mod_os::MargemDaOrdemServico> = b.consulta(
+        "os.margem_da_ordem.v1",
+        &mod_os::MargemDaOrdem { ordem_servico: os },
+    );
+    let m = m.unwrap();
+    assert_eq!(m.custos_internos, Dinheiro::reais(35));
+    assert_eq!(
+        m.margem(),
+        m.receita - m.custo_pecas - m.custo_mao_de_obra - Dinheiro::reais(35)
+    );
+
+    let mes = cardeal_kernel::Periodo::novo(hoje.inicio_do_mes(), hoje.fim_do_mes());
+    let r: mod_os::RendimentoDoPeriodo = b.consulta(
+        "os.rendimento_das_ordens.v1",
+        &mod_os::RendimentoDasOrdens { periodo: mes },
+    );
+    assert_eq!(r.ordens[0].custos_internos, Dinheiro::reais(35));
+    assert_eq!(r.totais.custos_internos, Dinheiro::reais(35));
+    assert_eq!(
+        r.custos_internos_por_categoria,
+        vec![
+            (Cat::Frete, Dinheiro::reais(25)),
+            (Cat::MaterialDeConsumo, Dinheiro::reais(10))
+        ]
+    );
+
+    // OS cancelada não recebe custo.
+    let outra = b.abrir(cliente, "Tablet", "Bateria").ordem_servico;
+    let _: OrdemServicoCancelada = b
+        .cmd(
+            "os.cancelar_ordem_servico.v1",
+            &CancelarOrdemServico {
+                ordem_servico: outra,
+            },
+        )
+        .unwrap();
+    let r: Result<CustoInternoRegistrado, _> = b.cmd(
+        "os.registrar_custo_interno.v1",
+        &RegistrarCustoInterno {
+            ordem_servico: outra,
+            categoria: Cat::Outro,
+            descricao: String::new(),
+            valor: Dinheiro::reais(5),
+        },
+    );
+    assert!(r.is_err());
+}

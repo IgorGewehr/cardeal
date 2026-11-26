@@ -441,3 +441,23 @@ Ao escolher a peça: tabela de preço > markup da categoria sobre o custo > últ
 A peça nova digitada escolhe a categoria (padrão "Peças") e o preço acompanha o custo digitado
 até o usuário digitar o preço; o diálogo "Valores" faz o mesmo. "Ver a conta do preço" mostra
 para onde vai cada real.
+
+## 17. Custos internos da OS (2026-11-26)
+
+Pedido do usuário: lançar na OS o que ela custou e o **cliente não vê** — deslocamento, frete /
+motoboy, serviço terceirizado, material de consumo, comissão por fora, taxa, outro — para o lucro
+do mês sair certo. Como o custo da peça, nunca aparece no que vai para o cliente.
+
+- **Tabela à parte** (`os_custo_interno`, migração 11): categoria, descrição, valor (> 0), dia,
+  quem lançou. Fora do orçamento e do `valor_total` — por isso o PDF da OS, o orçamento, a NFS-e e
+  a NFC-e não têm como mostrá-lo.
+- **Comandos:** `os.registrar_custo_interno.v1` e `os.remover_custo_interno.v1` (permissão
+  `os.custo_interno.registrar`; OS cancelada não recebe). **Consulta:**
+  `os.custos_internos_da_ordem.v1` (`os.margem.ver`).
+- **Entra no custo** de `MargemDaOrdem` (a baixa da parcela no Financeiro),
+  `MargemDasOrdensNoPeriodo` (o cartão da Visão geral) e `RendimentoDasOrdens` (coluna por OS,
+  KPI e a soma **por categoria** do período, também na exportação).
+- **Tela:** bloco "Custos internos" no detalhe da OS, entre Serviços e Resultado, só para quem vê
+  a margem; o "Resultado" mostra o lucro já sem eles.
+- É **controle**, não contabilidade: não gera lançamento no Razão nem conta a pagar (quem pagou o
+  motoboy pelo caixa já lançou lá; aqui só se atribui o custo à OS).

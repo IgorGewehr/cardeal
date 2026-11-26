@@ -66,6 +66,7 @@ mod apontamento;
 mod comandos;
 mod consultas;
 pub mod custo_hora;
+pub mod custo_interno;
 mod erros;
 pub mod eventos;
 mod execucao;
@@ -112,6 +113,10 @@ pub use consultas::{ItemListaOrdem, ListarOrdens, ReceitaPorProduto};
 pub use consultas::{MargemDaOrdem, MargemDaOrdemServico, MargemPrevista, MargemPrevistaDaOrdem};
 pub use consultas::{
     RendimentoDaOs, RendimentoDaPeca, RendimentoDasOrdens, RendimentoDoPeriodo, TotaisDoRendimento,
+};
+pub use custo_interno::{
+    CategoriaCustoInterno, CustoInterno, CustoInternoRegistrado, CustosInternosDaOrdem,
+    RegistrarCustoInterno, RemoverCustoInterno,
 };
 pub use erros::ErroOs;
 pub use execucao::{Encomenda, ItemMaoDeObra, ItemPeca};

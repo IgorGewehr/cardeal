@@ -153,6 +153,10 @@ pub(super) fn corpo_detalhe(
     ui.add_space(Espaco::E16);
     secao_servicos(ui, motor, sessao, estado, detalhe);
     ui.add_space(Espaco::E16);
+    if sessao.concede("os.margem.ver") {
+        super::custos_internos::secao(ui, motor, sessao, &mut estado.custos_internos, detalhe);
+        ui.add_space(Espaco::E16);
+    }
     secao_resultado(ui, sessao, estado, detalhe);
 
     if os.estado == EstadoOs::Faturada {

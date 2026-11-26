@@ -39,6 +39,9 @@ impl Modulo for ModuloOs {
     fn registrar(&self, registro: &mut Registro) -> Resultado<()> {
         registro
             .comando::<crate::DefinirCustoHora>("os.definir_custo_hora.v1")
+            .comando::<crate::RegistrarCustoInterno>("os.registrar_custo_interno.v1")
+            .comando::<crate::RemoverCustoInterno>("os.remover_custo_interno.v1")
+            .consulta::<crate::CustosInternosDaOrdem>("os.custos_internos_da_ordem.v1")
             .comando::<AbrirOrdemServico>("os.abrir_ordem_servico.v1")
             .comando::<AbrirOrdemComClienteNovo>("os.abrir_ordem_com_cliente_novo.v1")
             .comando::<EditarDadosDaOrdem>("os.editar_dados_da_ordem.v1")

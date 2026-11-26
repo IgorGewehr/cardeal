@@ -1073,6 +1073,10 @@ nenhuma nota autorizada antes ainda pede `CARDEAL_RESP_TEC_*`.
   se um passo falha, a base de antes volta ao lugar. Um aviso na abertura diz onde ela ficou.
 - Roadmap: marcados "backup automático e restauração guiada" e "preços defasados" (este já
   existia desde 2026-10-12).
+- **Custos internos da OS** (pedido do usuário): o que a OS custou e o cliente não vê
+  (deslocamento, motoboy, terceirizado, material de consumo…), numa tabela à parte
+  (`os_custo_interno`) — fora do total e de todo documento do cliente; sai do lucro da OS, da
+  margem do Financeiro e do Rendimento (com a soma por tipo). Ver `docs/modulos/os.md` §17.
 
 ## 2. Decisão estratégica registrada: por que Rust, não C#/.NET
 

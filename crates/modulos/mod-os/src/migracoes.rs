@@ -154,6 +154,22 @@ CREATE TABLE os_custo_hora (
 ) STRICT, WITHOUT ROWID;
 ";
 
+/// Os custos internos da OS (`crate::custo_interno`): o que a OS custou e o cliente não vê.
+const SQL_CUSTO_INTERNO: &str = "
+CREATE TABLE os_custo_interno (
+    id             BLOB    PRIMARY KEY,
+    empresa        BLOB    NOT NULL,
+    ordem_servico  BLOB    NOT NULL REFERENCES os_ordem_servico(id),
+    categoria      TEXT    NOT NULL,
+    descricao      TEXT    NOT NULL,
+    valor          INTEGER NOT NULL CHECK (valor > 0),
+    data           INTEGER NOT NULL,
+    criado_em      INTEGER NOT NULL,
+    criado_por     BLOB    NOT NULL
+) STRICT;
+CREATE INDEX os_custo_interno_ordem ON os_custo_interno (ordem_servico);
+";
+
 const MIGRACOES: &[Migracao] = &[
     Migracao {
         versao: 1,
@@ -213,6 +229,12 @@ const MIGRACOES: &[Migracao] = &[
         versao: 10,
         nome: "os_item_peca_encomenda_pedido",
         sql: SQL_ENCOMENDA_PELO_PEDIDO,
+        tipo: TipoMigracao::Esquema,
+    },
+    Migracao {
+        versao: 11,
+        nome: "os_custo_interno",
+        sql: SQL_CUSTO_INTERNO,
         tipo: TipoMigracao::Esquema,
     },
 ];

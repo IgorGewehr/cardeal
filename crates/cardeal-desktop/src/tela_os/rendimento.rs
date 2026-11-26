@@ -104,6 +104,12 @@ fn multiplicador(p: Option<Percentual>) -> String {
     )
 }
 
+/// `parte` ÷ `todo`, como percentual.
+fn fatia(parte: Dinheiro, todo: Dinheiro) -> Option<Percentual> {
+    todo.e_positivo()
+        .then(|| Percentual::da_razao(parte.em_centavos(), todo.em_centavos()))
+}
+
 fn tom_da_margem(p: Option<Percentual>) -> Tom {
     match p {
         Some(p) if p < Percentual::ZERO => Tom::Negativo,
@@ -171,6 +177,12 @@ pub(super) fn aba(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, e: &mut Est
             .variacao(format!("markup {}", multiplicador(t.markup_pecas()))),
         CartaoKpi::novo("Custo da mão de obra", t.custo_mao_de_obra)
             .variacao("horas apontadas × custo-hora"),
+        CartaoKpi::novo("Custos internos", t.custos_internos).variacao(
+            e.dados.custos_internos_por_categoria.first().map_or_else(
+                || "nenhum lançado nas OS".to_owned(),
+                |(c, v)| format!("maior: {} {}", c.rotulo(), v.formatar_com_simbolo()),
+            ),
+        ),
         CartaoKpi::novo("Encargos", t.encargos).variacao(format!(
             "{} da receita (imposto, comissão, taxa, operação)",
             e.dados.encargos_pct.formatar(1)
@@ -221,6 +233,7 @@ pub(super) fn aba(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, e: &mut Est
             ColunaGrade::nova("Custo peças").largura(95.0).numero(),
             ColunaGrade::nova("Markup").largura(70.0).numero(),
             ColunaGrade::nova("Custo M.O.").largura(90.0).numero(),
+            ColunaGrade::nova("Custos int.").largura(90.0).numero(),
             ColunaGrade::nova("Encargos").largura(90.0).numero(),
             ColunaGrade::nova("Lucro").largura(95.0).numero(),
             ColunaGrade::nova("Margem").largura(70.0).numero(),
@@ -258,6 +271,9 @@ pub(super) fn aba(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, e: &mut Est
                 ui.add(ValorDinheiro::novo(o.custo_mao_de_obra).neutro());
             });
             row.col(|ui| {
+                ui.add(ValorDinheiro::novo(o.custos_internos).neutro());
+            });
+            row.col(|ui| {
                 ui.add(ValorDinheiro::novo(o.encargos).neutro());
             });
             row.col(|ui| {
@@ -269,6 +285,36 @@ pub(super) fn aba(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, e: &mut Est
         });
     });
     ui.add_space(Espaco::E12);
+
+    let categorias = &e.dados.custos_internos_por_categoria;
+    if !categorias.is_empty() {
+        Painel::novo().plano().mostrar(ui, |ui| {
+            ui.add(Rotulo::titulo_secao("Custos internos por tipo"));
+            ui.add(Rotulo::apoio(
+                "O que as OS do período custaram além das peças e da mão de obra (o cliente não vê).",
+            ));
+            ui.add_space(Espaco::E8);
+            Grade::nova(vec![
+                ColunaGrade::nova("Tipo").largura(220.0),
+                ColunaGrade::nova("Total").largura(110.0).numero(),
+                ColunaGrade::nova("% dos custos internos").largura(150.0).numero(),
+            ])
+            .id_salt("rendimento-custos-internos")
+            .mostrar(ui, categorias.len(), |i, row| {
+                let (c, v) = &categorias[i];
+                row.col(|ui| {
+                    ui.add(Rotulo::interface(c.rotulo()));
+                });
+                row.col(|ui| {
+                    ui.add(ValorDinheiro::novo(*v).neutro());
+                });
+                row.col(|ui| {
+                    ui.add(Rotulo::interface(pct(fatia(*v, t.custos_internos))));
+                });
+            });
+        });
+        ui.add_space(Espaco::E12);
+    }
 
     let pecas = &e.dados.pecas;
     Painel::novo().plano().mostrar(ui, |ui| {
@@ -343,6 +389,7 @@ fn relatorio(d: &RendimentoDoPeriodo, janela: Janela) -> Relatorio {
                 Valor::texto(multiplicador(o.markup_pecas())),
                 dinheiro(o.receita_mao_de_obra),
                 dinheiro(o.custo_mao_de_obra),
+                dinheiro(o.custos_internos),
                 dinheiro(o.encargos),
                 dinheiro(o.lucro()),
                 Valor::texto(pct(o.margem())),
@@ -363,6 +410,7 @@ fn relatorio(d: &RendimentoDoPeriodo, janela: Janela) -> Relatorio {
             Valor::texto(multiplicador(t.markup_pecas())),
             dinheiro(t.receita_mao_de_obra),
             dinheiro(t.custo_mao_de_obra),
+            dinheiro(t.custos_internos),
             dinheiro(t.encargos),
             dinheiro(t.lucro()),
             Valor::texto(pct(t.margem())),
@@ -384,47 +432,71 @@ fn relatorio(d: &RendimentoDoPeriodo, janela: Janela) -> Relatorio {
             ])
         })
         .collect();
+    let mut tabelas = vec![
+        Tabela {
+            titulo: "OS a OS".into(),
+            nota: Some(format!(
+                "Custo das peças: o de saída do estoque (custo médio das notas de compra). \
+                     Encargos: {} da receita.",
+                d.encargos_pct.formatar(1)
+            )),
+            colunas: vec![
+                Coluna::texto("OS", 6.0),
+                Coluna::texto("Faturada", 9.0),
+                Coluna::texto("Cliente / aparelho", 24.0),
+                Coluna::numero("Receita peças", 11.0),
+                Coluna::numero("Custo peças", 11.0),
+                Coluna::numero("Markup", 7.0),
+                Coluna::numero("Receita M.O.", 11.0),
+                Coluna::numero("Custo M.O.", 10.0),
+                Coluna::numero("Custos int.", 10.0),
+                Coluna::numero("Encargos", 10.0),
+                Coluna::numero("Lucro", 11.0),
+                Coluna::numero("Margem", 8.0),
+            ],
+            linhas,
+        },
+        Tabela {
+            titulo: "Peças".into(),
+            nota: None,
+            colunas: vec![
+                Coluna::texto("Peça", 30.0),
+                Coluna::numero("Qtd", 7.0),
+                Coluna::numero("Receita", 11.0),
+                Coluna::numero("Custo", 11.0),
+                Coluna::numero("Lucro", 11.0),
+                Coluna::numero("Markup", 8.0),
+                Coluna::numero("Última nota", 11.0),
+            ],
+            linhas: pecas,
+        },
+    ];
+    if !d.custos_internos_por_categoria.is_empty() {
+        tabelas.push(Tabela {
+            titulo: "Custos internos por tipo".into(),
+            nota: Some("O que as OS custaram além das peças e da mão de obra.".into()),
+            colunas: vec![
+                Coluna::texto("Tipo", 30.0),
+                Coluna::numero("Total", 12.0),
+                Coluna::numero("%", 8.0),
+            ],
+            linhas: d
+                .custos_internos_por_categoria
+                .iter()
+                .map(|(c, v)| {
+                    Linha::nova(vec![
+                        Valor::texto(c.rotulo()),
+                        dinheiro(*v),
+                        Valor::texto(pct(fatia(*v, t.custos_internos))),
+                    ])
+                })
+                .collect(),
+        });
+    }
     Relatorio {
         titulo: "Rendimento das OS".into(),
         subtitulo: format!("{} a {}", periodo.de.formatar(), periodo.ate.formatar()),
-        tabelas: vec![
-            Tabela {
-                titulo: "OS a OS".into(),
-                nota: Some(format!(
-                    "Custo das peças: o de saída do estoque (custo médio das notas de compra). \
-                     Encargos: {} da receita.",
-                    d.encargos_pct.formatar(1)
-                )),
-                colunas: vec![
-                    Coluna::texto("OS", 6.0),
-                    Coluna::texto("Faturada", 9.0),
-                    Coluna::texto("Cliente / aparelho", 24.0),
-                    Coluna::numero("Receita peças", 11.0),
-                    Coluna::numero("Custo peças", 11.0),
-                    Coluna::numero("Markup", 7.0),
-                    Coluna::numero("Receita M.O.", 11.0),
-                    Coluna::numero("Custo M.O.", 10.0),
-                    Coluna::numero("Encargos", 10.0),
-                    Coluna::numero("Lucro", 11.0),
-                    Coluna::numero("Margem", 8.0),
-                ],
-                linhas,
-            },
-            Tabela {
-                titulo: "Peças".into(),
-                nota: None,
-                colunas: vec![
-                    Coluna::texto("Peça", 30.0),
-                    Coluna::numero("Qtd", 7.0),
-                    Coluna::numero("Receita", 11.0),
-                    Coluna::numero("Custo", 11.0),
-                    Coluna::numero("Lucro", 11.0),
-                    Coluna::numero("Markup", 8.0),
-                    Coluna::numero("Última nota", 11.0),
-                ],
-                linhas: pecas,
-            },
-        ],
+        tabelas,
     }
 }
 

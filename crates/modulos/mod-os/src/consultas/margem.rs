@@ -107,13 +107,16 @@ pub struct MargemDasOrdens {
     pub custo_mao_de_obra: cardeal_kernel::Dinheiro,
     /// Houve tempo apontado de técnico sem custo-hora (ficou fora do custo).
     pub mao_de_obra_sem_custo: bool,
+    /// Soma dos custos internos das OS (o que o cliente não vê, [`crate::custo_interno`]).
+    #[serde(default)]
+    pub custos_internos: cardeal_kernel::Dinheiro,
 }
 
 impl MargemDasOrdens {
-    /// Receita menos custo das peças e da mão de obra.
+    /// Receita menos custo das peças, da mão de obra e os custos internos.
     #[must_use]
     pub fn margem(&self) -> cardeal_kernel::Dinheiro {
-        self.receita - self.custo_pecas - self.custo_mao_de_obra
+        self.receita - self.custo_pecas - self.custo_mao_de_obra - self.custos_internos
     }
 }
 
@@ -161,6 +164,8 @@ impl Consulta for MargemDasOrdensNoPeriodo {
             let (custo, faltou) = tabela.custo_apontado(&segundos_por_tecnico(conexao, id)?);
             m.custo_mao_de_obra += custo;
             m.mao_de_obra_sem_custo |= faltou;
+            m.custos_internos +=
+                crate::custo_interno::total_custos_internos(conexao, ctx.empresa, id)?;
         }
         Ok(m)
     }
@@ -190,13 +195,16 @@ pub struct MargemDaOrdemServico {
     pub mao_de_obra_sem_custo: bool,
     /// Peças orçadas ainda não aplicadas (sem custo real ainda).
     pub pecas_pendentes: u32,
+    /// Soma dos custos internos da OS (o que o cliente não vê, [`crate::custo_interno`]).
+    #[serde(default)]
+    pub custos_internos: Dinheiro,
 }
 
 impl MargemDaOrdemServico {
-    /// Receita menos custo das peças e da mão de obra.
+    /// Receita menos custo das peças, da mão de obra e os custos internos.
     #[must_use]
     pub fn margem(&self) -> Dinheiro {
-        self.receita - self.custo_pecas - self.custo_mao_de_obra
+        self.receita - self.custo_pecas - self.custo_mao_de_obra - self.custos_internos
     }
 
     /// A margem em % da receita (inteiro, arredondado para baixo); `None` sem receita.
@@ -232,6 +240,11 @@ impl Consulta for MargemDaOrdem {
             custo_mao_de_obra: Dinheiro::ZERO,
             mao_de_obra_sem_custo: false,
             pecas_pendentes: 0,
+            custos_internos: crate::custo_interno::total_custos_internos(
+                conexao,
+                ctx.empresa,
+                self.ordem_servico,
+            )?,
         };
         let tabela = tabela_custo_hora(conexao, ctx.empresa)?;
         (m.custo_mao_de_obra, m.mao_de_obra_sem_custo) =

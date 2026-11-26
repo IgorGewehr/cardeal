@@ -46,10 +46,12 @@ pub(super) fn secao_resultado(
             ui.add(Rotulo::campo("Total da OS"));
         },
         |ui| {
+            // O lucro já sem os custos internos (deslocamento, motoboy…), que o cliente não vê.
+            let internos = estado.custos_internos.total(os.id);
             let lucro = estado
                 .margem_prevista
                 .as_ref()
-                .map(|m| m.painel.margem_liquida);
+                .map(|m| m.painel.margem_liquida - internos);
             ui.columns(3, |c| {
                 Dado::novo("Tempo trabalhado", formatar_duracao(segundos)).mostrar(&mut c[0]);
                 Dado::novo(
@@ -87,6 +89,21 @@ pub(super) fn secao_resultado(
                 .minimo(m.margem_minima)
                 .itens_sem_custo(p.itens_sem_custo)
                 .mostrar(ui);
+                if internos.e_positivo() {
+                    ui.add_space(Espaco::E8);
+                    ui.columns(2, |c| {
+                        Dado::novo(
+                            "Custos internos",
+                            format!("− {}", internos.formatar_com_simbolo()),
+                        )
+                        .mostrar(&mut c[0]);
+                        Dado::novo(
+                            "Lucro depois dos custos internos",
+                            (p.margem_liquida - internos).formatar_com_simbolo(),
+                        )
+                        .mostrar(&mut c[1]);
+                    });
+                }
                 if m.custo_estimado {
                     ui.add(
                         Rotulo::apoio(

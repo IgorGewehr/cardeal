@@ -8,6 +8,7 @@ mod andamento;
 mod apontamento;
 mod confirmacoes;
 mod custo_hora;
+mod custos_internos;
 mod detalhe;
 mod documento;
 mod encomenda;
@@ -268,6 +269,8 @@ pub struct EstadoTelaOs {
     nfce_pecas: nfce_pecas::NfceDasPecasAberta,
     /// A aba Rendimento.
     rendimento: rendimento::EstadoRendimento,
+    /// Os custos internos da OS aberta (o que o cliente não vê).
+    custos_internos: custos_internos::EstadoCustosInternos,
     /// No diálogo de faturar: emitir a NFC-e das peças (`None` = ainda não leu a configuração).
     faturar_nfce: Option<bool>,
     /// No diálogo de faturar, com cartão e NFC-e: foi no débito (senão, crédito).
