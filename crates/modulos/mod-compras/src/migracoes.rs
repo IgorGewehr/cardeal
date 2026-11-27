@@ -374,7 +374,37 @@ const MIGRACOES: &[Migracao] = &[
         sql: SQL_V14,
         tipo: TipoMigracao::Esquema,
     },
+    Migracao {
+        versao: 15,
+        nome: "compras_manifestacao",
+        sql: SQL_V15,
+        tipo: TipoMigracao::Esquema,
+    },
 ];
+
+/// v15: a manifestação conclusiva das NF-e recebidas (`crate::manifestacao`): uma linha por
+/// nota e tipo, com o pedido, o que a SEFAZ respondeu e o XML do evento registrado.
+const SQL_V15: &str = "
+CREATE TABLE compras_manifestacao (
+    empresa            BLOB    NOT NULL,
+    chave              TEXT    NOT NULL,
+    tipo               TEXT    NOT NULL
+                       CHECK (tipo IN ('Confirmacao','Desconhecimento','NaoRealizada')),
+    ambiente           TEXT    NOT NULL CHECK (ambiente IN ('homologacao','producao')),
+    justificativa      TEXT,
+    estado             TEXT    NOT NULL CHECK (estado IN ('Pendente','Registrada','Recusada')),
+    motivo             TEXT,
+    protocolo          TEXT,
+    xml                TEXT,
+    pedida_em          INTEGER NOT NULL,
+    pedida_por         BLOB    NOT NULL,
+    registrada_em      INTEGER,
+    tentativas         INTEGER NOT NULL DEFAULT 0,
+    proxima_tentativa  INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (empresa, chave, tipo)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX compras_manifestacao_fila ON compras_manifestacao(empresa, estado, proxima_tentativa);
+";
 
 /// v13: a transferência de mercadoria entre filiais do grupo (`transferencia.rs`). `empresa` é a
 /// que envia; `destino`, a que recebe (as duas na mesma base: a organização).

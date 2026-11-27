@@ -61,6 +61,7 @@ mod dfe;
 mod erros;
 pub mod escrituracao;
 pub mod eventos;
+pub mod manifestacao;
 mod manifesto;
 #[cfg(feature = "sqlite")]
 pub mod migracoes;
@@ -105,6 +106,11 @@ pub use dfe::{
     SituacaoDaBusca, TAREFA_BUSCAR_NA_SEFAZ,
 };
 pub use erros::ErroCompras;
+pub use manifestacao::{
+    EstadoManifestacao, HaManifestacaoParaEnviar, ManifestacaoConclusiva, ManifestacoesDaNota,
+    ManifestarNota, SituacaoDaManifestacao, PRAZO_DA_MANIFESTACAO_DIAS,
+    TAREFA_ENVIAR_MANIFESTACOES,
+};
 pub use manifesto::{manifesto, MANIFESTO};
 #[cfg(feature = "sqlite")]
 pub use modulo::ModuloCompras;

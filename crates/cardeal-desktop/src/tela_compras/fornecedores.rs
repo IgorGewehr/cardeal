@@ -428,6 +428,7 @@ mod testes {
             estado,
             itens: 1,
             alerta: None,
+            chave: None,
         }
     }
 

@@ -102,6 +102,7 @@ impl Mundo {
             "fiscal.configurar",
             "compras.entrada.ver",
             "compras.entrada.importar",
+            "compras.nota.manifestar",
         ] {
             papel = papel.com_permissao(p);
         }
@@ -579,5 +580,140 @@ fn ciencia_fora_do_prazo_pede_o_xml_ao_fornecedor_e_sai_da_espera_ao_importar() 
     assert_eq!(
         m.buscar().unwrap(),
         "0 nota(s) lançada(s), 0 ignorada(s), 0 aguardando a SEFAZ"
+    );
+}
+
+/// Uma chave de NF-e (modelo 55) com o último dígito `n`.
+fn chave_55(n: char) -> String {
+    format!("4326114554391500018155001000004598100000{n}{n}{n}{n}")
+}
+
+#[test]
+fn manifestacao_conclusiva_vai_a_sefaz_e_a_nota_desconhecida_sai_da_espera() {
+    use mod_compras::{
+        EstadoManifestacao, HaManifestacaoParaEnviar, ManifestacaoConclusiva as M,
+        ManifestacoesDaNota, ManifestarNota, SituacaoDaManifestacao, TAREFA_ENVIAR_MANIFESTACOES,
+    };
+    let m = Mundo::novo(AmbienteFiscal::Producao);
+    let (fria, chegou) = (chave_55('1'), chave_55('2'));
+    m.sim.semear_documento(
+        1,
+        TipoDfe::ResumoDaNota,
+        &ChaveAcesso::nova(&fria).unwrap(),
+        resumo(&fria, 1),
+    );
+    m.buscar().unwrap();
+    let enviar = || {
+        m.desp.executar_tarefa(
+            TAREFA_ENVIAR_MANIFESTACOES,
+            &m.sessao,
+            &m.amb,
+            m.arm.leitor(),
+            m.arm.escritor(),
+        )
+    };
+    let pedir = |chave: &str, tipo, j: Option<&str>| -> Result<(), Erro> {
+        m.executar(
+            "compras.manifestar_nota.v1",
+            &ManifestarNota {
+                chave: chave.to_owned(),
+                tipo,
+                justificativa: j.map(str::to_owned),
+            },
+        )
+    };
+    let da_nota = |chave: &str| -> Vec<SituacaoDaManifestacao> {
+        m.consultar(
+            "compras.manifestacoes_da_nota.v1",
+            &ManifestacoesDaNota {
+                chave: chave.to_owned(),
+            },
+        )
+    };
+    let ha = || -> bool {
+        m.consultar(
+            "compras.ha_manifestacao_para_enviar.v1",
+            &HaManifestacaoParaEnviar,
+        )
+    };
+
+    assert!(!ha());
+    assert_eq!(enviar().unwrap(), "nenhuma manifestação para enviar");
+    assert!(
+        pedir(&fria, M::NaoRealizada, Some("curta")).is_err(),
+        "justificativa curta"
+    );
+    assert!(
+        pedir(&chave('4'), M::Confirmacao, None).is_err(),
+        "não é NF-e"
+    );
+
+    // Desconhecer a nota que chegou só como resumo: registrada, ela sai da espera.
+    pedir(&fria, M::Desconhecimento, None).unwrap();
+    assert!(ha());
+    assert_eq!(da_nota(&fria)[0].estado, EstadoManifestacao::Pendente);
+    assert_eq!(
+        enviar().unwrap(),
+        "1 manifestação(ões) registrada(s) na SEFAZ"
+    );
+    let s = &da_nota(&fria)[0];
+    assert_eq!(s.estado, EstadoManifestacao::Registrada);
+    assert!(s.protocolo.is_some() && s.registrada_em.is_some());
+    let n = m
+        .situacao()
+        .notas
+        .into_iter()
+        .find(|n| n.chave == fria)
+        .unwrap();
+    assert_eq!(n.estado, EstadoNaSefaz::Ignorada);
+    assert!(
+        pedir(&fria, M::Desconhecimento, None).is_err(),
+        "já registrada não se pede de novo"
+    );
+
+    // A API fora: o pedido fica pendente com o porquê e vai na próxima.
+    m.sim.simular_fora_do_ar(true);
+    pedir(&chegou, M::Confirmacao, None).unwrap();
+    assert!(enviar().is_err());
+    let s = &da_nota(&chegou)[0];
+    assert_eq!(s.estado, EstadoManifestacao::Pendente);
+    assert!(s.motivo.is_some());
+    assert!(!ha(), "espera um pouco antes de tentar de novo");
+    m.sim.simular_fora_do_ar(false);
+    m.sql("UPDATE compras_manifestacao SET proxima_tentativa = 0");
+    enviar().unwrap();
+    assert_eq!(da_nota(&chegou)[0].estado, EstadoManifestacao::Registrada);
+
+    // Recusada (fora do prazo): fica com o porquê, e pode-se pedir outra.
+    m.sim.programar(cardeal_fiscal::RetornoSefaz {
+        situacao: cardeal_fiscal::SituacaoRetorno::Rejeitado,
+        codigo: "596".into(),
+        motivo: "Rejeição: Evento apresentado após o prazo".into(),
+        chave: None,
+        protocolo: None,
+        recebido_em: None,
+        xml: None,
+        xml_assinado: None,
+        xml_cancelamento: None,
+        erros: Vec::new(),
+        nao_enviado: false,
+    });
+    pedir(
+        &chegou,
+        M::NaoRealizada,
+        Some("mercadoria recusada na entrega"),
+    )
+    .unwrap();
+    assert_eq!(
+        enviar().unwrap(),
+        "0 registrada(s), 1 recusada(s) pela SEFAZ"
+    );
+    let s = da_nota(&chegou);
+    assert_eq!(s.len(), 2, "uma linha por tipo");
+    assert_eq!(s[0].tipo, M::NaoRealizada);
+    assert_eq!(s[0].estado, EstadoManifestacao::Recusada);
+    assert_eq!(
+        s[0].motivo.as_deref(),
+        Some("passou o prazo da SEFAZ para manifestar esta nota (596)")
     );
 }

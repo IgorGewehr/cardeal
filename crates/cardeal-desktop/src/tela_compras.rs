@@ -58,6 +58,7 @@ mod devolucao;
 mod estorno;
 mod fornecedores;
 mod hoje;
+mod manifestacao;
 mod parcelas;
 mod pedidos;
 pub use pedidos::{PecaEmFalta, PecasDaOs};
@@ -167,6 +168,10 @@ pub struct EstadoTelaCompras {
     /// pode mudar de posição a qualquer quadro se o usuário ordenar a grade com o diálogo
     /// aberto (mesma decisão de `tela_os.rs::EstadoTelaOs::detalhe`).
     nota_aberta: Option<ItemNota>,
+    /// A manifestação na SEFAZ da nota aberta.
+    manifestacao: manifestacao::EstadoManifestacaoDaNota,
+    /// A nota da SEFAZ que se vai desconhecer (esperando o "sim").
+    desconhecer: Option<String>,
     local_sel: Option<Id>,
     /// Produto escolhido no `SeletorBusca` de cada item ainda não casado, por `item_nota`.
     vinc_produto: HashMap<Id, Option<Id>>,
@@ -783,7 +788,9 @@ fn notas_na_sefaz(
         .filter(|n| matches!(n.estado, EstadoNaSefaz::Aguardando | EstadoNaSefaz::Erro))
         .count();
     let pode_importar = sessao.concede("compras.entrada.importar");
+    let pode_manifestar = sessao.concede("compras.nota.manifestar");
     let mut de_novo: Option<String> = None;
+    let mut desconhecer: Option<String> = None;
     SecaoExpansivel::nova("Notas que chegaram pela SEFAZ")
         .aberta_por_padrao(pedem_atencao > 0)
         .mostrar(ui, |ui| {
@@ -813,7 +820,7 @@ fn notas_na_sefaz(
                 ColunaGrade::nova("Valor").largura(120.0).numero(),
                 ColunaGrade::nova("Situação").largura(170.0),
                 ColunaGrade::nova("Por quê"),
-                ColunaGrade::nova("").largura(160.0),
+                ColunaGrade::nova("").largura(260.0),
             ])
             .com_acoes()
             .id_salt("compras-notas-na-sefaz")
@@ -848,17 +855,50 @@ fn notas_na_sefaz(
                     ui.add(Rotulo::campo(n.motivo.clone().unwrap_or_default()).quebravel());
                 });
                 row.col(|ui| {
-                    if n.estado == EstadoNaSefaz::Erro
-                        && pode_importar
-                        && ui
-                            .add(Botao::primario("Importar de novo").pequeno())
-                            .clicked()
-                    {
-                        de_novo = Some(n.chave.clone());
-                    }
+                    ui.horizontal(|ui| {
+                        if n.estado == EstadoNaSefaz::Erro
+                            && pode_importar
+                            && ui
+                                .add(Botao::primario("Importar de novo").pequeno())
+                                .clicked()
+                        {
+                            de_novo = Some(n.chave.clone());
+                        }
+                        if matches!(n.estado, EstadoNaSefaz::Aguardando | EstadoNaSefaz::Erro)
+                            && pode_manifestar
+                            && ui.add(Botao::fantasma("Não reconheço").pequeno()).clicked()
+                        {
+                            desconhecer = Some(n.chave.clone());
+                        }
+                    });
                 });
             });
         });
+    if let Some(chave) = desconhecer {
+        estado.desconhecer = Some(chave);
+    }
+    if let Some(chave) = estado.desconhecer.clone() {
+        let r = cardeal_ui::organisms::dialogo_confirmacao(
+            ui.ctx(),
+            "Não reconhece esta nota?",
+            "A empresa diz à SEFAZ que não fez esta compra (Desconhecimento da Operação). Use \
+             quando a nota foi emitida contra o CNPJ sem pedido — não dá para voltar atrás.",
+            "Desconhecer na SEFAZ",
+        );
+        if r.confirmado {
+            manifestacao::pedir(
+                ui.ctx(),
+                motor,
+                sessao,
+                &chave,
+                mod_compras::ManifestacaoConclusiva::Desconhecimento,
+                None,
+            );
+        }
+        if r.fechar {
+            estado.desconhecer = None;
+        }
+    }
     if let Some(chave) = de_novo {
         let r: Result<RelatorioImportacao, _> = motor.executar(
             sessao,
@@ -1262,6 +1302,19 @@ fn dialogo_ver(
                             estado.nota_aberta = Some(aberta.clone());
                         }
                     }
+                }
+                if let Some(chave) = &n.chave {
+                    ui.add_space(Espaco::E12);
+                    ui.add(Divisor::novo());
+                    ui.add_space(Espaco::E12);
+                    manifestacao::secao(
+                        ui,
+                        motor,
+                        sessao,
+                        &mut estado.manifestacao,
+                        chave,
+                        n.data_emissao,
+                    );
                 }
                 if n.estado == EstadoNotaEntrada::Confirmada {
                     ui.add_space(Espaco::E12);

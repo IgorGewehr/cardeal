@@ -184,6 +184,12 @@ const PERMISSOES: &[Permissao] = &[
         None,
     ),
     perm(
+        "compras.nota.manifestar",
+        "Manifestar na SEFAZ as NF-e recebidas (confirmar, desconhecer, operação não realizada)",
+        Risco::Medio,
+        None,
+    ),
+    perm(
         "compras.entrada.preferencias",
         "Definir preferências de importação",
         Risco::Medio,

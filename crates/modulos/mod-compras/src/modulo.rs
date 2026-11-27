@@ -75,6 +75,14 @@ impl Modulo for ModuloCompras {
             .consulta::<crate::NotasNaSefaz>("compras.notas_na_sefaz.v1")
             .consulta::<crate::HoraDeBuscarNaSefaz>("compras.hora_de_buscar_na_sefaz.v1")
             .comando::<crate::ImportarDeNovoDaSefaz>("compras.importar_de_novo_da_sefaz.v1")
+            .comando::<crate::ManifestarNota>("compras.manifestar_nota.v1")
+            .consulta::<crate::ManifestacoesDaNota>("compras.manifestacoes_da_nota.v1")
+            .consulta::<crate::HaManifestacaoParaEnviar>("compras.ha_manifestacao_para_enviar.v1")
+            .tarefa(
+                crate::TAREFA_ENVIAR_MANIFESTACOES,
+                "compras.nota.manifestar",
+                crate::manifestacao::sqlite::enviar_manifestacoes,
+            )
             .tarefa(
                 crate::TAREFA_BUSCAR_NA_SEFAZ,
                 "compras.entrada.importar",

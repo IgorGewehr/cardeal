@@ -18,6 +18,27 @@ static NOTAS_DA_SEFAZ: TarefaDeFundo = TarefaDeFundo::nova(
     "compras.entrada.importar",
 );
 
+/// O envio das manifestações (confirmação, desconhecimento…) pedidas em Compras.
+static MANIFESTACOES: TarefaDeFundo = TarefaDeFundo::nova(
+    mod_compras::TAREFA_ENVIAR_MANIFESTACOES,
+    "compras.nota.manifestar",
+);
+
+/// Leva já à SEFAZ as manifestações pedidas (o botão da nota chama logo depois de pedir).
+pub fn enviar_manifestacoes(ctx: &egui::Context, motor: &Motor, sessao: &Sessao) -> bool {
+    MANIFESTACOES.disparar(ctx, motor, sessao)
+}
+
+/// Quantos envios de manifestação já terminaram — a nota aberta relê quando muda.
+pub fn geracao_das_manifestacoes() -> u64 {
+    MANIFESTACOES.geracao()
+}
+
+/// Se há um envio de manifestação em andamento.
+pub fn enviando_manifestacoes() -> bool {
+    MANIFESTACOES.rodando()
+}
+
 /// Dispara uma busca numa thread, se nenhuma estiver rodando. `false` se não disparou.
 pub fn disparar(ctx: &egui::Context, motor: &Motor, sessao: &Sessao) -> bool {
     NOTAS_DA_SEFAZ.disparar(ctx, motor, sessao)
@@ -46,6 +67,16 @@ pub fn vigiar(ctx: &egui::Context, motor: &Motor, sessao: &Sessao) {
                 sessao,
                 "compras.hora_de_buscar_na_sefaz.v1",
                 &HoraDeBuscarNaSefaz,
+            )
+            .unwrap_or(false)
+    });
+    // O pedido que a SEFAZ não recebeu (fora do ar) vai de novo quando a espera passa.
+    MANIFESTACOES.vigiar(ctx, motor, sessao, INTERVALO_DA_VIGIA, || {
+        motor
+            .consultar(
+                sessao,
+                "compras.ha_manifestacao_para_enviar.v1",
+                &mod_compras::HaManifestacaoParaEnviar,
             )
             .unwrap_or(false)
     });
