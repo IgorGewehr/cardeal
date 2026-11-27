@@ -42,6 +42,7 @@ mod tela_estoque;
 mod tela_financeiro;
 mod tela_fiscal;
 mod tela_notas;
+mod tela_notas_nfse;
 mod tela_orcamentos;
 mod tela_os;
 mod tela_pdv;

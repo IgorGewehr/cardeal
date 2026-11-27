@@ -169,6 +169,55 @@ fn resumo_de(r: &Row<'_>) -> rusqlite::Result<NfseResumo> {
     })
 }
 
+/// As NFS-e do ambiente atual, com a OS e o cliente.
+pub(crate) fn emitidas(
+    c: &Connection,
+    empresa: Id,
+    limite: u32,
+) -> Resultado<Vec<super::NfseNaLista>> {
+    let ambiente = crate::sql::ambiente(c, empresa)?;
+    let mut stmt = c
+        .prepare(&format!(
+            "SELECT {COLUNAS},
+                    (SELECT o.numero FROM os_ordem_servico o WHERE o.id = fiscal_nfse.origem),
+                    (SELECT o.cliente FROM os_ordem_servico o WHERE o.id = fiscal_nfse.origem)
+             FROM fiscal_nfse
+             WHERE empresa = ?1 AND ambiente = ?2
+             ORDER BY criado_em DESC LIMIT ?3"
+        ))
+        .map_err(falha)?;
+    let linhas = stmt
+        .query_map(
+            params![
+                empresa.em_bytes().as_slice(),
+                ambiente_txt(ambiente),
+                limite.min(5000)
+            ],
+            |r| {
+                Ok((
+                    resumo_de(r)?,
+                    r.get::<_, Option<u64>>(14)?,
+                    r.get::<_, Option<Vec<u8>>>(15)?.map(|b| id_de(&b)),
+                ))
+            },
+        )
+        .map_err(falha)?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(falha)?;
+    let clientes: Vec<Id> = linhas.iter().filter_map(|l| l.2).collect();
+    let nomes = mod_clientes::nomes_das_pessoas(c, &clientes)?;
+    Ok(linhas
+        .into_iter()
+        .map(|(resumo, numero_os, cliente)| super::NfseNaLista {
+            resumo,
+            numero_os,
+            tomador: cliente
+                .and_then(|id| nomes.get(&id).cloned())
+                .unwrap_or_default(),
+        })
+        .collect())
+}
+
 /// A NFS-e de uma origem: a viva, ou a última cancelada.
 pub(crate) fn com_xml(
     c: &Connection,

@@ -48,7 +48,7 @@ impl NfseDaOsAberta {
 }
 
 /// Para quem vai o PDF da NFS-e.
-pub(super) struct Contato {
+pub(crate) struct Contato {
     /// O nome do cliente.
     pub nome: String,
     /// O telefone (para o WhatsApp).
@@ -59,7 +59,7 @@ pub(super) struct Contato {
 
 /// Gera o `DANFSe` da NFS-e, salva onde o usuário escolher e abre. Com `contato` e telefone,
 /// abre o WhatsApp do cliente com a mensagem e o link da consulta pública.
-fn pdf_da_nfse(
+pub(crate) fn pdf_da_nfse(
     ctx: &egui::Context,
     motor: &Motor,
     sessao: &Sessao,

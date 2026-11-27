@@ -256,6 +256,35 @@ impl Consulta for XmlDaNfse {
     }
 }
 
+/// Uma NFS-e na lista de Notas fiscais: o resumo, a OS e o cliente (tomador).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NfseNaLista {
+    /// A nota.
+    pub resumo: NfseResumo,
+    /// O número da OS de onde saiu (`None`: a OS não existe mais).
+    pub numero_os: Option<u64>,
+    /// O nome do cliente da OS.
+    pub tomador: String,
+}
+
+/// As NFS-e da empresa (todas as situações, do ambiente atual), da mais nova para a mais
+/// velha — a aba NFS-e de Notas fiscais.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct NfsesEmitidas {
+    /// Quantas, no máximo.
+    pub limite: u32,
+}
+
+impl Consulta for NfsesEmitidas {
+    type Saida = Vec<NfseNaLista>;
+    const PERMISSAO: &'static str = "fiscal.ver";
+
+    #[cfg(feature = "sqlite")]
+    fn executar(self, ctx: &Ctx, c: &Connection) -> Resultado<Vec<NfseNaLista>> {
+        sqlite::emitidas(c, ctx.empresa, self.limite)
+    }
+}
+
 /// Pede o cancelamento de uma NFS-e autorizada; a fila o leva ao município.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CancelarNfse {

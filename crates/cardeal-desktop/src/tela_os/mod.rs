@@ -19,6 +19,7 @@ mod laudo;
 mod lista;
 mod nfce_pecas;
 mod nfse;
+pub(crate) use nfse::pdf_da_nfse;
 mod nova;
 mod orcamento;
 mod pdf;

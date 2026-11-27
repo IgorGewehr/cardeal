@@ -35,9 +35,25 @@ pub enum Filtro {
     Todas,
 }
 
+/// Que notas a tela mostra.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum TipoDeNota {
+    /// NFC-e e NF-e (mercadoria).
+    #[default]
+    Mercadoria,
+    /// NFS-e (serviço, das OS).
+    Servico,
+}
+
 /// O estado da tela.
 #[derive(Default)]
 pub struct EstadoNotas {
+    /// Mercadoria (NFC-e/NF-e) ou serviço (NFS-e).
+    pub tipo: TipoDeNota,
+    /// As NFS-e (lidas ao abrir a aba e a cada rodada da fila).
+    pub nfses: Vec<mod_fiscal::nfse::NfseNaLista>,
+    /// A aba NFS-e mostra só as que pedem atenção.
+    pub nfse_so_atencao: bool,
     pub documentos: Vec<DocumentoResumo>,
     pub resumo: Option<ResumoFiscal>,
     pub filtro: Filtro,
@@ -151,6 +167,13 @@ impl EstadoNotas {
         self.resumo = motor
             .consultar(sessao, "fiscal.resumo_da_fila.v1", &ResumoDaFilaFiscal)
             .ok();
+        self.nfses = motor
+            .consultar(
+                sessao,
+                "fiscal.nfses_emitidas.v1",
+                &mod_fiscal::nfse::NfsesEmitidas { limite: 2000 },
+            )
+            .unwrap_or_default();
         self.cartas = None;
         if let Some(d) = &self.detalhe {
             let id = d.resumo.id;
@@ -269,6 +292,21 @@ pub fn mostrar(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut E
 fn corpo(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut EstadoNotas) {
     if let Some(e) = &estado.erro {
         EstadoVazio::novo(Icone::Nota, e.clone()).mostrar(ui);
+        return;
+    }
+    if let Some(t) = Abas::nova(&[
+        (TipoDeNota::Mercadoria, "NFC-e e NF-e"),
+        (TipoDeNota::Servico, "NFS-e (serviços)"),
+    ])
+    .selecionada(estado.tipo)
+    .id_salt("notas-tipo")
+    .mostrar(ui)
+    {
+        estado.tipo = t;
+    }
+    ui.add_space(Espaco::E12);
+    if estado.tipo == TipoDeNota::Servico {
+        crate::tela_notas_nfse::corpo(ui, motor, sessao, estado);
         return;
     }
     let r = estado.resumo.clone().unwrap_or_default();

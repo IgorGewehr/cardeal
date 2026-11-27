@@ -2266,6 +2266,17 @@ fn a_os_faturada_vira_nfse_pela_fila_consulta_o_dps_e_cancela() {
         .consultar::<Option<NfseResumo>>("fiscal.nfse_da_os.v1", &NfseDaOs { ordem })
         .unwrap();
     assert_eq!(cancelada.estado, EstadoNfse::Cancelada);
+
+    // A aba NFS-e de Notas fiscais: a nota, com a OS e o cliente.
+    let lista: Vec<mod_fiscal::nfse::NfseNaLista> = m.consultar(
+        "fiscal.nfses_emitidas.v1",
+        &mod_fiscal::nfse::NfsesEmitidas { limite: 50 },
+    );
+    assert_eq!(lista.len(), 1);
+    assert_eq!(lista[0].resumo.id, autorizada.id);
+    assert_eq!(lista[0].resumo.estado, EstadoNfse::Cancelada);
+    assert_eq!(lista[0].numero_os, Some(42));
+    assert!(!lista[0].tomador.is_empty(), "o nome do cliente da OS");
 }
 
 /// Uma compra de outra empresa (CST 00, 17%), com a empresa do teste como destinatária.

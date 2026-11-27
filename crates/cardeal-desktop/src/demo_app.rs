@@ -70,6 +70,25 @@ fn gestos_do_ambiente() -> Vec<(u32, egui::Event)> {
                 eventos.push((quadro, botao(true)));
                 eventos.push((quadro + 1, botao(false)));
             }
+            // "rolar:x,y,dy" — a roda do mouse sobre (x, y); dy negativo desce a página.
+            "rolar" => {
+                let v: Vec<f32> = valor
+                    .split(',')
+                    .filter_map(|n| n.trim().parse::<f32>().ok())
+                    .collect();
+                let [x, y, dy] = v[..] else {
+                    continue;
+                };
+                eventos.push((quadro, egui::Event::PointerMoved(egui::pos2(x, y))));
+                eventos.push((
+                    quadro + 1,
+                    egui::Event::MouseWheel {
+                        unit: egui::MouseWheelUnit::Point,
+                        delta: egui::vec2(0.0, dy),
+                        modifiers: egui::Modifiers::NONE,
+                    },
+                ));
+            }
             "texto" => eventos.push((quadro, egui::Event::Text(valor.to_owned()))),
             "tecla" => {
                 let tecla = match valor {
