@@ -189,6 +189,9 @@ fn main() -> eframe::Result<()> {
     )
 }
 
+/// O aviso de disco quase cheio já saiu nesta sessão.
+static AVISOU_DISCO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// Altura da barra de título desenhada à mão (ver [`barra_titulo`]).
 const ALTURA_BARRA_TITULO: f32 = 40.0;
 /// Raio dos cantos da janela — aplicado na barra de título (topo) e no rodapé da sidebar/
@@ -810,6 +813,23 @@ impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         if self.motor.is_none() && !matches!(self.tela, Tela::FalhaAoAbrir(_)) {
             self.carregar();
+        }
+        // Disco quase cheio (medido pela cópia de segurança, a cada meia hora): um aviso por
+        // sessão — com o disco cheio a base não grava.
+        if let Some(livre) = backup_local::situacao().pouco_espaco {
+            if !AVISOU_DISCO.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                notificar(
+                    ctx,
+                    Notificacao::erro(format!(
+                        "Pouco espaço no disco: {} livres",
+                        backup_local::em_gb(livre)
+                    ))
+                    .detalhe(
+                        "Libere espaço no computador. Com o disco cheio o Lunno não consegue \
+                         gravar vendas, OS e notas, nem fazer a cópia de segurança.",
+                    ),
+                );
+            }
         }
         match self.aviso_restauracao.take() {
             Some(Ok(antiga)) => notificar(

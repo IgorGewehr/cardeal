@@ -1078,6 +1078,16 @@ nenhuma nota autorizada antes ainda pede `CARDEAL_RESP_TEC_*`.
   (`os_custo_interno`) — fora do total e de todo documento do cliente; sai do lucro da OS, da
   margem do Financeiro e do Rendimento (com a soma por tipo). Ver `docs/modulos/os.md` §17.
 
+### 1.16 Sessão 2026-11-27 — fiscal: manifestação conclusiva, aba NFS-e, disco
+
+- **Manifestação conclusiva** das NF-e recebidas (confirmação, desconhecimento, não realizada):
+  pedido gravado + tarefa de fundo pelo `sefaz-api` (`mod_compras::manifestacao`). Ver
+  `docs/modulos/fiscal.md` §11.8.
+- **Notas fiscais › NFS-e (serviços):** todas as NFS-e com OS, cliente, situação, PDF e XML.
+- **Disco quase cheio:** a cópia de segurança mede o espaço livre (`rustix::fs::statvfs`) e o app
+  avisa abaixo de 2 GB (uma vez por sessão; também em Configurações › Cópia de segurança). Achado
+  real: o `target/debug` de desenvolvimento tinha enchido o disco (157 GB) — apagado.
+
 ## 2. Decisão estratégica registrada: por que Rust, não C#/.NET
 
 Em 2026-09-02 avaliamos um projeto irmão do mesmo autor, **SistemaX** (`../sistemax`), um ERP

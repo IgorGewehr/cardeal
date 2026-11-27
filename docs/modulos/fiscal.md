@@ -601,15 +601,20 @@ Cancelar e configurar continuam fora do papel.
 4. ~~Série por terminal~~ — feita em 2026-10-27 (§7, "Série por caixa").
 5. NF-e: ~~a de venda, o DANFE A4, a carta de correção, a devolução de compra e a NF-e de entrada da
    devolução de venda~~ (2026-10-27, §7). A devolução da venda do PDV (NFC-e) ainda não sai em NF-e.
-6. ~~NFS-e da OS~~ — feita em 2026-10-28 (§7); **emitida pelo próprio Cardeal na Sefin Nacional desde
+6. ~~NFS-e da OS~~ — feita em 2026-10-28 (§7); a lista de todas as NFS-e em Notas fiscais › NFS-e
+   (`fiscal.nfses_emitidas.v1`, com a OS, o cliente, o PDF e o XML) desde 2026-11-27; **emitida pelo próprio Cardeal na Sefin Nacional desde
    2026-11-23** (ADR-0020). Falta a primeira nota na produção restrita com o A1 da empresa, o grupo IBS/CBS
    e o DANFSe local (NT 008).
 7. ~~SPED gerado no Cardeal~~ — a EFD ICMS/IPI feita em 2026-10-28 (§7); a EFD-Contribuições fica fora (acaba
    em 2027). Falta validar um arquivo no PVA de verdade (com o contador).
 10. ~~Calendário de obrigações~~ — feito em 2026-10-28 (§7).
 8. ~~DFe e manifestação~~ — feito em 2026-10-26 (sefaz-api 842576f; a busca de notas em
-   `mod-compras`). Falta conferir contra o Ambiente Nacional de homologação, que pede o
-   certificado com a senha; e as manifestações conclusivas (confirmação, desconhecimento).
+   `mod-compras`); as **manifestações conclusivas** (confirmação 210200, desconhecimento 210220,
+   operação não realizada 210240) desde 2026-11-27: `compras.manifestar_nota.v1` grava o pedido
+   (`compras_manifestacao`, uma linha por nota e tipo, com o XML do evento) e a tarefa
+   `compras.enviar_manifestacoes` o leva pelo `sefaz-api`; a nota desconhecida sai da espera da
+   ciência. Na tela: a seção na nota de entrada (prazo de 180 dias) e "Não reconheço" nas notas da
+   SEFAZ. Falta conferir contra o Ambiente Nacional de homologação.
 9. ~~O `sefaz-api` devolver o XML do evento e a nota assinada da emissão incerta~~ — feito em
    2026-10-26 (sefaz-api bc58e77; aqui, a busca do que falta). Para valer em produção, o `sefaz-api`
    publicado precisa ser atualizado (o servidor dele não é desta máquina).

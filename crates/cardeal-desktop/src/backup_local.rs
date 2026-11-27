@@ -22,6 +22,10 @@ pub const RETER_LOCAL: usize = 48;
 /// Cópias guardadas na pasta externa.
 pub const RETER_EXTERNA: usize = 60;
 
+/// Abaixo disto livre no disco da base, o app avisa: com o disco cheio o SQLite não grava
+/// (a venda, a OS e a nota falham) e a cópia de segurança não sai.
+pub const ESPACO_MINIMO: u64 = 2 * 1024 * 1024 * 1024;
+
 /// O resultado da última rodada, para a tela.
 #[derive(Debug, Clone, Default)]
 pub struct Situacao {
@@ -29,6 +33,31 @@ pub struct Situacao {
     pub ultima_copia: Option<String>,
     /// O erro da última rodada, se houve.
     pub erro: Option<String>,
+    /// O espaço livre no disco da base, quando abaixo de [`ESPACO_MINIMO`].
+    pub pouco_espaco: Option<u64>,
+}
+
+/// O espaço livre (em bytes) no disco de `pasta` — `None` onde não se sabe medir.
+#[must_use]
+pub fn espaco_livre(pasta: &Path) -> Option<u64> {
+    #[cfg(unix)]
+    {
+        rustix::fs::statvfs(pasta)
+            .ok()
+            .map(|s| s.f_bavail.saturating_mul(s.f_frsize))
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = pasta;
+        None
+    }
+}
+
+/// "1,4 GB" — para o aviso.
+#[must_use]
+pub fn em_gb(bytes: u64) -> String {
+    let decimos = bytes / (1024 * 1024 * 1024 / 10);
+    format!("{},{} GB", decimos / 10, decimos % 10)
 }
 
 struct Estado {
@@ -106,6 +135,7 @@ pub fn rodar_agora() -> Situacao {
     };
     let mut erros = Vec::new();
     let mut copiou = false;
+    let pouco_espaco = espaco_livre(&dados).filter(|l| *l < ESPACO_MINIMO);
     match cardeal_storage::copiar_se_mudou(&base, &pasta_local(&dados), RETER_LOCAL) {
         Ok(Some(_)) => copiou = true,
         Ok(None) => {}
@@ -139,6 +169,7 @@ pub fn rodar_agora() -> Situacao {
         ));
     }
     e.situacao.erro = (!erros.is_empty()).then(|| erros.join("; "));
+    e.situacao.pouco_espaco = pouco_espaco;
     if let Some(m) = &e.situacao.erro {
         tracing::warn!("backup: {m}");
     }
@@ -281,6 +312,15 @@ mod testes {
         definir_pasta_externa(dir.path(), None).unwrap();
         assert!(pasta_externa(dir.path()).is_none());
         definir_pasta_externa(dir.path(), None).unwrap();
+    }
+
+    #[test]
+    fn mede_o_espaco_e_formata() {
+        let dir = tempfile::tempdir().unwrap();
+        #[cfg(unix)]
+        assert!(espaco_livre(dir.path()).is_some_and(|b| b > 0));
+        assert_eq!(em_gb(3 * 1024 * 1024 * 1024 / 2), "1,5 GB");
+        assert_eq!(em_gb(0), "0,0 GB");
     }
 
     #[test]

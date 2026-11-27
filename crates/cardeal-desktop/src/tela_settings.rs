@@ -521,6 +521,17 @@ fn secao_backup(ui: &mut egui::Ui, sessao: &Sessao, restauracao: &mut EstadoRest
                     .cor(ui.cores().negativo),
             );
         }
+        if let Some(livre) = situacao.pouco_espaco {
+            ui.add(
+                Rotulo::interface(format!(
+                    "Pouco espaço no disco ({} livres): libere espaço — com o disco cheio a base \
+                     não grava e a cópia não sai.",
+                    crate::backup_local::em_gb(livre)
+                ))
+                .quebravel()
+                .cor(ui.cores().negativo),
+            );
+        }
         dado(
             ui,
             "No computador",

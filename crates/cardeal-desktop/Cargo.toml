@@ -61,6 +61,10 @@ open.workspace        = true
 # Só para `--features demo` (banco temporário da captura do app inteiro).
 tempfile = { workspace = true, optional = true }
 
+# O espaço livre do disco da base (`backup_local::espaco_livre`), sem `unsafe`.
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["fs"] }
+
 [target.'cfg(windows)'.dependencies]
 windows-sys.workspace = true
 # O backend DirectX 12 do wgpu (o eframe só liga Vulkan/OpenGL no Windows): a alternativa ao
