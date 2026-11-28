@@ -639,6 +639,62 @@ fn faturar_direto_baixa_a_peca_com_o_custo_real() {
 }
 
 #[test]
+fn faturar_peca_comprada_por_fora_sem_local_cria_o_local_e_da_entrada_ao_custo_digitado() {
+    let b = Balcao::novo(&[TODAS, &["os.faturar"]].concat());
+    let cliente = b.cliente("Roberto");
+    // Nenhum local de estoque cadastrado e a peça só existe pelo nome digitado na OS.
+    let os = b.abrir(cliente, "Iphone 11", "Tela").ordem_servico;
+    let item: Id = b
+        .cmd(
+            "os.montar_orcamento.v1",
+            &MontarOrcamentoOs {
+                ordem_servico: os,
+                item: ItemOrcamentoNovo::PecaNova {
+                    nome: "Tela iphone 11".to_owned(),
+                    grupo: None,
+                    quantidade: Quantidade::unidades(1),
+                    preco_unitario: Preco::reais(100),
+                },
+            },
+        )
+        .unwrap();
+    b.cmd::<()>(
+        "os.definir_preco_da_peca.v1",
+        &mod_os::DefinirPrecoDaPeca {
+            ordem_servico: os,
+            item_peca: item,
+            preco_unitario: Preco::reais(100),
+            custo_previsto: Some(Preco::reais(100)),
+        },
+    )
+    .unwrap();
+
+    let _: mod_os::OrdemServicoFaturada = b
+        .cmd(
+            "os.faturar_ordem_servico.v1",
+            &mod_os::FaturarOrdemServico {
+                ordem_servico: os,
+                parcelas: 1,
+                primeiro_vencimento: cardeal_kernel::Data::hoje(cardeal_kernel::Fuso::BRASILIA),
+                intervalo_dias: 0,
+                pago_no_ato: None,
+            },
+        )
+        .unwrap();
+    let d = b.detalhe(os);
+    let peca = &d.itens_peca[0];
+    assert!(peca.aplicada, "a peça saiu do estoque");
+    assert_eq!(peca.custo_unitario, Preco::reais(100), "ao custo digitado");
+    let saldo: Quantidade = b.consulta(
+        "estoque.saldo_disponivel_do_produto.v1",
+        &mod_estoque::SaldoDisponivelDoProduto {
+            produto: peca.produto,
+        },
+    );
+    assert_eq!(saldo, Quantidade::ZERO, "entrou e saiu: nada sobra nem fica negativo");
+}
+
+#[test]
 fn concluir_aplica_sozinho_a_peca_que_faltava() {
     let b = Balcao::novo(&[TODAS, &["os.execucao.concluir"]].concat());
     let cliente = b.cliente("João");

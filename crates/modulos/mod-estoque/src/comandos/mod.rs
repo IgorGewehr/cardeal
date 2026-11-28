@@ -44,6 +44,8 @@ mod transferir_entre_locais;
 pub use ajustar_saldo::{AjustarSaldo, SaldoAjustado};
 pub use aplicar_alteracao_em_lote::{AlteracaoAplicada, AplicarAlteracaoEmLote};
 pub use criar_grupo_produto::{CriarGrupoProduto, GrupoProdutoCriado};
+#[cfg(feature = "sqlite")]
+pub use criar_local::{completar_saldo_para_saida, local_de_saida_ou_padrao};
 pub use criar_local::{CriarLocal, LocalCriado, TipoLocal};
 #[cfg(feature = "sqlite")]
 pub use criar_peca_rapida::{completar_ncm_se_vazio, criar_peca_rapida_comum};

@@ -125,6 +125,8 @@ pub use comandos::criar_produto_de_compra_comum;
 #[cfg(feature = "sqlite")]
 pub use comandos::{completar_ncm_se_vazio, criar_peca_rapida_comum};
 #[cfg(feature = "sqlite")]
+pub use comandos::{completar_saldo_para_saida, local_de_saida_ou_padrao};
+#[cfg(feature = "sqlite")]
 pub use comandos::{
     devolver_parte_da_entrada, devolver_parte_da_saida, devolver_saidas_da_origem,
     devolver_transferencia_da_origem, registrar_entrada_com_lote_comum, registrar_entrada_comum,

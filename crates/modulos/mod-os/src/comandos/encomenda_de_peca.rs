@@ -249,8 +249,7 @@ impl Comando for RegistrarChegadaDaPeca {
         };
 
         // 1. Entrada no estoque, no mesmo local de onde a peça sai logo em seguida.
-        let local = mod_estoque::melhor_local_de_saida(uow.conexao(), ctx.empresa, item.produto)?
-            .ok_or_else(|| Erro::de_dominio(&ErroOs::SemLocalDeEstoque))?;
+        let local = mod_estoque::local_de_saida_ou_padrao(item.produto, ctx, uow)?;
         registrar_entrada_comum(
             DadosEntrada {
                 produto: item.produto,

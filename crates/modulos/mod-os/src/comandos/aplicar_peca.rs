@@ -193,8 +193,11 @@ pub(crate) fn consumir_e_aplicar(
 /// (`mod_estoque::melhor_local_de_saida`); sem saldo, sai assim mesmo e fica sinalizada
 /// como divergência, igual ao "Aplicar" manual. Devolve o que foi aplicado.
 ///
+/// Sem local cadastrado, cria um "Loja"; peça com custo digitado na OS e sem saldo ganha a
+/// entrada que faltava a esse custo (comprada por fora, sem nota).
+///
 /// # Errors
-/// Nenhum local de estoque cadastrado (com peça a aplicar), ou erro do estoque.
+/// Erro do estoque.
 #[cfg(feature = "sqlite")]
 pub(crate) fn aplicar_pendentes_automaticamente(
     ordem: Id,
@@ -208,8 +211,31 @@ pub(crate) fn aplicar_pendentes_automaticamente(
         .collect();
     let mut feitas = Vec::with_capacity(pendentes.len());
     for mut item in pendentes {
-        let local = mod_estoque::melhor_local_de_saida(uow.conexao(), ctx.empresa, item.produto)?
-            .ok_or_else(|| Erro::de_dominio(&ErroOs::SemLocalDeEstoque))?;
+        let local = mod_estoque::local_de_saida_ou_padrao(item.produto, ctx, uow)?;
+        // Peça comprada por fora, sem nota de entrada: o custo que o usuário digitou na OS
+        // vira a entrada que faltava, e a saída sai a esse custo (não a zero, como divergência).
+        // Peça de pedido de compra chega pela nota, reservada para a OS: nunca completa aqui.
+        let por_pedido = item.encomenda.as_ref().is_some_and(|e| e.pedido.is_some());
+        let previsto = item
+            .encomenda
+            .as_ref()
+            .and_then(|e| e.custo_previsto)
+            .or((!item.custo_unitario.e_zero()).then_some(item.custo_unitario))
+            .filter(|_| !por_pedido);
+        if let Some(custo_unitario) = previsto {
+            mod_estoque::completar_saldo_para_saida(
+                mod_estoque::DadosEntrada {
+                    produto: item.produto,
+                    local,
+                    quantidade: item.quantidade,
+                    custo_unitario,
+                    origem_modulo: "os",
+                    origem_id: Some(ordem),
+                },
+                ctx,
+                uow,
+            )?;
+        }
         feitas.push(consumir_e_aplicar(&mut item, ordem, local, None, ctx, uow)?);
     }
     Ok(feitas)

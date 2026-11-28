@@ -74,3 +74,61 @@ impl Comando for CriarLocal {
         Ok(LocalCriado { local: id })
     }
 }
+
+/// O local de onde as peças saem quando ninguém escolheu um: o de mais saldo do produto ou,
+/// se a empresa ainda não tem nenhum local, um "Loja" criado agora. Quem nunca abriu o
+/// estoque não pode ficar travado ao faturar uma OS porque falta um cadastro que ele nem sabia
+/// que existia.
+///
+/// # Errors
+/// [`CodigoErro::FALHA_INTERNA`] em erro do SQLite.
+#[cfg(feature = "sqlite")]
+pub fn local_de_saida_ou_padrao(
+    produto: Id,
+    ctx: &Ctx,
+    uow: &mut UnidadeDeTrabalho,
+) -> Resultado<Id> {
+    if let Some(local) = crate::melhor_local_de_saida(uow.conexao(), ctx.empresa, produto)? {
+        return Ok(local);
+    }
+    let id = Id::novo();
+    RepositorioEstoque::novo(uow).inserir_local(ctx.empresa, id, "Loja", TipoLocal::Loja.texto())?;
+    Ok(id)
+}
+
+/// Garante saldo para uma saída de uma peça comprada por fora (sem nota de entrada): se o
+/// local tem menos que `quantidade`, dá entrada da diferença a `custo_unitario`, com a origem
+/// de quem vai consumir. Assim a saída sai ao custo que o usuário informou, não a custo zero
+/// nem como divergência. Devolve a quantidade que entrou (zero se já havia saldo).
+///
+/// # Errors
+/// Os de [`crate::registrar_entrada_comum`].
+#[cfg(feature = "sqlite")]
+pub fn completar_saldo_para_saida(
+    dados: crate::DadosEntrada,
+    ctx: &Ctx,
+    uow: &mut UnidadeDeTrabalho,
+) -> Resultado<cardeal_kernel::Quantidade> {
+    use cardeal_kernel::Quantidade;
+    let disponivel = RepositorioEstoque::novo(uow)
+        .buscar_saldo(dados.produto, dados.local)?
+        .map_or(Quantidade::ZERO, |s| s.quantidade_disponivel);
+    let disponivel = if disponivel.e_positiva() {
+        disponivel
+    } else {
+        Quantidade::ZERO
+    };
+    if disponivel >= dados.quantidade {
+        return Ok(Quantidade::ZERO);
+    }
+    let falta = dados.quantidade - disponivel;
+    crate::registrar_entrada_comum(
+        crate::DadosEntrada {
+            quantidade: falta,
+            ..dados
+        },
+        ctx,
+        uow,
+    )?;
+    Ok(falta)
+}
