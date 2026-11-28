@@ -113,15 +113,22 @@ pub(super) fn secao_resultado(
                         .quebravel(),
                     );
                 }
-                if p.itens_sem_custo > 0 && !detalhe.itens_mao_de_obra.is_empty() {
+                if m.mao_de_obra_sem_custo_hora {
                     ui.add(
                         Rotulo::apoio(
-                            "Mão de obra entra no custo pelas horas e o custo-hora do técnico — \
-                             defina em \"Custo-hora da equipe…\".",
+                            "Serviço sem custo-hora conta inteiro como lucro. Para descontar o \
+                             tempo do técnico, defina em \"Custo-hora da equipe…\".",
                         )
                         .quebravel(),
                     );
                 }
+                ui.add(
+                    Rotulo::apoio(
+                        "Já descontados imposto, comissão e taxa de cartão. Despesas fixas \
+                         (aluguel, luz…) ficam no resultado do mês, não em cada OS.",
+                    )
+                    .quebravel(),
+                );
             }
         },
     );

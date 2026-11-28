@@ -264,13 +264,17 @@ impl Consulta for MargemDaOrdem {
 }
 
 /// O painel de margem **prevista** de uma OS, ainda no orçamento: peças (ao custo real quando já
-/// aplicadas, senão ao custo médio de hoje) e a mão de obra, descontando operação, impostos,
-/// comissão e taxas com os mesmos percentuais do preço sugerido.
+/// aplicadas, senão ao custo médio de hoje) e a mão de obra, descontando os encargos **variáveis**
+/// da venda (imposto, comissão e taxa de pagamento). O custo operacional (aluguel, luz, salários
+/// fixos) **não** entra: é despesa do mês, não desta OS — rateá-lo por um percentual do Razão
+/// punha OS lucrativas no prejuízo quando o histórico ainda é curto. Ele aparece no resultado
+/// do mês.
 ///
 /// A mão de obra custa **horas × custo-hora do técnico** (o dele, senão o padrão da oficina): as
 /// horas orçadas do item, ou, sem elas, o tempo que o técnico já apontou na OS. Sem horas ou
-/// sem custo-hora, ela entra na receita mas fica **fora das margens** (`itens_sem_custo`) —
-/// contá-la como lucro de 100% inflaria a margem.
+/// sem custo-hora, ela entra com custo zero (o trabalho do dono é lucro dele) e
+/// `mao_de_obra_sem_custo_hora` avisa a tela — deixá-la fora da conta mostrava só a peça e
+/// escondia o lucro do serviço.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct MargemPrevistaDaOrdem {
     /// A ordem de serviço.
@@ -288,6 +292,8 @@ pub struct MargemPrevista {
     pub abaixo_do_minimo: bool,
     /// Alguma peça ainda não aplicada teve o custo estimado pelo custo médio atual.
     pub custo_estimado: bool,
+    /// Algum serviço entrou com custo zero por falta de horas ou de custo-hora do técnico.
+    pub mao_de_obra_sem_custo_hora: bool,
 }
 
 impl Consulta for MargemPrevistaDaOrdem {
@@ -305,7 +311,10 @@ impl Consulta for MargemPrevistaDaOrdem {
         let sugestoes = mod_estoque::sugerir_precos(conexao, ctx, None, Some(&ids))?;
         let encargos = mod_estoque::encargos_da_empresa(conexao, ctx)?;
 
+        // Só os encargos variáveis da venda: o custo operacional é despesa do mês (ver acima).
+        let variaveis = encargos.imposto + encargos.comissao + encargos.taxa_pagamento;
         let mut custo_estimado = false;
+        let mut mao_de_obra_sem_custo_hora = false;
         let mut itens: Vec<ItemDeMargem> = Vec::new();
         for p in pecas.iter().filter(|p| !p.estornada) {
             let atual = sugestoes
@@ -324,10 +333,8 @@ impl Consulta for MargemPrevistaDaOrdem {
             let encargos_da_peca =
                 atual
                     .as_ref()
-                    .map_or(encargos.total(), |(_, _, imposto, comissao)| {
-                        encargos.total() - encargos.imposto - encargos.comissao
-                            + *imposto
-                            + *comissao
+                    .map_or(variaveis, |(_, _, imposto, comissao)| {
+                        encargos.taxa_pagamento + *imposto + *comissao
                     });
             itens.push(ItemDeMargem {
                 rotulo: atual.map_or_else(|| "Peça".to_owned(), |(n, _, _, _)| n),
@@ -346,21 +353,24 @@ impl Consulta for MargemPrevistaDaOrdem {
                     .map(|s| crate::custo_hora::horas_de(*s))
                     .filter(|h| h.e_positiva())
             });
-            let item = match (horas, tabela.do_tecnico(m.tecnico)) {
-                (Some(horas), Some(custo_hora)) => ItemDeMargem {
+            let custo_hora = tabela.do_tecnico(m.tecnico);
+            let item = if let (Some(horas), Some(custo_hora)) = (horas, custo_hora) {
+                ItemDeMargem {
                     rotulo: m.descricao.clone(),
                     quantidade: horas,
                     receita: m.valor,
                     custo_unitario: Some(custo_hora),
-                    encargos: encargos.total(),
-                },
-                _ => ItemDeMargem {
+                    encargos: variaveis,
+                }
+            } else {
+                mao_de_obra_sem_custo_hora = true;
+                ItemDeMargem {
                     rotulo: m.descricao.clone(),
                     quantidade: cardeal_kernel::Quantidade::unidades(1),
                     receita: m.valor,
-                    custo_unitario: None,
-                    encargos: encargos.total(),
-                },
+                    custo_unitario: Some(Dinheiro::ZERO),
+                    encargos: variaveis,
+                }
             };
             itens.push(item);
         }
@@ -373,6 +383,7 @@ impl Consulta for MargemPrevistaDaOrdem {
             margem_minima: encargos.margem_minima,
             abaixo_do_minimo: abaixo,
             custo_estimado,
+            mao_de_obra_sem_custo_hora,
         })
     }
 }

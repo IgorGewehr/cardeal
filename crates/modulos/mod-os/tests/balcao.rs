@@ -903,7 +903,7 @@ fn margem_do_mes_soma_receita_e_custo_das_os_faturadas() {
 }
 
 #[test]
-fn margem_prevista_no_orcamento_conta_a_peca_ao_custo_atual_e_deixa_a_mao_de_obra_de_fora() {
+fn margem_prevista_no_orcamento_conta_a_peca_ao_custo_atual_e_o_servico_sem_custo_hora_como_lucro() {
     let b = Balcao::novo(&[TODAS, &["os.margem.ver"]].concat());
     let cliente = b.cliente("João");
     let (produto, _) = produto_com_estoque(&b); // custo médio R$ 90
@@ -928,21 +928,21 @@ fn margem_prevista_no_orcamento_conta_a_peca_ao_custo_atual_e_deixa_a_mao_de_obr
         "os.margem_prevista_da_ordem.v1",
         &mod_os::MargemPrevistaDaOrdem { ordem_servico: os },
     );
-    // Receita das duas linhas (200 + 80); só a peça tem custo (90) e entra nas margens.
+    // Receita das duas linhas (200 + 80); só a peça tem custo (90). O serviço, sem custo-hora,
+    // entra com custo zero: é lucro do dono, e deixá-lo fora punha a OS no prejuízo.
     assert_eq!(m.painel.receita, cardeal_kernel::Dinheiro::reais(280));
     assert_eq!(m.painel.custo, cardeal_kernel::Dinheiro::reais(90));
-    assert_eq!(
-        m.painel.itens_sem_custo, 1,
-        "a mão de obra, sem custo-hora conhecido"
-    );
+    assert_eq!(m.painel.itens_sem_custo, 0);
+    assert!(m.mao_de_obra_sem_custo_hora);
     assert!(
         m.custo_estimado,
         "a peça ainda não foi aplicada: custo médio de hoje"
     );
-    // 200 de receita da peça menos 4% de imposto (Simples Anexo I sem faturamento) e 90 de custo.
+    // 280 de receita menos 4% de imposto (Simples Anexo I sem faturamento) e 90 de custo.
+    // Sem custo operacional: despesa fixa é do mês, não da OS.
     assert_eq!(
         m.painel.margem_liquida,
-        cardeal_kernel::Dinheiro::reais(102)
+        cardeal_kernel::Dinheiro::centavos(17_880)
     );
     assert!(!m.abaixo_do_minimo);
 }

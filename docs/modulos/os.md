@@ -422,7 +422,10 @@ consulta `os.custos_hora.v1` (`os.margem.ver`).
 Onde entra:
 - **Margem prevista** (`os.margem_prevista_da_ordem.v1`): cada item de mão de obra custa **horas × custo-hora
   do técnico** — as horas previstas do item ou, sem elas, o tempo que aquele técnico já apontou na OS. Sem
-  horas ou sem custo-hora, o item segue na receita mas fora das margens (`itens_sem_custo`), como antes.
+  horas ou sem custo-hora, o serviço entra com custo zero (é lucro do dono) e a tela avisa
+  (`mao_de_obra_sem_custo_hora`). Desde 28/nov a margem da OS desconta só os encargos variáveis
+  (imposto, comissão, taxa de cartão): o custo operacional é despesa do mês e o percentual
+  derivado do Razão, com histórico curto, punha OS lucrativas no prejuízo.
 - **Margem real** (`os.margem_da_ordem.v1` e `os.margem_das_ordens_no_periodo.v1`): ganham
   `custo_mao_de_obra` (o tempo **apontado** e encerrado × custo-hora de cada técnico) e
   `mao_de_obra_sem_custo` (houve tempo de técnico sem custo-hora, que ficou de fora); `margem()` desconta peças
