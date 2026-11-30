@@ -201,6 +201,13 @@ fn empacotar_linux_rpm(raiz: &Path, pular_build: bool) -> Result<()> {
         false
     };
 
+    // Um .rpm de uma versão anterior que ficou em RPMS seria copiado no lugar do novo (o
+    // primeiro que o read_dir achasse — aconteceu em 2026-11-30 com o -1 e o -2).
+    let rpms_antigos = topdir.join("RPMS/x86_64");
+    if rpms_antigos.exists() {
+        fs::remove_dir_all(&rpms_antigos)
+            .with_context(|| format!("limpando {}", rpms_antigos.display()))?;
+    }
     let spec = raiz.join("packaging/rpm/cardeal.spec");
     rodar(
         "rpmbuild",
