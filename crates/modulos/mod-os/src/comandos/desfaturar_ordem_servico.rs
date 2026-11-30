@@ -69,6 +69,14 @@ impl Comando for DesfaturarOrdemServico {
 
         // 2. Validar (domínio puro): transiciona Faturada -> Concluida.
         os.desfaturar().map_err(|e| Erro::de_dominio(&e))?;
+        // A garantia é de uma OS faturada: com atendimento lançado, desfaturar deixaria peças
+        // trocadas, devoluções e títulos do fornecedor presos a uma OS que voltou a "Concluída".
+        if crate::garantia::tem_garantia(uow.conexao(), ctx.empresa, os.id)? {
+            return Err(Erro::novo(
+                cardeal_kernel::CodigoErro::REGRA_VIOLADA,
+                "esta OS tem garantia acionada — não dá para desfaturar",
+            ));
+        }
         // A nota fiscal da OS (NFS-e da mão de obra, NFC-e das peças) que vale ou está a
         // caminho barra o desfaturamento: a OS voltaria a "Concluída" com a nota emitida.
         // Quem sabe das notas é o `mod-fiscal`, pelo recurso que a distribuição injeta.

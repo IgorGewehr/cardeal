@@ -57,6 +57,9 @@ pub struct RendimentoDaOs {
     /// Os custos internos (o que o cliente não vê, [`crate::custo_interno`]).
     #[serde(default)]
     pub custos_internos: Dinheiro,
+    /// O custo líquido das peças trocadas na garantia (trocadas − recuperado do fornecedor).
+    #[serde(default)]
+    pub custo_garantia: Dinheiro,
 }
 
 impl RendimentoDaOs {
@@ -66,10 +69,10 @@ impl RendimentoDaOs {
         self.receita_pecas + self.receita_mao_de_obra
     }
 
-    /// Custo direto (peças + mão de obra + custos internos).
+    /// Custo direto (peças + mão de obra + custos internos + garantia).
     #[must_use]
     pub fn custo(&self) -> Dinheiro {
-        self.custo_pecas + self.custo_mao_de_obra + self.custos_internos
+        self.custo_pecas + self.custo_mao_de_obra + self.custos_internos + self.custo_garantia
     }
 
     /// Lucro bruto: receita − custo direto.
@@ -146,6 +149,9 @@ pub struct TotaisDoRendimento {
     /// Os custos internos.
     #[serde(default)]
     pub custos_internos: Dinheiro,
+    /// O custo líquido das peças trocadas nas garantias.
+    #[serde(default)]
+    pub custo_garantia: Dinheiro,
 }
 
 impl TotaisDoRendimento {
@@ -158,7 +164,11 @@ impl TotaisDoRendimento {
     /// Lucro bruto.
     #[must_use]
     pub fn lucro_bruto(&self) -> Dinheiro {
-        self.receita() - self.custo_pecas - self.custo_mao_de_obra - self.custos_internos
+        self.receita()
+            - self.custo_pecas
+            - self.custo_mao_de_obra
+            - self.custos_internos
+            - self.custo_garantia
     }
 
     /// Lucro líquido.
@@ -285,6 +295,7 @@ impl Consulta for RendimentoDasOrdens {
                 peca_sem_custo: false,
                 encargos: Dinheiro::ZERO,
                 custos_internos: Dinheiro::ZERO,
+                custo_garantia: crate::garantia::custo_pecas_da_garantia(conexao, ctx.empresa, id)?,
             };
             for c in crate::custo_interno::custos_internos(conexao, ctx.empresa, id)? {
                 os.custos_internos += c.valor;
@@ -323,6 +334,7 @@ impl Consulta for RendimentoDasOrdens {
             t.custo_mao_de_obra += os.custo_mao_de_obra;
             t.encargos += os.encargos;
             t.custos_internos += os.custos_internos;
+            t.custo_garantia += os.custo_garantia;
             relatorio.ordens.push(os);
         }
         relatorio.custos_internos_por_categoria = por_categoria.into_iter().collect();
@@ -394,6 +406,7 @@ mod testes {
             peca_sem_custo: false,
             encargos: Dinheiro::reais(40),
             custos_internos: Dinheiro::ZERO,
+            custo_garantia: Dinheiro::ZERO,
         };
         assert_eq!(os.receita(), Dinheiro::reais(400));
         assert_eq!(os.lucro_bruto(), Dinheiro::reais(280));

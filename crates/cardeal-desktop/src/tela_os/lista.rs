@@ -9,12 +9,16 @@ pub(super) fn lista(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &
     let mut abas = Abas::nova(&[
         (FiltroStatusOs::Ativas, "Em aberto"),
         (FiltroStatusOs::Um(EstadoOs::Faturada), "Faturadas"),
+        (FiltroStatusOs::EmGarantia, "Em garantia"),
         (FiltroStatusOs::Todos, "Todas"),
     ])
     .id_salt("os-visao");
     if matches!(
         atual,
-        FiltroStatusOs::Ativas | FiltroStatusOs::Todos | FiltroStatusOs::Um(EstadoOs::Faturada)
+        FiltroStatusOs::Ativas
+            | FiltroStatusOs::Todos
+            | FiltroStatusOs::EmGarantia
+            | FiltroStatusOs::Um(EstadoOs::Faturada)
     ) {
         abas = abas.selecionada(atual);
     }
@@ -120,8 +124,12 @@ pub(super) fn lista(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &
                 )));
             });
             row.col(|ui| {
-                let (rotulo, tom) = estado_etiqueta(os.estado);
-                ui.add(Etiqueta::nova(rotulo, tom));
+                if estado.em_garantia.contains(&os.id) {
+                    ui.add(Etiqueta::atencao("Em garantia"));
+                } else {
+                    let (rotulo, tom) = estado_etiqueta(os.estado);
+                    ui.add(Etiqueta::nova(rotulo, tom));
+                }
             });
             row.col(|ui| match etiqueta_previsao(os, hoje) {
                 Some(e) => {

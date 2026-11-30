@@ -177,11 +177,18 @@ pub(super) fn aba(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, e: &mut Est
             .variacao(format!("markup {}", multiplicador(t.markup_pecas()))),
         CartaoKpi::novo("Custo da mão de obra", t.custo_mao_de_obra)
             .variacao("horas apontadas × custo-hora"),
-        CartaoKpi::novo("Custos internos", t.custos_internos).variacao(
-            e.dados.custos_internos_por_categoria.first().map_or_else(
-                || "nenhum lançado nas OS".to_owned(),
-                |(c, v)| format!("maior: {} {}", c.rotulo(), v.formatar_com_simbolo()),
-            ),
+        CartaoKpi::novo("Custos internos", t.custos_internos + t.custo_garantia).variacao(
+            if t.custo_garantia.e_positivo() {
+                format!(
+                    "garantias {} (peças trocadas − recuperado)",
+                    t.custo_garantia.formatar_com_simbolo()
+                )
+            } else {
+                e.dados.custos_internos_por_categoria.first().map_or_else(
+                    || "nenhum lançado nas OS".to_owned(),
+                    |(c, v)| format!("maior: {} {}", c.rotulo(), v.formatar_com_simbolo()),
+                )
+            },
         ),
         CartaoKpi::novo("Encargos", t.encargos).variacao(format!(
             "{} da receita (imposto, comissão, taxa, operação)",
@@ -271,7 +278,7 @@ pub(super) fn aba(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, e: &mut Est
                 ui.add(ValorDinheiro::novo(o.custo_mao_de_obra).neutro());
             });
             row.col(|ui| {
-                ui.add(ValorDinheiro::novo(o.custos_internos).neutro());
+                ui.add(ValorDinheiro::novo(o.custos_internos + o.custo_garantia).neutro());
             });
             row.col(|ui| {
                 ui.add(ValorDinheiro::novo(o.encargos).neutro());
@@ -389,7 +396,7 @@ fn relatorio(d: &RendimentoDoPeriodo, janela: Janela) -> Relatorio {
                 Valor::texto(multiplicador(o.markup_pecas())),
                 dinheiro(o.receita_mao_de_obra),
                 dinheiro(o.custo_mao_de_obra),
-                dinheiro(o.custos_internos),
+                dinheiro(o.custos_internos + o.custo_garantia),
                 dinheiro(o.encargos),
                 dinheiro(o.lucro()),
                 Valor::texto(pct(o.margem())),
@@ -410,7 +417,7 @@ fn relatorio(d: &RendimentoDoPeriodo, janela: Janela) -> Relatorio {
             Valor::texto(multiplicador(t.markup_pecas())),
             dinheiro(t.receita_mao_de_obra),
             dinheiro(t.custo_mao_de_obra),
-            dinheiro(t.custos_internos),
+            dinheiro(t.custos_internos + t.custo_garantia),
             dinheiro(t.encargos),
             dinheiro(t.lucro()),
             Valor::texto(pct(t.margem())),

@@ -102,6 +102,9 @@ pub struct CustoInterno {
     pub valor: Dinheiro,
     /// O dia do custo.
     pub data: Data,
+    /// O atendimento de garantia em que entrou (`None` = custo da OS em si).
+    #[serde(default)]
+    pub garantia: Option<Id>,
 }
 
 /// Lança um custo interno numa OS.
@@ -139,6 +142,61 @@ fn conferir_ordem(uow: &mut UnidadeDeTrabalho, ctx: &Ctx, ordem: Id) -> Resultad
     Ok(())
 }
 
+/// Grava um custo interno — da OS ou de um atendimento de garantia dela
+/// ([`crate::LancarCustoNaGarantia`]).
+///
+/// # Errors
+/// Valor não positivo, descrição longa, OS de outra empresa ou cancelada.
+#[cfg(feature = "sqlite")]
+pub(crate) fn inserir_custo(
+    uow: &mut UnidadeDeTrabalho,
+    ctx: &Ctx,
+    ordem: Id,
+    categoria: CategoriaCustoInterno,
+    descricao: &str,
+    valor: Dinheiro,
+    garantia: Option<Id>,
+) -> Resultado<CustoInternoRegistrado> {
+    use crate::repositorio::{blob, persist};
+
+    if !valor.e_positivo() {
+        return Err(Erro::novo(
+            CodigoErro::FORA_DA_FAIXA,
+            "o valor do custo precisa ser maior que zero",
+        ));
+    }
+    let descricao = descricao.trim();
+    if descricao.chars().count() > 200 {
+        return Err(Erro::novo(
+            CodigoErro::FORA_DA_FAIXA,
+            "a descrição passa de 200 caracteres",
+        ));
+    }
+    conferir_ordem(uow, ctx, ordem)?;
+    let id = Id::novo();
+    uow.conexao()
+        .execute(
+            "INSERT INTO os_custo_interno
+               (id, empresa, ordem_servico, categoria, descricao, valor, data, criado_em,
+                criado_por, garantia)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
+            rusqlite::params![
+                blob(id),
+                blob(ctx.empresa),
+                blob(ordem),
+                categoria.chave(),
+                descricao,
+                valor.em_centavos(),
+                i64::from(ctx.agora.data(ctx.fuso).em_dias()),
+                ctx.agora.em_micros(),
+                blob(ctx.usuario),
+                garantia.map(blob),
+            ],
+        )
+        .map_err(persist)?;
+    Ok(CustoInternoRegistrado { id })
+}
+
 impl Comando for RegistrarCustoInterno {
     type Saida = CustoInternoRegistrado;
     const PERMISSAO: &'static str = "os.custo_interno.registrar";
@@ -146,42 +204,15 @@ impl Comando for RegistrarCustoInterno {
 
     #[cfg(feature = "sqlite")]
     fn executar(self, ctx: &Ctx, uow: &mut UnidadeDeTrabalho) -> Resultado<Self::Saida> {
-        use crate::repositorio::{blob, persist};
-
-        if !self.valor.e_positivo() {
-            return Err(Erro::novo(
-                CodigoErro::FORA_DA_FAIXA,
-                "o valor do custo precisa ser maior que zero",
-            ));
-        }
-        let descricao = self.descricao.trim();
-        if descricao.chars().count() > 200 {
-            return Err(Erro::novo(
-                CodigoErro::FORA_DA_FAIXA,
-                "a descrição passa de 200 caracteres",
-            ));
-        }
-        conferir_ordem(uow, ctx, self.ordem_servico)?;
-        let id = Id::novo();
-        uow.conexao()
-            .execute(
-                "INSERT INTO os_custo_interno
-                   (id, empresa, ordem_servico, categoria, descricao, valor, data, criado_em, criado_por)
-                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
-                rusqlite::params![
-                    blob(id),
-                    blob(ctx.empresa),
-                    blob(self.ordem_servico),
-                    self.categoria.chave(),
-                    descricao,
-                    self.valor.em_centavos(),
-                    i64::from(ctx.agora.data(ctx.fuso).em_dias()),
-                    ctx.agora.em_micros(),
-                    blob(ctx.usuario),
-                ],
-            )
-            .map_err(persist)?;
-        Ok(CustoInternoRegistrado { id })
+        inserir_custo(
+            uow,
+            ctx,
+            self.ordem_servico,
+            self.categoria,
+            &self.descricao,
+            self.valor,
+            None,
+        )
     }
 }
 
@@ -249,7 +280,7 @@ pub fn custos_internos(
 
     let mut stmt = conexao
         .prepare_cached(
-            "SELECT id, categoria, descricao, valor, data FROM os_custo_interno
+            "SELECT id, categoria, descricao, valor, data, garantia FROM os_custo_interno
              WHERE empresa = ?1 AND ordem_servico = ?2 ORDER BY criado_em, rowid",
         )
         .map_err(persist)?;
@@ -262,6 +293,7 @@ pub fn custos_internos(
                 descricao: r.get(2)?,
                 valor: Dinheiro::centavos(r.get(3)?),
                 data: data_de(r.get(4)?),
+                garantia: r.get::<_, Option<Vec<u8>>>(5)?.map(id_de),
             })
         })
         .map_err(persist)?;

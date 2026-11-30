@@ -110,13 +110,21 @@ pub struct MargemDasOrdens {
     /// Soma dos custos internos das OS (o que o cliente não vê, [`crate::custo_interno`]).
     #[serde(default)]
     pub custos_internos: cardeal_kernel::Dinheiro,
+    /// O custo líquido das peças trocadas na garantia (trocadas − recuperado do fornecedor,
+    /// [`crate::garantia`]); os custos extras da garantia já estão em `custos_internos`.
+    #[serde(default)]
+    pub custo_garantia: cardeal_kernel::Dinheiro,
 }
 
 impl MargemDasOrdens {
     /// Receita menos custo das peças, da mão de obra e os custos internos.
     #[must_use]
     pub fn margem(&self) -> cardeal_kernel::Dinheiro {
-        self.receita - self.custo_pecas - self.custo_mao_de_obra - self.custos_internos
+        self.receita
+            - self.custo_pecas
+            - self.custo_mao_de_obra
+            - self.custos_internos
+            - self.custo_garantia
     }
 }
 
@@ -166,6 +174,7 @@ impl Consulta for MargemDasOrdensNoPeriodo {
             m.mao_de_obra_sem_custo |= faltou;
             m.custos_internos +=
                 crate::custo_interno::total_custos_internos(conexao, ctx.empresa, id)?;
+            m.custo_garantia += crate::garantia::custo_pecas_da_garantia(conexao, ctx.empresa, id)?;
         }
         Ok(m)
     }
@@ -198,13 +207,21 @@ pub struct MargemDaOrdemServico {
     /// Soma dos custos internos da OS (o que o cliente não vê, [`crate::custo_interno`]).
     #[serde(default)]
     pub custos_internos: Dinheiro,
+    /// O custo líquido das peças trocadas na garantia (trocadas − recuperado do fornecedor,
+    /// [`crate::garantia`]); os custos extras da garantia já estão em `custos_internos`.
+    #[serde(default)]
+    pub custo_garantia: Dinheiro,
 }
 
 impl MargemDaOrdemServico {
-    /// Receita menos custo das peças, da mão de obra e os custos internos.
+    /// Receita menos custo das peças, da mão de obra, os custos internos e a garantia.
     #[must_use]
     pub fn margem(&self) -> Dinheiro {
-        self.receita - self.custo_pecas - self.custo_mao_de_obra - self.custos_internos
+        self.receita
+            - self.custo_pecas
+            - self.custo_mao_de_obra
+            - self.custos_internos
+            - self.custo_garantia
     }
 
     /// A margem em % da receita (inteiro, arredondado para baixo); `None` sem receita.
@@ -241,6 +258,11 @@ impl Consulta for MargemDaOrdem {
             mao_de_obra_sem_custo: false,
             pecas_pendentes: 0,
             custos_internos: crate::custo_interno::total_custos_internos(
+                conexao,
+                ctx.empresa,
+                self.ordem_servico,
+            )?,
+            custo_garantia: crate::garantia::custo_pecas_da_garantia(
                 conexao,
                 ctx.empresa,
                 self.ordem_servico,
@@ -330,12 +352,11 @@ impl Consulta for MargemPrevistaDaOrdem {
                 Dinheiro::de_total(p.quantidade, p.preco_unitario, Arredondamento::MeioAcima)
             };
             // Imposto e comissão são os do produto; operação e taxa são da empresa.
-            let encargos_da_peca =
-                atual
-                    .as_ref()
-                    .map_or(variaveis, |(_, _, imposto, comissao)| {
-                        encargos.taxa_pagamento + *imposto + *comissao
-                    });
+            let encargos_da_peca = atual
+                .as_ref()
+                .map_or(variaveis, |(_, _, imposto, comissao)| {
+                    encargos.taxa_pagamento + *imposto + *comissao
+                });
             itens.push(ItemDeMargem {
                 rotulo: atual.map_or_else(|| "Peça".to_owned(), |(n, _, _, _)| n),
                 quantidade: p.quantidade,

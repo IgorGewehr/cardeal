@@ -170,6 +170,73 @@ CREATE TABLE os_custo_interno (
 CREATE INDEX os_custo_interno_ordem ON os_custo_interno (ordem_servico);
 ";
 
+/// A garantia da OS faturada (`crate::garantia`): os atendimentos, as peças trocadas, as
+/// devoluções ao fornecedor e os custos extras (estes no próprio `os_custo_interno`).
+const SQL_GARANTIA: &str = "
+CREATE TABLE os_garantia (
+    id                BLOB    PRIMARY KEY,
+    empresa           BLOB    NOT NULL,
+    ordem_servico     BLOB    NOT NULL REFERENCES os_ordem_servico(id),
+    sequencia         INTEGER NOT NULL CHECK (sequencia > 0),
+    motivo            TEXT    NOT NULL,
+    acionada_em       INTEGER NOT NULL,
+    vencia_em         INTEGER,
+    dentro_do_prazo   INTEGER NOT NULL CHECK (dentro_do_prazo IN (0,1)),
+    previsao_entrega  INTEGER,
+    estado            TEXT    NOT NULL CHECK (estado IN ('EmAndamento','Encerrada')),
+    encerrada_em      INTEGER,
+    nova_garantia_ate INTEGER,
+    criado_em         INTEGER NOT NULL,
+    criado_por        BLOB    NOT NULL,
+    UNIQUE (ordem_servico, sequencia)
+) STRICT;
+CREATE INDEX os_garantia_ordem ON os_garantia (ordem_servico);
+CREATE UNIQUE INDEX os_garantia_uma_aberta ON os_garantia (ordem_servico)
+    WHERE estado = 'EmAndamento';
+
+CREATE TABLE os_garantia_peca (
+    id          BLOB    PRIMARY KEY,
+    empresa     BLOB    NOT NULL,
+    garantia    BLOB    NOT NULL REFERENCES os_garantia(id),
+    produto     BLOB    NOT NULL,
+    descricao   TEXT    NOT NULL,
+    quantidade  INTEGER NOT NULL CHECK (quantidade > 0),
+    custo       INTEGER NOT NULL CHECK (custo >= 0),
+    local       BLOB    NOT NULL,
+    data        INTEGER NOT NULL,
+    lancamento  BLOB,
+    estornada   INTEGER NOT NULL DEFAULT 0 CHECK (estornada IN (0,1)),
+    criado_em   INTEGER NOT NULL,
+    criado_por  BLOB    NOT NULL
+) STRICT;
+CREATE INDEX os_garantia_peca_garantia ON os_garantia_peca (garantia);
+
+CREATE TABLE os_garantia_devolucao (
+    id                BLOB    PRIMARY KEY,
+    empresa           BLOB    NOT NULL,
+    garantia          BLOB    NOT NULL REFERENCES os_garantia(id),
+    ordem_servico     BLOB    NOT NULL REFERENCES os_ordem_servico(id),
+    descricao         TEXT    NOT NULL,
+    produto           BLOB,
+    quantidade        INTEGER NOT NULL CHECK (quantidade > 0),
+    fornecedor        BLOB,
+    valor_peca        INTEGER NOT NULL CHECK (valor_peca >= 0),
+    enviada_em        INTEGER NOT NULL,
+    situacao          TEXT    NOT NULL CHECK (situacao IN ('Aguardando','Aceita','Recusada')),
+    forma             TEXT,
+    valor_recuperado  INTEGER,
+    respondida_em     INTEGER,
+    observacao        TEXT    NOT NULL DEFAULT '',
+    lancamento        BLOB,
+    criado_em         INTEGER NOT NULL,
+    criado_por        BLOB    NOT NULL
+) STRICT;
+CREATE INDEX os_garantia_devolucao_garantia ON os_garantia_devolucao (garantia);
+CREATE INDEX os_garantia_devolucao_ordem ON os_garantia_devolucao (ordem_servico);
+
+ALTER TABLE os_custo_interno ADD COLUMN garantia BLOB;
+";
+
 const MIGRACOES: &[Migracao] = &[
     Migracao {
         versao: 1,
@@ -235,6 +302,12 @@ const MIGRACOES: &[Migracao] = &[
         versao: 11,
         nome: "os_custo_interno",
         sql: SQL_CUSTO_INTERNO,
+        tipo: TipoMigracao::Esquema,
+    },
+    Migracao {
+        versao: 12,
+        nome: "os_garantia",
+        sql: SQL_GARANTIA,
         tipo: TipoMigracao::Esquema,
     },
 ];

@@ -1088,6 +1088,24 @@ nenhuma nota autorizada antes ainda pede `CARDEAL_RESP_TEC_*`.
   avisa abaixo de 2 GB (uma vez por sessão; também em Configurações › Cópia de segurança). Achado
   real: o `target/debug` de desenvolvimento tinha enchido o disco (157 GB) — apagado.
 
+### 1.17 Sessão 2026-11-30 — garantia da OS faturada e NF-e das peças
+
+- **Garantia da OS faturada** (pedido do usuário; `mod_os::garantia`, migração `os` v12): o
+  aparelho volta e a garantia é acionada **na própria OS** — um atendimento (`os_garantia`), não
+  um estado novo nem uma OS nova; título, NFS-e e NFC-e originais não mudam. No atendimento:
+  peça trocada (sai do estoque, D Custo de serviço / C Estoque na hora, origem
+  `os`/`garantia_peca`), devolução ao fornecedor (aguardando → aceita como crédito/dinheiro =
+  título a receber do fornecedor creditando Custo de serviço, ou peça nova = entrada no estoque;
+  ou recusada = a perda fica na OS), custo extra (o mesmo `os_custo_interno`, com a coluna
+  `garantia`), previsão de entrega e encerramento com garantia renovada. Tudo tem desfazer. O
+  custo líquido entra na margem, no Rendimento e no "Resultado" da OS. OS com garantia não
+  desfatura. Fora do prazo aciona como cortesia. Tela: botão na coluna da esquerda, um bloco só
+  na direita, aba e etiqueta "Em garantia" na lista. Ver `docs/modulos/os.md` §18.
+- **NF-e das peças da OS** (`mod_fiscal::nfce_os`, origem `os_pecas_nfe`): para cliente empresa
+  que pede nota com destinatário, a alternativa à NFC-e — uma exclui a outra (a NFC-e rejeitada
+  é anulada para dar lugar à NF-e). Duplicatas só quando a OS é só peças. Reenvio pela fila,
+  barra o desfaturamento como a NFC-e. Tela: "Nota das peças" com o tipo (NFC-e/NF-e).
+
 ## 2. Decisão estratégica registrada: por que Rust, não C#/.NET
 
 Em 2026-09-02 avaliamos um projeto irmão do mesmo autor, **SistemaX** (`../sistemax`), um ERP

@@ -41,7 +41,7 @@
 | **LaudoTecnico** | `id`, `ordem_servico`, `descricao_problema`(String), `diagnostico`(String), `tecnico`, `criado_em`(Instante) | `descricao_problema` foi **mantido como está** na sessão de 2026-09-11 mesmo com `OrdemServico.defeito_relatado` cobrindo o mesmo papel — ver nota ao fim de §5 |
 | **ItemPeca** | `id`, `ordem_servico`, `produto`, `quantidade`(Quantidade), `preco_unitario`(Preco), `custo_unitario`(Preco), `coberto_garantia`(enum) | `coberto_garantia = Sim` não gera receita |
 | **ItemMaoDeObra** | `id`, `ordem_servico`, `descricao`(String), `valor`(Dinheiro), `tecnico`, `horas`(Quantidade) | isto é a mão de obra **orçada/cobrada** do cliente — não confundir com `ApontamentoDeTempo`, o relógio de ponto real |
-| **Reincidencia** | `id`, `ordem_nova`, `ordem_anterior`, `dias_entre`(Quantidade inteiro), `coberto_garantia`(enum) | vincula OS repetida do mesmo equipamento — ainda não implementada (`AcionarGarantia`) |
+| **Reincidencia** | `id`, `ordem_nova`, `ordem_anterior`, `dias_entre`(Quantidade inteiro), `coberto_garantia`(enum) | **substituída** (2026-11-30) pelo atendimento de garantia dentro da própria OS — ver §18 |
 | **ApontamentoDeTempo** ✅ (novo) | `id`, `ordem_servico`, `tecnico`, `inicio`(Instante), `fim`(Option\<Instante\>), `ajustado`(bool), `motivo_ajuste`(Option\<String\>), `versao` | `fim = None` = cronômetro rodando. Alimenta produtividade e o custo real de mão de obra em `cardeal-analytics` — completamente separado de `ItemMaoDeObra.horas` (aquele é o orçado/cobrado; isto é o tempo real gasto, que pode divergir) |
 
 ## 4. Máquinas de estado
@@ -83,7 +83,7 @@ stateDiagram-v2
 | `IniciarApontamento` ✅ (novo) | `os.apontamento.iniciar` | Baixo | Abre um `ApontamentoDeTempo` para o técnico na OS informada — recusa se o técnico já tem outro apontamento aberto **em qualquer OS** (ele não trabalha em duas ao mesmo tempo) | `TecnicoJaTemApontamentoAberto` |
 | `EncerrarApontamento` ✅ (novo) | `os.apontamento.encerrar` | Baixo | Fecha o apontamento aberto (`fim = agora`); devolve a duração em segundos | `ApontamentoJaEncerrado`, `FimAntesDoInicio` |
 | `AjustarApontamento` ✅ (novo) | `os.apontamento.ajustar` | Médio | Corrige manualmente início/fim de um apontamento (aberto ou já encerrado) — para quando o técnico esquece de parar o cronômetro. Sempre exige motivo; marca `ajustado = true` | `MotivoDeAjusteObrigatorio`, `FimAntesDoInicio` |
-| `AcionarGarantia` | `os.garantia.acionar` | Médio | Ainda não implementado — `ItemPeca.coberto_garantia` nunca é `true` nesta versão | `ForaDoPrazoDeGarantia` |
+| `AcionarGarantia` ✅ | `os.garantia.acionar` | Médio | Abre o atendimento de garantia da OS **faturada** (§18). Fora do prazo aciona como cortesia (marcada) | OS não faturada, atendimento já aberto |
 
 > **Nota (2026-09-05):** as linhas ✅ estão implementadas com teste de integração de ponta a
 > ponta (`crates/modulos/mod-os/tests/comandos.rs`): cliente → peça em estoque → OS aberta →
@@ -464,3 +464,40 @@ do mês sair certo. Como o custo da peça, nunca aparece no que vai para o clien
   a margem; o "Resultado" mostra o lucro já sem eles.
 - É **controle**, não contabilidade: não gera lançamento no Razão nem conta a pagar (quem pagou o
   motoboy pelo caixa já lançou lá; aqui só se atribui o custo à OS).
+
+## 18. Garantia da OS faturada (2026-11-30)
+
+Pedido do usuário: a OS faturada volta (o aparelho dá problema dias depois); é preciso trocar a
+peça sem cobrar, mandar a peça com defeito ao fornecedor — que ainda vai aceitar (crédito,
+dinheiro, peça nova) ou recusar —, lançar custos extras, ajustar o prazo de entrega e manter o
+financeiro certo, sem a tela virar um cockpit.
+
+- **Desenho:** um *atendimento de garantia* dentro da OS (`os_garantia`, um aberto por vez,
+  `sequencia` 1, 2, 3…). A OS continua `Faturada`; título, NFS-e e notas das peças não mudam. A
+  lista e o detalhe mostram "Em garantia" enquanto o atendimento está em andamento.
+- **Comandos** (`os.garantia.acionar`): `AcionarGarantia`, `AjustarGarantia` (motivo e previsão),
+  `TrocarPecaNaGarantia` / `EstornarPecaDaGarantia`, `RegistrarDevolucaoNaGarantia` /
+  `ResponderDevolucao` / `DesfazerRespostaDaDevolucao` / `RemoverDevolucao`,
+  `LancarCustoNaGarantia`, `EncerrarGarantia` (renova a garantia por N dias a partir de hoje,
+  ou mantém) e `ReabrirGarantia` (só o mais recente). **Consultas:** `GarantiaDaOrdemServico`
+  (atendimentos, totais, vencimento vigente) e `OrdensEmGarantia` (lista).
+- **Contabilidade** (origens próprias, para o desfaturar nunca estornar junto):
+  - peça trocada: saída do estoque (origem `os_garantia`) + D Custo de serviço / C Estoque
+    (`os`/`garantia_peca`);
+  - devolução aceita como **crédito** ou **dinheiro**: título a receber do **fornecedor**
+    (`mod_financeiro::lancar_titulo_comum`, origem `os_garantia`), D Clientes a receber /
+    C Custo de serviço — baixa-se quando o crédito é usado ou o dinheiro cai;
+  - aceita como **peça nova**: entrada no estoque + D Estoque / C Custo de serviço
+    (`os`/`garantia_devolucao`);
+  - **recusada**: nada se lança — o custo da troca já está no Razão desde a troca; a recusa só
+    o torna definitivo (aparece como "recusado" nos totais).
+- **Lucro:** `custo_garantia` (peças trocadas − recuperado) entra em `MargemDaOrdem`,
+  `MargemDasOrdensNoPeriodo` e no `RendimentoDasOrdens`; os custos extras já entram pelos
+  custos internos (§17). O período é o do faturamento da OS, como os custos internos.
+- **Prazo:** vencimento vigente = faturamento + `garantia_dias`, ou a garantia renovada num
+  encerramento anterior (o maior). Fora dele, aciona como cortesia (`dentro_do_prazo = 0`).
+- **Desfaturar** é recusado quando a OS tem atendimento de garantia.
+- **Tela:** coluna da esquerda, painel "Garantia": vencimento + "Acionar garantia"; coluna do
+  trabalho: um bloco com as linhas (peça trocada, devolução, custo extra), um "Adicionar" de três
+  opções, a resposta do fornecedor (Aceitou / Recusou) na própria linha e "Encerrar garantia".
+- **Teste:** `tests/balcao.rs::garantia_da_os_faturada_troca_devolve_e_fecha_o_lucro_certo`.

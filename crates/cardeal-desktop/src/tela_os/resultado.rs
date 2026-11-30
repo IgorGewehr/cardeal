@@ -47,7 +47,10 @@ pub(super) fn secao_resultado(
         },
         |ui| {
             // O lucro já sem os custos internos (deslocamento, motoboy…), que o cliente não vê.
-            let internos = estado.custos_internos.total(os.id);
+            // E sem o custo líquido das peças trocadas na garantia (os extras dela já estão nos
+            // custos internos).
+            let garantia = estado.garantia.custo_pecas(os.id);
+            let internos = estado.custos_internos.total(os.id) + garantia;
             let lucro = estado
                 .margem_prevista
                 .as_ref()
@@ -93,12 +96,16 @@ pub(super) fn secao_resultado(
                     ui.add_space(Espaco::E8);
                     ui.columns(2, |c| {
                         Dado::novo(
-                            "Custos internos",
+                            if garantia.e_positivo() {
+                                "Custos internos e garantia"
+                            } else {
+                                "Custos internos"
+                            },
                             format!("− {}", internos.formatar_com_simbolo()),
                         )
                         .mostrar(&mut c[0]);
                         Dado::novo(
-                            "Lucro depois dos custos internos",
+                            "Lucro depois desses custos",
                             (p.margem_liquida - internos).formatar_com_simbolo(),
                         )
                         .mostrar(&mut c[1]);
@@ -183,6 +190,7 @@ pub(super) fn secao_garantia(
                 }
             },
         );
+    super::garantia::resumo_e_acionar(ui, motor, sessao, &mut estado.garantia, detalhe);
     ui.add_space(Espaco::E12);
     if let Some(dias) = escolha.filter(|d| *d != os.garantia_dias) {
         aplicar_e_recarregar(

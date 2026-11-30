@@ -14,6 +14,7 @@ mod documento;
 mod encomenda;
 mod faturar;
 mod ficha;
+mod garantia;
 mod itens;
 mod laudo;
 mod lista;
@@ -272,6 +273,10 @@ pub struct EstadoTelaOs {
     rendimento: rendimento::EstadoRendimento,
     /// Os custos internos da OS aberta (o que o cliente não vê).
     custos_internos: custos_internos::EstadoCustosInternos,
+    /// As OS com garantia em andamento (etiqueta "Em garantia" na lista).
+    em_garantia: Vec<Id>,
+    /// A garantia da OS aberta (faturada que voltou).
+    garantia: garantia::EstadoPainelGarantia,
     /// No diálogo de faturar: emitir a NFC-e das peças (`None` = ainda não leu a configuração).
     faturar_nfce: Option<bool>,
     /// No diálogo de faturar, com cartão e NFC-e: foi no débito (senão, crédito).
@@ -380,10 +385,20 @@ impl EstadoTelaOs {
                 .map(|c| c.pessoa)
                 .collect()
         };
+        self.em_garantia = motor
+            .consultar(
+                sessao,
+                "os.ordens_em_garantia.v1",
+                &mod_os::OrdensEmGarantia,
+            )
+            .map(|v: Vec<mod_os::OrdemEmGarantia>| v.into_iter().map(|o| o.ordem_servico).collect())
+            .unwrap_or_default();
+        let so_garantia = self.filtro_status == Some(FiltroStatusOs::EmGarantia);
         let filtro = match self.filtro_status.unwrap_or(FiltroStatusOs::Ativas) {
             FiltroStatusOs::Ativas => FiltroEstadoOs::Ativas,
             FiltroStatusOs::Todos => FiltroEstadoOs::Todas,
             FiltroStatusOs::Um(e) => FiltroEstadoOs::Um(e),
+            FiltroStatusOs::EmGarantia => FiltroEstadoOs::Um(EstadoOs::Faturada),
         };
         match motor.consultar(
             sessao,
@@ -397,6 +412,10 @@ impl EstadoTelaOs {
         ) {
             Ok(ordens) => {
                 self.ordens = ordens;
+                if so_garantia {
+                    let em = &self.em_garantia;
+                    self.ordens.retain(|o| em.contains(&o.id));
+                }
                 if let Some((coluna, direcao)) = self.ordenacao.atual() {
                     ordenar_ordens(&mut self.ordens, &self.clientes, coluna, direcao);
                 }
@@ -424,6 +443,7 @@ impl EstadoTelaOs {
                 self.limpar_campos();
                 self.carregar_apontamentos(motor, sessao, id);
                 self.titulo_gerado = None;
+                self.garantia.invalidar();
                 self.historico.clear();
                 if let Some(d) = &self.detalhe {
                     if let Ok(h) = motor.consultar(
@@ -628,6 +648,8 @@ enum FiltroStatusOs {
     Ativas,
     Todos,
     Um(EstadoOs),
+    /// Faturadas com atendimento de garantia em andamento.
+    EmGarantia,
 }
 
 /// O texto que a lista mostra na coluna "Aparelho". `equipamento` é obrigatório desde

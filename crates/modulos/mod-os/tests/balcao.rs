@@ -691,7 +691,11 @@ fn faturar_peca_comprada_por_fora_sem_local_cria_o_local_e_da_entrada_ao_custo_d
             produto: peca.produto,
         },
     );
-    assert_eq!(saldo, Quantidade::ZERO, "entrou e saiu: nada sobra nem fica negativo");
+    assert_eq!(
+        saldo,
+        Quantidade::ZERO,
+        "entrou e saiu: nada sobra nem fica negativo"
+    );
 }
 
 #[test]
@@ -959,7 +963,8 @@ fn margem_do_mes_soma_receita_e_custo_das_os_faturadas() {
 }
 
 #[test]
-fn margem_prevista_no_orcamento_conta_a_peca_ao_custo_atual_e_o_servico_sem_custo_hora_como_lucro() {
+fn margem_prevista_no_orcamento_conta_a_peca_ao_custo_atual_e_o_servico_sem_custo_hora_como_lucro()
+{
     let b = Balcao::novo(&[TODAS, &["os.margem.ver"]].concat());
     let cliente = b.cliente("João");
     let (produto, _) = produto_com_estoque(&b); // custo médio R$ 90
@@ -1401,4 +1406,275 @@ fn custos_internos_saem_do_lucro_e_nao_mexem_no_total_da_os() {
         },
     );
     assert!(r.is_err());
+}
+
+/// Pedido do usuário (2026-11-30): a OS faturada volta em garantia. Troca a peça sem cobrar,
+/// a peça com defeito vai para o fornecedor — que aceita (crédito, peça nova) ou recusa — e
+/// os custos extras entram; o lucro da OS sai certo e o faturamento original não muda.
+#[test]
+#[allow(clippy::too_many_lines)]
+fn garantia_da_os_faturada_troca_devolve_e_fecha_o_lucro_certo() {
+    use cardeal_kernel::{Dinheiro, Fuso};
+    use mod_os::{
+        AcionarGarantia, CategoriaCustoInterno as Cat, DevolucaoRegistrada, EncerrarGarantia,
+        FormaRecuperacao, GarantiaAcionada, GarantiaDaOrdem, GarantiaDaOrdemServico,
+        LancarCustoNaGarantia, OrdemEmGarantia, OrdensEmGarantia, PecaTrocada,
+        RegistrarDevolucaoNaGarantia, ResponderDevolucao, RespostaDoFornecedor, SituacaoDevolucao,
+        TrocarPecaNaGarantia,
+    };
+
+    let b = Balcao::novo(
+        &[
+            TODAS,
+            &[
+                "os.faturar",
+                "os.desfaturar",
+                "os.margem.ver",
+                "os.garantia.acionar",
+            ],
+        ]
+        .concat(),
+    );
+    let cliente = b.cliente("Joana");
+    let fornecedor: PessoaCadastrada = b
+        .cmd(
+            "clientes.criar_pessoa.v1",
+            &CriarPessoa {
+                papel_inicial: Papel::Fornecedor,
+                ..pessoa("Distribuidora X")
+            },
+        )
+        .unwrap();
+    let (produto, local) = produto_com_estoque(&b); // 5 telas a R$ 90
+    let os = b.abrir(cliente, "iPhone 13", "Tela").ordem_servico;
+    orcar_peca(&b, os, produto); // cobra R$ 200
+    let acionar = |motivo: &str| -> Result<GarantiaAcionada, _> {
+        b.cmd(
+            "os.acionar_garantia.v1",
+            &AcionarGarantia {
+                ordem_servico: os,
+                motivo: motivo.into(),
+                previsao_entrega: None,
+            },
+        )
+    };
+    assert!(
+        acionar("tela piscando").is_err(),
+        "OS não faturada não aciona"
+    );
+
+    let hoje = cardeal_kernel::Data::hoje(Fuso::BRASILIA);
+    let _: mod_os::OrdemServicoFaturada = b
+        .cmd(
+            "os.faturar_ordem_servico.v1",
+            &mod_os::FaturarOrdemServico {
+                ordem_servico: os,
+                parcelas: 1,
+                primeiro_vencimento: hoje,
+                intervalo_dias: 0,
+                pago_no_ato: None,
+            },
+        )
+        .unwrap();
+    assert!(acionar("  ").is_err(), "o motivo é obrigatório");
+    let g = acionar("tela piscando de novo").unwrap();
+    assert!(g.dentro_do_prazo, "faturada hoje com 90 dias de garantia");
+    assert!(acionar("outra").is_err(), "um atendimento aberto por vez");
+    let em: Vec<OrdemEmGarantia> = b.consulta("os.ordens_em_garantia.v1", &OrdensEmGarantia);
+    assert_eq!(em.len(), 1);
+    assert_eq!(em[0].ordem_servico, os);
+
+    // Troca a tela (sai do estoque a R$ 90, sem cobrar).
+    let troca: PecaTrocada = b
+        .cmd(
+            "os.trocar_peca_na_garantia.v1",
+            &TrocarPecaNaGarantia {
+                garantia: g.garantia,
+                produto,
+                descricao: "Tela".into(),
+                quantidade: Quantidade::unidades(1),
+                local,
+            },
+        )
+        .unwrap();
+    assert_eq!(troca.custo, Dinheiro::reais(90));
+    let _: mod_os::CustoInternoRegistrado = b
+        .cmd(
+            "os.lancar_custo_na_garantia.v1",
+            &LancarCustoNaGarantia {
+                garantia: g.garantia,
+                categoria: Cat::Frete,
+                descricao: "motoboy até o fornecedor".into(),
+                valor: Dinheiro::reais(15),
+            },
+        )
+        .unwrap();
+    // A tela com defeito vai para o fornecedor.
+    let devolver = |valor: i64| -> DevolucaoRegistrada {
+        b.cmd(
+            "os.registrar_devolucao_na_garantia.v1",
+            &RegistrarDevolucaoNaGarantia {
+                garantia: g.garantia,
+                descricao: "Tela com defeito".into(),
+                produto: Some(produto),
+                quantidade: Quantidade::unidades(1),
+                fornecedor: Some(fornecedor.pessoa),
+                valor_peca: Dinheiro::reais(valor),
+                observacao: "RMA 123".into(),
+            },
+        )
+        .unwrap()
+    };
+    let dev = devolver(90);
+    let garantia = |b: &Balcao| -> GarantiaDaOrdem {
+        b.consulta(
+            "os.garantia_da_ordem.v1",
+            &GarantiaDaOrdemServico { ordem_servico: os },
+        )
+    };
+    let t = garantia(&b).totais;
+    assert_eq!(t.pecas, Dinheiro::reais(90));
+    assert_eq!(t.custos_extras, Dinheiro::reais(15));
+    assert_eq!(t.a_recuperar, Dinheiro::reais(90));
+    assert_eq!(t.custo_liquido(), Dinheiro::reais(105));
+
+    let margem = |b: &Balcao| -> mod_os::MargemDaOrdemServico {
+        let m: Option<mod_os::MargemDaOrdemServico> = b.consulta(
+            "os.margem_da_ordem.v1",
+            &mod_os::MargemDaOrdem { ordem_servico: os },
+        );
+        m.unwrap()
+    };
+    let m = margem(&b);
+    assert_eq!(m.receita, Dinheiro::reais(200), "o faturamento não muda");
+    assert_eq!(m.custo_garantia, Dinheiro::reais(90));
+    assert_eq!(m.margem(), Dinheiro::reais(200 - 90 - 90 - 15));
+
+    // O fornecedor aceita: crédito de R$ 90 → fica a receber dele e abate o custo.
+    let responder = |devolucao: Id, resposta| -> Result<(), _> {
+        b.cmd(
+            "os.responder_devolucao.v1",
+            &ResponderDevolucao {
+                devolucao,
+                resposta,
+                observacao: String::new(),
+            },
+        )
+    };
+    responder(
+        dev.devolucao,
+        RespostaDoFornecedor::Aceita {
+            forma: FormaRecuperacao::Credito,
+            valor: Dinheiro::reais(90),
+            local: None,
+        },
+    )
+    .unwrap();
+    assert_eq!(margem(&b).custo_garantia, Dinheiro::ZERO);
+    let titulo = b
+        .arm
+        .leitor()
+        .consultar(|c| {
+            mod_financeiro::titulo_da_origem(c, b.empresa, "os_garantia", dev.devolucao)
+                .map_err(|e| cardeal_storage::ErroArmazenamento::Sqlite(e.mensagem))
+        })
+        .unwrap()
+        .expect("título a receber do fornecedor");
+    assert_eq!(titulo.valor_original, Dinheiro::reais(90));
+    assert!(
+        responder(dev.devolucao, RespostaDoFornecedor::Recusada).is_err(),
+        "já respondida"
+    );
+
+    // Engano: desfaz (o título é cancelado) e registra a recusa — a perda fica na OS.
+    let () = b
+        .cmd(
+            "os.desfazer_resposta_da_devolucao.v1",
+            &mod_os::DesfazerRespostaDaDevolucao {
+                devolucao: dev.devolucao,
+            },
+        )
+        .unwrap();
+    assert_eq!(margem(&b).custo_garantia, Dinheiro::reais(90));
+    responder(dev.devolucao, RespostaDoFornecedor::Recusada).unwrap();
+    let ga = garantia(&b);
+    assert_eq!(ga.totais.recusado, Dinheiro::reais(90));
+    assert_eq!(
+        ga.atendimentos[0].devolucoes[0].situacao,
+        SituacaoDevolucao::Recusada
+    );
+
+    // Segunda peça: o fornecedor manda uma peça nova — volta ao estoque e abate o custo.
+    let dev2 = devolver(90);
+    assert!(
+        responder(
+            dev2.devolucao,
+            RespostaDoFornecedor::Aceita {
+                forma: FormaRecuperacao::PecaNova,
+                valor: Dinheiro::reais(90),
+                local: None,
+            },
+        )
+        .is_err(),
+        "peça nova precisa do local"
+    );
+    responder(
+        dev2.devolucao,
+        RespostaDoFornecedor::Aceita {
+            forma: FormaRecuperacao::PecaNova,
+            valor: Dinheiro::reais(90),
+            local: Some(local),
+        },
+    )
+    .unwrap();
+    assert_eq!(margem(&b).custo_garantia, Dinheiro::ZERO);
+
+    // A OS em garantia não desfatura.
+    let r: Result<mod_os::OrdemServicoDesfaturada, _> = b.cmd(
+        "os.desfaturar_ordem_servico.v1",
+        &mod_os::DesfaturarOrdemServico { ordem_servico: os },
+    );
+    assert!(r.is_err());
+
+    // Encerra renovando 30 dias; a lista deixa de mostrar "em garantia".
+    let () = b
+        .cmd(
+            "os.encerrar_garantia.v1",
+            &EncerrarGarantia {
+                garantia: g.garantia,
+                nova_garantia_dias: 30,
+            },
+        )
+        .unwrap();
+    let em: Vec<OrdemEmGarantia> = b.consulta("os.ordens_em_garantia.v1", &OrdensEmGarantia);
+    assert!(em.is_empty());
+    let ga = garantia(&b);
+    assert_eq!(
+        ga.atendimentos[0].garantia.nova_garantia_ate,
+        Some(hoje.mais_dias(30))
+    );
+    assert!(ga.vence_em >= Some(hoje.mais_dias(30)));
+    let troca_encerrada: Result<PecaTrocada, _> = b.cmd(
+        "os.trocar_peca_na_garantia.v1",
+        &TrocarPecaNaGarantia {
+            garantia: g.garantia,
+            produto,
+            descricao: "Tela".into(),
+            quantidade: Quantidade::unidades(1),
+            local,
+        },
+    );
+    assert!(
+        troca_encerrada.is_err(),
+        "atendimento encerrado não recebe troca"
+    );
+
+    // O Rendimento do mês desconta a garantia.
+    let mes = cardeal_kernel::Periodo::novo(hoje.inicio_do_mes(), hoje.fim_do_mes());
+    let r: mod_os::RendimentoDoPeriodo = b.consulta(
+        "os.rendimento_das_ordens.v1",
+        &mod_os::RendimentoDasOrdens { periodo: mes },
+    );
+    assert_eq!(r.ordens[0].custo_garantia, Dinheiro::ZERO);
+    assert_eq!(r.ordens[0].custos_internos, Dinheiro::reais(15));
 }

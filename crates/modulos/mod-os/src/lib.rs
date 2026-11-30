@@ -70,6 +70,7 @@ pub mod custo_interno;
 mod erros;
 pub mod eventos;
 mod execucao;
+pub mod garantia;
 mod laudo;
 mod manifesto;
 #[cfg(feature = "sqlite")]
@@ -120,6 +121,15 @@ pub use custo_interno::{
 };
 pub use erros::ErroOs;
 pub use execucao::{Encomenda, ItemMaoDeObra, ItemPeca};
+pub use garantia::{
+    AcionarGarantia, AjustarGarantia, AtendimentoDeGarantia, DesfazerRespostaDaDevolucao,
+    DevolucaoDaGarantia, DevolucaoRegistrada, EncerrarGarantia, EstadoGarantia,
+    EstornarPecaDaGarantia, FormaRecuperacao, Garantia, GarantiaAcionada, GarantiaDaOrdem,
+    GarantiaDaOrdemServico, LancarCustoNaGarantia, OrdemEmGarantia, OrdensEmGarantia,
+    PecaDaGarantia, PecaTrocada, ReabrirGarantia, RegistrarDevolucaoNaGarantia, RemoverDevolucao,
+    ResponderDevolucao, RespostaDoFornecedor, SituacaoDevolucao, TotaisDaGarantia,
+    TrocarPecaNaGarantia,
+};
 pub use laudo::LaudoTecnico;
 pub use manifesto::{manifesto, MANIFESTO};
 #[cfg(feature = "sqlite")]

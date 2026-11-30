@@ -92,7 +92,12 @@ pub fn local_de_saida_ou_padrao(
         return Ok(local);
     }
     let id = Id::novo();
-    RepositorioEstoque::novo(uow).inserir_local(ctx.empresa, id, "Loja", TipoLocal::Loja.texto())?;
+    RepositorioEstoque::novo(uow).inserir_local(
+        ctx.empresa,
+        id,
+        "Loja",
+        TipoLocal::Loja.texto(),
+    )?;
     Ok(id)
 }
 

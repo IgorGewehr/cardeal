@@ -190,13 +190,13 @@ const PERMISSOES: &[Permissao] = &[
     ),
     perm(
         "os.garantia.acionar",
-        "Acionar garantia",
+        "Acionar a garantia da OS faturada e lançar trocas, devoluções ao fornecedor e custos dela",
         Risco::Medio,
         Some("garantia"),
     ),
     perm(
         "os.garantia.ver",
-        "Ver relatório de reincidência",
+        "Ver as garantias e devoluções aguardando o fornecedor",
         Risco::Baixo,
         Some("garantia"),
     ),

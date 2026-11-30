@@ -145,6 +145,20 @@ pub(super) fn corpo_detalhe(
     // O que o próximo passo pede antes (quem aprovou, de onde saem as peças) vem primeiro:
     // é o que o balcão precisa resolver agora.
     acoes_por_estado(ui, estado, detalhe);
+    // A garantia (OS faturada que voltou) vem antes de tudo: é o trabalho em andamento nela.
+    if super::garantia::secao(
+        ui,
+        motor,
+        sessao,
+        &mut estado.garantia,
+        detalhe,
+        &estado.produtos,
+        &estado.locais,
+    ) {
+        // Trocas e custos da garantia mexem no estoque, nos custos internos e no resultado.
+        estado.custos_internos.invalidar();
+        estado.carregar_produtos(motor, sessao);
+    }
     // A ordem da bancada: o que o cliente disse e o que eu achei → as peças (já encomendei?)
     // → os serviços → quanto estou ganhando nisso.
     secao_laudo(ui, motor, sessao, estado, detalhe);

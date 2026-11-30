@@ -49,6 +49,11 @@ impl EstadoCustosInternos {
             .unwrap_or_default();
     }
 
+    /// Força reler na próxima vez (a garantia lançou ou tirou um custo).
+    pub(super) fn invalidar(&mut self) {
+        self.ordem = None;
+    }
+
     /// A soma dos custos da OS `ordem` (zero se ainda não carregados para ela).
     pub(super) fn total(&self, ordem: Id) -> Dinheiro {
         if self.ordem != Some(ordem) {
@@ -107,6 +112,9 @@ pub(super) fn secao(
                     }
                     ui.horizontal(|ui| {
                         ui.add(Etiqueta::neutra(c.categoria.rotulo()));
+                        if c.garantia.is_some() {
+                            ui.add(Etiqueta::atencao("garantia"));
+                        }
                         if !c.descricao.is_empty() {
                             ui.add(Rotulo::interface(c.descricao.clone()));
                         }
