@@ -72,6 +72,49 @@ impl Consulta for NfceDasPecasDaOs {
     }
 }
 
+/// A origem da **NF-e** (modelo 55) das peças da OS — a alternativa à NFC-e quando o cliente é
+/// empresa e pede nota com destinatário completo (o id também é o lançamento do faturamento).
+/// Uma exclui a outra: as mesmas peças nunca saem em duas notas.
+pub const ORIGEM_OS_PECAS_NFE: &str = "os_pecas_nfe";
+
+/// Emite a NF-e das peças cobradas da OS faturada, para o cliente do cadastro (documento, IE e
+/// endereço viram o destinatário; a cobrança a prazo vira as duplicatas). Recusa se a NFC-e das
+/// mesmas peças já saiu ou está a caminho. Repetir devolve o mesmo documento.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct EmitirNfeDasPecasDaOs {
+    /// A ordem de serviço (faturada).
+    pub ordem: Id,
+}
+
+impl Comando for EmitirNfeDasPecasDaOs {
+    type Saida = DocumentoResumo;
+    const PERMISSAO: &'static str = "fiscal.emitir";
+    const RISCO: Risco = Risco::Medio;
+    const AUDITA: bool = true;
+
+    #[cfg(feature = "sqlite")]
+    fn executar(self, ctx: &Ctx, uow: &mut UnidadeDeTrabalho) -> Resultado<DocumentoResumo> {
+        sqlite::emitir_nfe(ctx, uow, self.ordem)
+    }
+}
+
+/// A NF-e das peças do faturamento atual da OS, se há.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct NfeDasPecasDaOs {
+    /// A ordem de serviço.
+    pub ordem: Id,
+}
+
+impl Consulta for NfeDasPecasDaOs {
+    type Saida = Option<DocumentoResumo>;
+    const PERMISSAO: &'static str = "fiscal.ver";
+
+    #[cfg(feature = "sqlite")]
+    fn executar(self, ctx: &Ctx, c: &Connection) -> Resultado<Option<DocumentoResumo>> {
+        sqlite::nfe_da_os(c, ctx.empresa, self.ordem)
+    }
+}
+
 /// O que as notas fiscais da OS impedem (ou fazem) ao desfaturar — o recurso que a
 /// distribuição injeta no motor para o `mod-os` (`DesfaturarOrdemServico`):
 /// - a NFS-e autorizada ou a caminho impede (cancele a NFS-e antes);
@@ -92,7 +135,7 @@ pub(crate) mod sqlite {
     use cardeal_storage::UnidadeDeTrabalho;
     use rusqlite::{params, Connection, OptionalExtension};
 
-    use super::{JUSTIFICATIVA_DO_DESFATURAMENTO, ORIGEM_OS_PECAS};
+    use super::{JUSTIFICATIVA_DO_DESFATURAMENTO, ORIGEM_OS_PECAS, ORIGEM_OS_PECAS_NFE};
     use crate::documento::{pedido_da_anulacao, DocumentoResumo, EstadoDocumento};
     use crate::montagem::{marcar_homologacao, montar_nfce, DadosDaVenda, ItemDaVenda};
     use crate::nfce::sqlite::{consumidor, emitente, pendencias_de_configuracao, MODELO};
@@ -178,6 +221,17 @@ pub(crate) mod sqlite {
             sqld::documento_da_origem(uow.conexao(), ctx.empresa, ORIGEM_OS_PECAS, lancamento)?
         {
             return Ok(d);
+        }
+        if viva(sqld::documento_da_origem(
+            uow.conexao(),
+            ctx.empresa,
+            ORIGEM_OS_PECAS_NFE,
+            lancamento,
+        )?) {
+            return Err(Erro::novo(
+                CodigoErro::REGRA_VIOLADA,
+                "As peças desta OS já estão numa NF-e — não sai NFC-e das mesmas peças",
+            ));
         }
         if itens_cobrados(uow, ordem)?.is_empty() {
             return Err(Erro::novo(
@@ -307,6 +361,220 @@ pub(crate) mod sqlite {
         Ok((total, nota))
     }
 
+    /// A nota existe e vale (ou ainda pode valer): não anulada nem cancelada, inutilizada,
+    /// denegada ou rejeitada. Rejeitada não conta: ela não saiu, e a outra pode ser emitida
+    /// (a rejeitada é anulada nessa hora — ver `anular_rejeitada_da_outra`).
+    fn viva(doc: Option<DocumentoResumo>) -> bool {
+        doc.is_some_and(|d| {
+            !d.anulada
+                && !matches!(
+                    d.estado,
+                    EstadoDocumento::Cancelada
+                        | EstadoDocumento::Inutilizada
+                        | EstadoDocumento::Denegada
+                        | EstadoDocumento::Rejeitada
+                )
+        })
+    }
+
+    pub(crate) fn nfe_da_os(
+        c: &Connection,
+        empresa: Id,
+        ordem: Id,
+    ) -> Resultado<Option<DocumentoResumo>> {
+        match faturamento_atual(c, empresa, ordem)? {
+            Some(l) => sqld::documento_da_origem(c, empresa, ORIGEM_OS_PECAS_NFE, l),
+            None => Ok(None),
+        }
+    }
+
+    pub(crate) fn emitir_nfe(
+        ctx: &Ctx,
+        uow: &mut UnidadeDeTrabalho,
+        ordem: Id,
+    ) -> Resultado<DocumentoResumo> {
+        let os = mod_os::RepositorioOs::novo(uow)
+            .buscar_ordem(ordem)?
+            .ok_or_else(|| Erro::nao_encontrado("ordem de serviço"))?;
+        if os.estado != mod_os::EstadoOs::Faturada {
+            return Err(Erro::novo(
+                CodigoErro::ESTADO_INVALIDO,
+                "A NF-e das peças sai da OS faturada",
+            ));
+        }
+        let lancamento =
+            faturamento_atual(uow.conexao(), ctx.empresa, ordem)?.ok_or_else(|| {
+                Erro::novo(
+                    CodigoErro::REGRA_VIOLADA,
+                    "A OS não tem cobrança faturada — sem peça cobrada, não há NF-e",
+                )
+            })?;
+        if let Some(d) =
+            sqld::documento_da_origem(uow.conexao(), ctx.empresa, ORIGEM_OS_PECAS_NFE, lancamento)?
+        {
+            return Ok(d);
+        }
+        let nfce =
+            sqld::documento_da_origem(uow.conexao(), ctx.empresa, ORIGEM_OS_PECAS, lancamento)?;
+        if viva(nfce.clone()) {
+            return Err(Erro::novo(
+                CodigoErro::REGRA_VIOLADA,
+                "A NFC-e das peças desta OS já saiu (ou está a caminho) — cancele-a em Notas                  fiscais antes de emitir a NF-e",
+            ));
+        }
+        // A NFC-e rejeitada (nunca saiu) dá lugar à NF-e: anulada, e o número inutilizado.
+        if let Some(doc) = nfce.filter(|d| !d.anulada && d.estado == EstadoDocumento::Rejeitada) {
+            anular_que_nao_saiu(uow.conexao(), ctx.empresa, &doc)?;
+        }
+        if itens_cobrados(uow, ordem)?.is_empty() {
+            return Err(Erro::novo(
+                CodigoErro::REGRA_VIOLADA,
+                "A OS não tem peça cobrada — não há NF-e (a mão de obra sai na NFS-e)",
+            ));
+        }
+        let (serie, ambiente) = {
+            let c = uow.conexao();
+            (
+                sqld::serie_nfe(c, ctx.empresa)?,
+                crate::sql::ambiente(c, ctx.empresa)?,
+            )
+        };
+        let modelo = cardeal_fiscal::ModeloFiscal::Nfe;
+        let numero = sqld::reservar_numero(uow.conexao(), ctx.empresa, modelo, serie, ambiente)?;
+        let (total, nota) = montar_nfe_da_os(ctx, uow, ordem, serie, numero)?;
+        let (estado, blob, motivo) = match nota {
+            Ok(n) => (
+                EstadoDocumento::Pendente,
+                Some(
+                    postcard::to_stdvec(&n)
+                        .map_err(|e| Erro::novo(CodigoErro::FALHA_INTERNA, e.to_string()))?,
+                ),
+                None,
+            ),
+            Err(p) => (EstadoDocumento::Rejeitada, None, Some(p.join("; "))),
+        };
+        let c = uow.conexao();
+        sqld::inserir_documento(
+            c,
+            &sqld::NovoDocumento {
+                id: Id::novo(),
+                empresa: ctx.empresa,
+                modelo,
+                serie,
+                numero,
+                ambiente,
+                origem_modulo: ORIGEM_OS_PECAS_NFE,
+                origem: lancamento,
+                estado,
+                total,
+                nota: blob,
+                motivo,
+                agora: ctx.agora,
+                substitui: None,
+            },
+        )?;
+        sqld::documento_da_origem(c, ctx.empresa, ORIGEM_OS_PECAS_NFE, lancamento)?
+            .ok_or_else(|| Erro::nao_encontrado("documento fiscal"))
+    }
+
+    /// A OS dona de um faturamento (o lançamento é a origem das notas das peças).
+    fn ordem_do_lancamento(c: &Connection, empresa: Id, lancamento: Id) -> Resultado<Id> {
+        let origem: Option<Vec<u8>> = c
+            .query_row(
+                "SELECT origem_id FROM razao_lancamento
+                 WHERE id = ?1 AND empresa = ?2 AND origem_modulo = 'os'
+                   AND origem_tipo = 'ordem_servico'",
+                params![
+                    lancamento.em_bytes().as_slice(),
+                    empresa.em_bytes().as_slice()
+                ],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(falha)?
+            .flatten();
+        origem
+            .and_then(|b| <[u8; 16]>::try_from(b.as_slice()).ok())
+            .map(Id::de_bytes)
+            .ok_or_else(|| Erro::nao_encontrado("faturamento da OS"))
+    }
+
+    /// Remonta a NF-e das peças de um faturamento (o reenvio depois de corrigir o cadastro).
+    pub(crate) fn remontar_nfe(
+        ctx: &Ctx,
+        uow: &mut UnidadeDeTrabalho,
+        lancamento: Id,
+        serie: u32,
+        numero: u64,
+    ) -> Resultado<(Dinheiro, Result<cardeal_fiscal::Nfe, Vec<String>>)> {
+        let ordem = ordem_do_lancamento(uow.conexao(), ctx.empresa, lancamento)?;
+        montar_nfe_da_os(ctx, uow, ordem, serie, numero)
+    }
+
+    /// Monta a NF-e das peças cobradas da OS — ou o que impede (cadastro do cliente, do produto,
+    /// do emitente, o certificado).
+    fn montar_nfe_da_os(
+        ctx: &Ctx,
+        uow: &mut UnidadeDeTrabalho,
+        ordem: Id,
+        serie: u32,
+        numero: u64,
+    ) -> Resultado<(Dinheiro, Result<cardeal_fiscal::Nfe, Vec<String>>)> {
+        let os = mod_os::RepositorioOs::novo(uow)
+            .buscar_ordem(ordem)?
+            .ok_or_else(|| Erro::nao_encontrado("ordem de serviço"))?;
+        let itens = itens_cobrados(uow, ordem)?;
+        let total: Dinheiro = itens.iter().map(|i| i.valor_bruto - i.desconto).sum();
+        // A prazo: as parcelas do título da OS viram as duplicatas — só quando a OS é só peças
+        // (com mão de obra, o título também cobra a NFS-e, e as duplicatas não fechariam).
+        let parcelas =
+            match mod_financeiro::titulo_da_origem(uow.conexao(), ctx.empresa, "os", ordem)? {
+                Some(t) if t.valor_original == total => {
+                    mod_financeiro::RepositorioFinanceiro::novo(uow)
+                        .parcelas_do_titulo(t.id)?
+                        .into_iter()
+                        .map(|p| (p.vencimento, p.valor))
+                        .collect()
+                }
+                _ => Vec::new(),
+            };
+        let c = uow.conexao();
+        let ids: Vec<Id> = itens.iter().map(|i| i.produto).collect();
+        let produtos = mod_estoque::produtos_para_nota(c, ctx.organizacao, &ids)?;
+        let mut problemas = Vec::new();
+        if crate::sql::certificado(c, ctx.empresa)?.is_none() {
+            problemas.push(
+                "o certificado digital A1 não está instalado (Configurações › Fiscal)".to_owned(),
+            );
+        }
+        let emitente = emitente(c, ctx.empresa)?;
+        let destinatario = crate::nfe_venda::sqlite::destinatario(c, os.cliente)?;
+        let nota = match (emitente, destinatario) {
+            (Ok(e), Ok(d)) => crate::montagem::montar_nfe(
+                e,
+                d,
+                &crate::montagem::DadosDoPedido { itens, parcelas },
+                &produtos,
+                serie,
+                numero,
+            ),
+            (Err(mut a), Err(mut b)) => {
+                a.append(&mut b);
+                Err(a)
+            }
+            (Err(a), _) | (_, Err(a)) => Err(a),
+        };
+        let nota = match nota {
+            Ok(n) if problemas.is_empty() => Ok(n),
+            Ok(_) => Err(problemas),
+            Err(mut p) => {
+                problemas.append(&mut p);
+                Err(problemas)
+            }
+        };
+        Ok((total, nota))
+    }
+
     /// [`super::notas_fiscais_da_os`].
     pub(crate) fn ao_desfaturar(
         c: &Connection,
@@ -343,9 +611,24 @@ pub(crate) mod sqlite {
         let Some(lancamento) = faturamento_atual(c, empresa, ordem)? else {
             return Ok(None);
         };
-        let Some(doc) = sqld::documento_da_origem(c, empresa, ORIGEM_OS_PECAS, lancamento)? else {
-            return Ok(None);
-        };
+        for (origem, nome) in [(ORIGEM_OS_PECAS, "NFC-e"), (ORIGEM_OS_PECAS_NFE, "NF-e")] {
+            if let Some(doc) = sqld::documento_da_origem(c, empresa, origem, lancamento)? {
+                if let Some(motivo) = impedimento_da_nota(c, empresa, &doc, nome)? {
+                    return Ok(Some(motivo));
+                }
+            }
+        }
+        Ok(None)
+    }
+
+    /// O que a nota das peças (`nome` = "NFC-e" ou "NF-e") impede ao desfaturar; a que não
+    /// saiu é anulada.
+    fn impedimento_da_nota(
+        c: &Connection,
+        empresa: Id,
+        doc: &DocumentoResumo,
+        nome: &str,
+    ) -> Resultado<Option<String>> {
         if doc.anulada {
             return Ok(None);
         }
@@ -353,30 +636,27 @@ pub(crate) mod sqlite {
             EstadoDocumento::Cancelada
             | EstadoDocumento::Inutilizada
             | EstadoDocumento::Denegada => Ok(None),
-            EstadoDocumento::Autorizada if doc.pedido.is_some() => Ok(Some(
-                "O cancelamento da NFC-e das peças está na fila — desfature depois que ele sair"
-                    .to_owned(),
-            )),
-            EstadoDocumento::Autorizada => Ok(Some(
-                "A NFC-e das peças desta OS está autorizada — cancele a NFC-e (Notas fiscais) \
+            EstadoDocumento::Autorizada if doc.pedido.is_some() => Ok(Some(format!(
+                "O cancelamento da {nome} das peças está na fila — desfature depois que ele sair"
+            ))),
+            EstadoDocumento::Autorizada => Ok(Some(format!(
+                "A {nome} das peças desta OS está autorizada — cancele a {nome} (Notas fiscais) \
                  antes de desfaturar"
-                    .to_owned(),
-            )),
+            ))),
             EstadoDocumento::Rejeitada => {
-                anular_que_nao_saiu(c, empresa, &doc)?;
+                anular_que_nao_saiu(c, empresa, doc)?;
                 Ok(None)
             }
             EstadoDocumento::Pendente if doc.tentativas == 0 => {
-                anular_que_nao_saiu(c, empresa, &doc)?;
+                anular_que_nao_saiu(c, empresa, doc)?;
                 Ok(None)
             }
             EstadoDocumento::Pendente
             | EstadoDocumento::Incerta
-            | EstadoDocumento::Contingencia => Ok(Some(
-                "A NFC-e das peças desta OS está a caminho da SEFAZ — espere a resposta e, se \
-                     autorizada, cancele antes de desfaturar"
-                    .to_owned(),
-            )),
+            | EstadoDocumento::Contingencia => Ok(Some(format!(
+                "A {nome} das peças desta OS está a caminho da SEFAZ — espere a resposta e, se \
+                 autorizada, cancele antes de desfaturar"
+            ))),
         }
     }
 

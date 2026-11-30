@@ -2654,3 +2654,117 @@ fn a_nfce_das_pecas_que_nao_saiu_e_anulada_ao_desfaturar_e_a_nfse_autorizada_imp
         .unwrap()
         .contains("cancele a NFS-e"));
 }
+
+/// Pedido do usuário (2026-11-30): cliente empresa pede NF-e (modelo 55) das peças da OS, não
+/// NFC-e. Uma exclui a outra — as mesmas peças nunca saem em duas notas — e a NF-e autorizada
+/// barra o desfaturamento como a NFC-e.
+#[test]
+fn as_pecas_da_os_saem_em_nfe_para_o_cliente_empresa_e_nunca_em_duas_notas() {
+    use mod_fiscal::nfce_os::{EmitirNfceDasPecasDaOs, EmitirNfeDasPecasDaOs, NfeDasPecasDaOs};
+    let m = Mundo::novo();
+    let cen = m.cenario();
+    m.configurar(1);
+    let ordem = os_faturada_com_peca(&m, cen.cliente, cen.produto);
+    let emitir_nfe = || -> DocumentoResumo {
+        m.executar(
+            "fiscal.emitir_nfe_das_pecas_da_os.v1",
+            &EmitirNfeDasPecasDaOs { ordem },
+        )
+        .unwrap()
+    };
+
+    // O cliente sem endereço: a NF-e nasce rejeitada, com o que corrigir.
+    let rejeitada = emitir_nfe();
+    assert_eq!(rejeitada.estado, EstadoDocumento::Rejeitada);
+    assert_eq!(rejeitada.modelo, mod_fiscal::ModeloFiscal::Nfe);
+    assert!(rejeitada.motivo.unwrap().contains("sem endereço"));
+    // Rejeitada não trava a NFC-e... mas aqui o caminho é corrigir e reenviar a NF-e.
+    m.rodar(
+        "clientes.adicionar_endereco.v1",
+        &mod_clientes::AdicionarEndereco {
+            pessoa: cen.cliente,
+            tipo: mod_clientes::TipoEndereco::Comercial,
+            logradouro: "Rua Sinimbu".into(),
+            numero: "100".into(),
+            complemento: None,
+            bairro: "Centro".into(),
+            cidade: "caxias do sul".into(),
+            uf: "RS".into(),
+            cep: "95020000".into(),
+            principal: true,
+        },
+    )
+    .unwrap();
+    let doc: DocumentoResumo = m
+        .executar(
+            "fiscal.reenviar_documento.v1",
+            &ReenviarDocumento {
+                documento: rejeitada.id,
+            },
+        )
+        .unwrap();
+    assert_eq!(doc.estado, EstadoDocumento::Pendente, "{:?}", doc.motivo);
+    assert_eq!(doc.total, Dinheiro::reais(200), "só as peças");
+    assert_eq!(emitir_nfe().id, doc.id, "emitir de novo devolve a mesma");
+    let nfe = m.documento(doc.id).nfe.expect("a NF-e guardada");
+    assert_eq!(nfe.itens.len(), 1);
+    assert_eq!(nfe.destinatario.endereco.municipio, "Caxias do Sul");
+
+    // A NFC-e das mesmas peças é recusada.
+    let r: Result<DocumentoResumo, _> = m.executar(
+        "fiscal.emitir_nfce_das_pecas_da_os.v1",
+        &EmitirNfceDasPecasDaOs { ordem, meio: None },
+    );
+    assert!(r.unwrap_err().mensagem.contains("NF-e"));
+
+    assert!(m.transmitir().contains("autorizada"));
+    let da_os: Option<DocumentoResumo> =
+        m.consultar("fiscal.nfe_das_pecas_da_os.v1", &NfeDasPecasDaOs { ordem });
+    assert_eq!(da_os.unwrap().estado, EstadoDocumento::Autorizada);
+    let motivo = ao_desfaturar(&m, ordem).expect("a NF-e autorizada impede");
+    assert!(motivo.contains("cancele a NF-e"), "{motivo}");
+}
+
+#[test]
+fn a_nfce_das_pecas_que_saiu_barra_a_nfe_e_a_rejeitada_da_lugar_a_ela() {
+    use mod_fiscal::nfce_os::{EmitirNfceDasPecasDaOs, EmitirNfeDasPecasDaOs};
+    let m = Mundo::novo();
+    let cen = m.cenario();
+    m.configurar(1);
+    let ordem = os_faturada_com_peca(&m, cen.cliente, cen.produto);
+    let nfce: DocumentoResumo = m
+        .executar(
+            "fiscal.emitir_nfce_das_pecas_da_os.v1",
+            &EmitirNfceDasPecasDaOs { ordem, meio: None },
+        )
+        .unwrap();
+    assert_eq!(nfce.estado, EstadoDocumento::Pendente, "{:?}", nfce.motivo);
+    let r: Result<DocumentoResumo, _> = m.executar(
+        "fiscal.emitir_nfe_das_pecas_da_os.v1",
+        &EmitirNfeDasPecasDaOs { ordem },
+    );
+    assert!(r.unwrap_err().mensagem.contains("cancele"));
+
+    // A NFC-e rejeitada (nunca saiu) é anulada quando a NF-e é emitida.
+    let m = Mundo::novo();
+    let cen = m.cenario();
+    m.configurar(1);
+    let outra = os_faturada_com_peca(&m, cen.cliente, cen.sem_ncm);
+    let rejeitada: DocumentoResumo = m
+        .executar(
+            "fiscal.emitir_nfce_das_pecas_da_os.v1",
+            &EmitirNfceDasPecasDaOs {
+                ordem: outra,
+                meio: None,
+            },
+        )
+        .unwrap();
+    assert_eq!(rejeitada.estado, EstadoDocumento::Rejeitada);
+    let _: DocumentoResumo = m
+        .executar(
+            "fiscal.emitir_nfe_das_pecas_da_os.v1",
+            &EmitirNfeDasPecasDaOs { ordem: outra },
+        )
+        .unwrap();
+    assert!(m.documento(rejeitada.id).resumo.anulada);
+}

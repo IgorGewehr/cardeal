@@ -62,6 +62,10 @@ impl Modulo for ModuloFiscal {
                 "fiscal.emitir_nfce_das_pecas_da_os.v1",
             )
             .consulta::<crate::nfce_os::NfceDasPecasDaOs>("fiscal.nfce_das_pecas_da_os.v1")
+            .comando::<crate::nfce_os::EmitirNfeDasPecasDaOs>(
+                "fiscal.emitir_nfe_das_pecas_da_os.v1",
+            )
+            .consulta::<crate::nfce_os::NfeDasPecasDaOs>("fiscal.nfe_das_pecas_da_os.v1")
             .comando::<crate::devolucao_venda::EmitirNfeDaDevolucaoDeVenda>(
                 "fiscal.emitir_nfe_da_devolucao_de_venda.v1",
             )

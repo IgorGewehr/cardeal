@@ -734,6 +734,7 @@ pub(crate) mod sqlite {
             .ok_or_else(|| Erro::nao_encontrado("documento fiscal"))
     }
 
+    #[allow(clippy::too_many_lines)] // um ramo por origem de documento
     pub(super) fn reenviar(
         ctx: &Ctx,
         uow: &mut UnidadeDeTrabalho,
@@ -776,6 +777,16 @@ pub(crate) mod sqlite {
                 resumo.serie,
                 resumo.numero,
                 resumo.ambiente,
+            )?;
+            let (blob, motivo) = blob_ou_motivo(nota)?;
+            (total, blob, motivo)
+        } else if origem_modulo == crate::nfce_os::ORIGEM_OS_PECAS_NFE {
+            let (total, nota) = crate::nfce_os::sqlite::remontar_nfe(
+                ctx,
+                uow,
+                resumo.origem,
+                resumo.serie,
+                resumo.numero,
             )?;
             let (blob, motivo) = blob_ou_motivo(nota)?;
             (total, blob, motivo)
