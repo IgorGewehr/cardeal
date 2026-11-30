@@ -86,6 +86,16 @@ Conferido em 2026-10-14 contra `emissao.tensorroot.com` com o A1 da Tensorroot (
 da Tensorroot) e SEFAZ-SC em homologação responderam **107 — Serviço em Operação** para NF-e e NFC-e
 (`cardeal-fiscal`, teste ignorado `homologacao_status_real`, com `CARDEAL_TESTE_UF`).
 
+**Contrato com o `sefaz-api` (2026-11-30).** `scripts/contrato_sefaz_api.sh <checkout do sefaz-api>` sobe
+o `sefaz-api` (o mesmo commit do servidor; em 30/11, `2525254`) com a SEFAZ trocada por uma falsa
+(`scripts/sefaz-falsa.cjs`, que guarda cada envelope e responde como a SEFAZ) e roda o teste ignorado
+`contrato_com_o_sefaz_api`: status (NF-e, NFC-e, SVC), NFC-e, NF-e a prazo, devolução, NF-e em SVC, NFC-e em
+contingência preparada e transmitida, consulta, CC-e, cancelamento, inutilização, distribuição DF-e,
+manifestação e NFS-e de município fora do padrão nacional (São Paulo, que vai pelo `sefaz-api`). Cada
+NF-e/NFC-e que sairia é validada no XSD PL_009. É o mesmo contrato do gestão-raiz (URL, `Authorization:
+Bearer` com a `API_KEY` do servidor, certificado `{pfxBase64, password}` por chamada); rodar de novo a cada
+mudança do `sefaz-api`.
+
 **Numeração já usada fora do Cardeal:** uma empresa que já emitiu por outro sistema (a Tensorroot, pelo
 `saas-erp`: NFC-e e NF-e série 1 até o nº 2, NFS-e até o nº 5, em produção) não pode recomeçar do 1 na mesma
 série — a SEFAZ rejeita por duplicidade. A numeração do Cardeal (próxima fatia) começa de um número inicial

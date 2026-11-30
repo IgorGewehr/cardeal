@@ -1815,4 +1815,154 @@ mod testes {
             );
         }
     }
+
+    /// O contrato com o `sefaz-api` de verdade (o mesmo código do servidor), rodando localmente
+    /// com a SEFAZ trocada por uma falsa que guarda os XML: confere que cada chamada do Lunno
+    /// passa nas validações do `sefaz-api`, vira XML assinado e volta lida. Os XML guardados
+    /// são validados à parte contra o schema. Pede `CARDEAL_CONTRATO_URL`,
+    /// `CARDEAL_CONTRATO_PFX` e `CARDEAL_CONTRATO_SENHA` (um A1 de teste do CNPJ do exemplo).
+    #[test]
+    #[ignore = "precisa do sefaz-api rodando com a SEFAZ falsa"]
+    #[allow(clippy::too_many_lines, clippy::similar_names)]
+    fn contrato_com_o_sefaz_api() {
+        let var = |n: &str| std::env::var(n).unwrap_or_else(|_| panic!("{n}"));
+        let pfx = std::fs::read(var("CARDEAL_CONTRATO_PFX")).unwrap();
+        let api = ApiFiscalHttp::novo(
+            Arc::new(ConfigApiFiscal::nova(
+                var("CARDEAL_CONTRATO_URL"),
+                "contrato",
+            )),
+            CertificadoA1 {
+                pfx: Segredo::novo(pfx),
+                senha: Segredo::novo(var("CARDEAL_CONTRATO_SENHA")),
+            },
+            AmbienteFiscal::Homologacao,
+        );
+        let autorizado = |nome: &str, r: RetornoSefaz| {
+            eprintln!(
+                "{nome}: {:?} {} {} chave={:?}",
+                r.situacao, r.codigo, r.motivo, r.chave
+            );
+            assert_eq!(r.situacao, SituacaoRetorno::Autorizado, "{nome}: {r:?}");
+            r
+        };
+        for modelo in [ModeloFiscal::Nfce, ModeloFiscal::Nfe] {
+            assert!(api.status_servico(Uf::Rs, modelo).unwrap().em_operacao);
+        }
+        assert!(api.status_da_svc(Uf::Rs).unwrap().em_operacao);
+
+        let nfce = autorizado(
+            "nfce",
+            api.emitir_nfce(&crate::emissao::exemplo(), &csc()).unwrap(),
+        );
+        let chave_nfce = ChaveAcesso::nova(nfce.chave.as_deref().unwrap()).unwrap();
+        assert!(nfce.protocolo.is_some());
+
+        let nfe = autorizado("nfe a prazo", api.emitir_nfe(&nfe_a_prazo()).unwrap());
+        let chave_nfe = ChaveAcesso::nova(nfe.chave.as_deref().unwrap()).unwrap();
+
+        let mut devolucao = nfe_a_prazo();
+        devolucao.numero = 13;
+        devolucao.finalidade = crate::nfe::FinalidadeNfe::Devolucao;
+        devolucao.saida = false;
+        devolucao.a_prazo = false;
+        devolucao.natureza = "Devolucao de mercadoria".into();
+        devolucao.referencias = vec![chave_nfe.como_str().to_string()];
+        devolucao.duplicatas.clear();
+        autorizado("nfe devolucao", api.emitir_nfe(&devolucao).unwrap());
+
+        let entrada = EntradaEmContingencia {
+            inicio: cardeal_kernel::Instante::de_micros(1_793_030_400_000_000),
+            justificativa: "SEFAZ indisponível: sem conexão com o webservice".into(),
+            fuso: cardeal_kernel::Fuso::BRASILIA,
+            responsavel_tecnico: None,
+        };
+        let mut nfe_svc = nfe_a_prazo();
+        nfe_svc.numero = 14;
+        autorizado(
+            "nfe svc",
+            api.emitir_nfe_em_svc(&nfe_svc, &entrada).unwrap(),
+        );
+
+        let mut offline = crate::emissao::exemplo();
+        offline.numero = 43;
+        let off = api
+            .preparar_nfce_em_contingencia(&offline, &csc(), &entrada)
+            .unwrap();
+        assert!(off.xml.contains("<qrCode>"), "{}", off.xml);
+        autorizado(
+            "nfce contingencia transmitida",
+            api.transmitir_nfce_em_contingencia(&off.xml, Uf::Rs)
+                .unwrap(),
+        );
+
+        let consulta = api.consultar_documento(&chave_nfce, Uf::Rs, None).unwrap();
+        assert_eq!(
+            consulta.situacao,
+            SituacaoRetorno::Autorizado,
+            "{consulta:?}"
+        );
+
+        autorizado(
+            "cce",
+            api.carta_de_correcao(
+                &chave_nfe,
+                "Corrige o bairro do destinatario para Centro",
+                1,
+                Uf::Rs,
+            )
+            .unwrap(),
+        );
+        autorizado(
+            "cancelamento",
+            api.cancelar(
+                &chave_nfce,
+                nfce.protocolo.as_deref().unwrap(),
+                "Venda desfeita a pedido do cliente no balcao",
+                Uf::Rs,
+            )
+            .unwrap(),
+        );
+        autorizado(
+            "inutilizacao",
+            api.inutilizar(&PedidoInutilizacao {
+                cnpj: Cnpj::novo("11222333000181").unwrap(),
+                modelo: ModeloFiscal::Nfce,
+                serie: 1,
+                inicio: 44,
+                fim: 45,
+                ano: 26,
+                justificativa: "Numeracao pulada por falha no sistema".into(),
+                uf: Uf::Rs,
+            })
+            .unwrap(),
+        );
+        let pagina = api
+            .distribuicao_dfe(&Cnpj::novo("11222333000181").unwrap(), Uf::Rs, Nsu(0))
+            .unwrap();
+        assert!(pagina.documentos.is_empty());
+        let ciencia = api
+            .manifestar(
+                &Cnpj::novo("11222333000181").unwrap(),
+                &chave_nfe,
+                Manifestacao::Ciencia,
+                None,
+            )
+            .unwrap();
+        assert_eq!(ciencia.situacao, SituacaoRetorno::Autorizado, "{ciencia:?}");
+
+        // A NFS-e de município fora do padrão nacional (São Paulo) vai pelo sefaz-api: o pedido
+        // passa nas validações dele (a SEFAZ falsa não fala o protocolo da prefeitura).
+        let mut nfse = crate::nfse::testes::exemplo();
+        nfse.prestador.endereco.codigo_municipio = "3550308".into();
+        nfse.prestador.endereco.municipio = "Sao Paulo".into();
+        nfse.prestador.endereco.uf = Uf::Sp;
+        let r = api.emitir_nfse(&nfse).unwrap();
+        eprintln!("nfse sp: {:?} {}", r.situacao, r.motivo());
+        assert!(
+            !r.motivo().contains("obrigat") && !r.motivo().contains("inválid"),
+            "o sefaz-api recusou o pedido: {}",
+            r.motivo()
+        );
+    }
 }
