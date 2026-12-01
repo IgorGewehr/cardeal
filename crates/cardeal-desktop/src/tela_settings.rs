@@ -280,9 +280,8 @@ fn secao_identidade(
     garantir_textura_logo(ui, estado);
 
     cartao(ui, |ui| {
-        ui.add(Rotulo::titulo_secao("Identidade para documentos"));
-        ui.add_space(Espaco::E4);
-        ui.add(Rotulo::apoio(
+        ui.add(cardeal_ui::molecules::TituloComAjuda::novo(
+            "Identidade para documentos",
             "Aparece no cabeçalho do PDF de orçamento — e de qualquer documento futuro.",
         ));
         ui.add_space(Espaco::E12);

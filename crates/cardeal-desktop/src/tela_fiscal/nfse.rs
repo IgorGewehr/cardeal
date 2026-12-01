@@ -4,7 +4,7 @@
 
 use cardeal_cliente::{Motor, Sessao};
 use cardeal_kernel::{CodigoErro, Erro, Percentual};
-use cardeal_ui::atoms::{Botao, Rotulo};
+use cardeal_ui::atoms::Botao;
 use cardeal_ui::molecules::Campo;
 use cardeal_ui::organisms::{notificar, Notificacao};
 use cardeal_ui::tokens::Espaco;
@@ -119,22 +119,18 @@ pub fn secao(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, f: &mut FormNfse
     .map(|c| f.erro_em(c));
     let mut salvar_agora = false;
     super::cartao(ui, |ui| {
-        ui.add(Rotulo::titulo_secao("NFS-e da ordem de serviço"));
-        ui.add_space(Espaco::E4);
-        ui.add(
-            Rotulo::apoio(
-                "A NFS-e sai da OS faturada (Ordens de serviço › OS › Emitir NFS-e), com a mão de \
-                 obra — as peças são mercadoria e ficam de fora. Nos municípios do padrão nacional \
-                 ela é emitida direto na Sefin Nacional, assinada com o certificado A1 da empresa \
-                 (basta o CNPJ; o MEI é reconhecido pelo regime da empresa). São Paulo e os \
-                 municípios no Betha pedem a inscrição municipal e seguem pela API fiscal. O código \
-                 de tributação nacional está no anexo do Padrão Nacional (ex.: 14.01.01 para \
-                 manutenção de máquinas e aparelhos). No Simples, o percentual é o aproximado dos \
-                 tributos do Simples (a alíquota efetiva do DAS); no regime normal, a alíquota do \
-                 ISS do município.",
-            )
-            .quebravel(),
-        );
+        ui.add(cardeal_ui::molecules::TituloComAjuda::novo(
+            "NFS-e da ordem de serviço",
+            "A NFS-e sai da OS faturada (Ordens de serviço › OS › Emitir NFS-e), com a mão de \
+             obra — as peças são mercadoria e ficam de fora. Nos municípios do padrão nacional \
+             ela é emitida direto na Sefin Nacional, assinada com o certificado A1 da empresa \
+             (basta o CNPJ; o MEI é reconhecido pelo regime da empresa). São Paulo e os \
+             municípios no Betha pedem a inscrição municipal e seguem pela API fiscal. O código \
+             de tributação nacional está no anexo do Padrão Nacional (ex.: 14.01.01 para \
+             manutenção de máquinas e aparelhos). No Simples, o percentual é o aproximado dos \
+             tributos do Simples (a alíquota efetiva do DAS); no regime normal, a alíquota do \
+             ISS do município.",
+        ));
         ui.add_space(Espaco::E12);
         let [e_codigo, e_item, e_nbs, e_aliquota, e_serie, e_proximo] = erros;
         ui.columns(2, |c| {

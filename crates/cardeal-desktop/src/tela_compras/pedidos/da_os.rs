@@ -91,15 +91,11 @@ pub(super) fn painel(
     Painel::novo()
         .realce(Tom::Info)
         .titulo(titulo)
+        .ajuda(
+            "Desmarque o que não vai neste pedido. Ao salvar o pedido, as marcadas ficam \
+             como encomendadas na OS.",
+        )
         .mostrar(ui, |ui| {
-            ui.add(
-                Rotulo::apoio(
-                    "Desmarque o que não vai neste pedido. Ao salvar o pedido, as marcadas ficam \
-                     como encomendadas na OS.",
-                )
-                .quebravel(),
-            );
-            ui.add_space(Espaco::E8);
             for p in &mut escolha.pecas.pecas {
                 ui.horizontal(|ui| {
                     ui.add(Caixa::nova(

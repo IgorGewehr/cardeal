@@ -95,16 +95,12 @@ pub(super) fn secao(
     if !estado.carregado {
         estado.carregar();
     }
-    ui.add(Rotulo::titulo_secao("Impressora deste computador"));
-    ui.add_space(Espaco::E8);
-    ui.add(
-        Rotulo::apoio(
-            "Vale só nesta máquina — cada caixa tem a sua. Direto na térmica (ESC/POS), o cupom \
-             sai sem abrir o PDF; a impressora instalada precisa do driver da marca, e a de rede, \
-             do IP fixo.",
-        )
-        .quebravel(),
-    );
+    ui.add(cardeal_ui::molecules::TituloComAjuda::novo(
+        "Impressora deste computador",
+        "Vale só nesta máquina — cada caixa tem a sua. Direto na térmica (ESC/POS), o cupom \
+         sai sem abrir o PDF; a impressora instalada precisa do driver da marca, e a de rede, \
+         do IP fixo.",
+    ));
     ui.add_space(Espaco::E12);
     ui.columns(2, |c| {
         SeletorOpcao::novo("Para onde vai o cupom", &mut estado.tipo)

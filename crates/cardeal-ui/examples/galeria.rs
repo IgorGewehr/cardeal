@@ -670,6 +670,7 @@ impl eframe::App for Galeria {
                 ui.columns(3, |cols| {
                     Painel::novo()
                         .titulo("Elevado")
+                        .ajuda("A explicação da seção fica aqui, no \"?\": aparece com o mouse por cima.")
                         .mostrar(&mut cols[0], |ui| {
                             ui.add(Rotulo::interface("O cartão padrão, com sombra mínima."));
                         });
@@ -690,6 +691,11 @@ impl eframe::App for Galeria {
                         });
                 });
 
+                ui.add_space(Espaco::E24);
+                ui.add(cardeal_ui::molecules::TituloComAjuda::novo(
+                    "Título com ajuda",
+                    "Explicação da seção: aparece ao passar o mouse no \"?\".",
+                ));
                 ui.add_space(Espaco::E24);
                 ui.add(Rotulo::titulo_secao("Divisor · Tecla · Etiqueta com ponto"));
                 ui.add(Divisor::novo());

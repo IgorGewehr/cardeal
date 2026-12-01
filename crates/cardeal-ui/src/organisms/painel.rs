@@ -13,13 +13,14 @@
 
 use egui::{Stroke, Ui};
 
-use crate::atoms::{Rotulo, Tom};
+use crate::atoms::{Ajuda, Rotulo, Tom};
 use crate::tokens::{sombra_cartao, Espaco, Raio, TemaUi};
 
 /// Um bloco de conteúdo com moldura.
 #[must_use]
 pub struct Painel {
     titulo: Option<String>,
+    ajuda: Option<String>,
     tom: Option<Tom>,
     elevado: bool,
     margem: f32,
@@ -31,6 +32,7 @@ impl Painel {
     pub const fn novo() -> Self {
         Self {
             titulo: None,
+            ajuda: None,
             tom: None,
             elevado: true,
             margem: Espaco::E16,
@@ -41,6 +43,14 @@ impl Painel {
     /// Título do cabeçalho (papel `TituloSecao`).
     pub fn titulo(mut self, titulo: impl Into<String>) -> Self {
         self.titulo = Some(titulo.into());
+        self
+    }
+
+    /// Um "?" ao lado do título que explica a seção ao passar o mouse ([`Ajuda`]). Prefira
+    /// isto a um parágrafo fixo no corpo: a explicação não cansa quem já sabe. Só aparece
+    /// com título.
+    pub fn ajuda(mut self, texto: impl Into<String>) -> Self {
+        self.ajuda = Some(texto.into());
         self
     }
 
@@ -113,6 +123,9 @@ impl Painel {
                 if let Some(titulo) = self.titulo {
                     ui.horizontal(|ui| {
                         ui.add(Rotulo::titulo_secao(titulo));
+                        if let Some(ajuda) = self.ajuda {
+                            ui.add(Ajuda::nova(ajuda));
+                        }
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), acoes);
                     });
                     ui.add_space(Espaco::E12);

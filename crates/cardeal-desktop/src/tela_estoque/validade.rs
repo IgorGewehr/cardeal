@@ -326,8 +326,8 @@ fn baixa(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut EstadoT
 
 fn entrada(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut EstadoTelaEstoque) {
     Painel::novo().plano().mostrar(ui, |ui| {
-        ui.add(Rotulo::titulo_secao("Entrada com validade"));
-        ui.add(Rotulo::apoio(
+        ui.add(cardeal_ui::molecules::TituloComAjuda::novo(
+            "Entrada com validade",
             "Cada entrada vira um lote com a sua validade. O código do lote é opcional: em \
              branco, o sistema gera um a partir da validade.",
         ));

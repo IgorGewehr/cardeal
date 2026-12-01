@@ -267,8 +267,8 @@ fn detalhe(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut Estad
         .and_then(|s| estado.est.no(s).cloned());
     let Some(no) = selecionado else {
         Painel::novo().plano().mostrar(ui, |ui| {
-            ui.add(Rotulo::titulo_secao("Novo grupo"));
-            ui.add(Rotulo::apoio(
+            ui.add(cardeal_ui::molecules::TituloComAjuda::novo(
+                "Novo grupo",
                 "Escolha um grupo na árvore para editar, ou crie um de primeiro nível aqui.",
             ));
             ui.add_space(Espaco::E8);
@@ -491,8 +491,8 @@ fn bloco_perfil(
     estado: &mut EstadoTelaEstoque,
     no: &NoArvoreGrupo,
 ) {
-    ui.add(Rotulo::titulo_secao("Perfil fiscal (Simples Nacional)"));
-    ui.add(Rotulo::apoio(
+    ui.add(cardeal_ui::molecules::TituloComAjuda::novo(
+        "Perfil fiscal (Simples Nacional)",
         "ICMS-ST e PIS/COFINS monofásico já foram recolhidos antes da venda: a parcela \
          respectiva sai da alíquota do Simples e o preço sugerido fica mais baixo.",
     ));

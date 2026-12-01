@@ -89,6 +89,15 @@ fn gestos_do_ambiente() -> Vec<(u32, egui::Event)> {
                     },
                 ));
             }
+            // "mover:x,y" — só passa o mouse (mostra a dica do "?").
+            "mover" => {
+                let mut xy = valor
+                    .split(',')
+                    .filter_map(|n| n.trim().parse::<f32>().ok());
+                if let (Some(x), Some(y)) = (xy.next(), xy.next()) {
+                    eventos.push((quadro, egui::Event::PointerMoved(egui::pos2(x, y))));
+                }
+            }
             "texto" => eventos.push((quadro, egui::Event::Text(valor.to_owned()))),
             "tecla" => {
                 let tecla = match valor {
@@ -169,9 +178,17 @@ impl Captura {
                 ctx.set_zoom_factor(z);
             }
         }
+        // A captura sai em poucos quadros: a dica do "?" (gesto "mover") aparece na hora. Todo
+        // quadro, porque o tema reaplica o estilo.
+        ctx.style_mut(|s| {
+            s.interaction.tooltip_delay = 0.0;
+            s.interaction.show_tooltips_only_when_still = false;
+        });
         let Some(destino) = &self.destino else { return };
         self.quadros += 1;
-        if self.quadros >= QUADROS_ANTES_DA_CAPTURA && !self.pediu {
+        // Espera o último gesto assentar (rolagem animada, dica do "?") antes de capturar.
+        let ultimo_gesto = self.gestos.iter().map(|(q, _)| *q).max().unwrap_or(0);
+        if self.quadros >= QUADROS_ANTES_DA_CAPTURA.max(ultimo_gesto + 12) && !self.pediu {
             self.pediu = true;
             ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot);
         }

@@ -339,8 +339,8 @@ fn formulario(
         return;
     };
     Painel::novo().realce(Tom::Atencao).mostrar(ui, |ui| {
-        ui.add(Rotulo::titulo_secao("Receber cheque"));
-        ui.add(Rotulo::apoio(
+        ui.add(cardeal_ui::molecules::TituloComAjuda::novo(
+            "Receber cheque",
             "A conta a receber fica paga, mas o dinheiro só entra quando o banco compensar. \
              Pré-datado: o \"bom para\" diz quando pode depositar.",
         ));

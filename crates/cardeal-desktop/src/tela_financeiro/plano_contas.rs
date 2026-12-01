@@ -281,8 +281,8 @@ fn categorias_da_conta(
     no: &NoPlano,
 ) {
     ui.add_space(Espaco::E12);
-    ui.add(Rotulo::titulo_secao("Categorias que lançam nesta conta"));
-    ui.add(Rotulo::apoio(
+    ui.add(cardeal_ui::molecules::TituloComAjuda::novo(
+        "Categorias que lançam nesta conta",
         "Um título lançado com a categoria vinculada vai para esta conta; sem vínculo, vai para a \
          conta genérica de despesas ou receitas.",
     ));

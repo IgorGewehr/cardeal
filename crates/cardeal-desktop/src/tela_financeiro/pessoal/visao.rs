@@ -95,8 +95,8 @@ pub(super) fn painel(ui: &mut egui::Ui, estado: &mut EstadoPessoal) {
     });
     ui.add_space(Espaco::E16);
 
-    ui.add(Rotulo::titulo_secao("Projeção mês a mês"));
-    ui.add(Rotulo::apoio(
+    ui.add(cardeal_ui::molecules::TituloComAjuda::novo(
+        "Projeção mês a mês",
         "Saldo acumulado = quanto sobra (ou falta) somando mês a mês a partir do mês em foco, \
          com tudo o que já está lançado: parcelas do cartão, contas fixas e receitas.",
     ));

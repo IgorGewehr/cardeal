@@ -215,22 +215,21 @@ pub(super) fn aba(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, e: &mut Est
     .into_iter()
     .flatten()
     .collect();
-    ui.add(
-        Rotulo::apoio(if avisos.is_empty() {
-            "O custo das peças é o de saída do estoque (custo médio das notas de compra, com ST, \
-             IPI, frete e desconto). Encargos são estimados sobre a receita com os percentuais do \
-             preço sugerido."
-                .to_owned()
-        } else {
-            format!("Atenção: {}.", avisos.join("; "))
-        })
-        .quebravel(),
-    );
-    ui.add_space(Espaco::E12);
+    if !avisos.is_empty() {
+        ui.add(Rotulo::apoio(format!("Atenção: {}.", avisos.join("; "))).quebravel());
+        ui.add_space(Espaco::E12);
+    }
 
     let ordens = &e.dados.ordens;
     Painel::novo().plano().mostrar(ui, |ui| {
-        ui.add(Rotulo::titulo_secao("OS a OS"));
+        ui.horizontal(|ui| {
+            ui.add(Rotulo::titulo_secao("OS a OS"));
+            ui.add(cardeal_ui::atoms::Ajuda::nova(
+                "O custo das peças é o de saída do estoque (custo médio das notas de compra, com \
+                 ST, IPI, frete e desconto). Encargos são estimados sobre a receita com os \
+                 percentuais do preço sugerido.",
+            ));
+        });
         ui.add_space(Espaco::E8);
         Grade::nova(vec![
             ColunaGrade::nova("OS").largura(60.0),
@@ -296,8 +295,8 @@ pub(super) fn aba(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, e: &mut Est
     let categorias = &e.dados.custos_internos_por_categoria;
     if !categorias.is_empty() {
         Painel::novo().plano().mostrar(ui, |ui| {
-            ui.add(Rotulo::titulo_secao("Custos internos por tipo"));
-            ui.add(Rotulo::apoio(
+            ui.add(cardeal_ui::molecules::TituloComAjuda::novo(
+                "Custos internos por tipo",
                 "O que as OS do período custaram além das peças e da mão de obra (o cliente não vê).",
             ));
             ui.add_space(Espaco::E8);
@@ -325,8 +324,8 @@ pub(super) fn aba(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, e: &mut Est
 
     let pecas = &e.dados.pecas;
     Painel::novo().plano().mostrar(ui, |ui| {
-        ui.add(Rotulo::titulo_secao("Peças"));
-        ui.add(Rotulo::apoio(
+        ui.add(cardeal_ui::molecules::TituloComAjuda::novo(
+            "Peças",
             "Da que mais lucrou para a que menos. \"Última nota\" é o custo unitário da compra \
              mais recente — se subiu acima do custo médio, reveja o preço.",
         ));

@@ -252,14 +252,11 @@ fn editor(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut Estado
     };
     let (mut salvar, mut cancelar, mut padrao, mut remover) = (false, false, false, None);
     Painel::novo().realce(Tom::Atencao).mostrar(ui, |ui| {
-        ui.add(Rotulo::titulo_secao("Régua de cobrança"));
-        ui.add(
-            Rotulo::apoio(
-                "Dias contados do vencimento: negativo é antes (lembrete), 0 é no dia, positivo é \
-                 atraso. Na mensagem, use {nome}, {valor}, {vencimento}, {dias} e {empresa}.",
-            )
-            .quebravel(),
-        );
+        ui.add(cardeal_ui::molecules::TituloComAjuda::novo(
+            "Régua de cobrança",
+            "Dias contados do vencimento: negativo é antes (lembrete), 0 é no dia, positivo é \
+             atraso. Na mensagem, use {nome}, {valor}, {vencimento}, {dias} e {empresa}.",
+        ));
         ui.add_space(Espaco::E8);
         for (i, e) in edicao.iter_mut().enumerate() {
             ui.columns(3, |c| {

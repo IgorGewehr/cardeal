@@ -114,15 +114,11 @@ pub(super) fn secao(
     sessao: &Sessao,
     linhas: &mut [LinhaTeto],
 ) -> bool {
-    ui.add(Rotulo::titulo_secao("Teto de desconto"));
-    ui.add_space(Espaco::E8);
-    ui.add(
-        Rotulo::apoio(
-            "Quanto cada papel pode dar de desconto numa venda — itens e total somados, no PDV \
-             e nas vendas. Vale a partir da próxima vez que a pessoa entrar.",
-        )
-        .quebravel(),
-    );
+    ui.add(cardeal_ui::molecules::TituloComAjuda::novo(
+        "Teto de desconto",
+        "Quanto cada papel pode dar de desconto numa venda — itens e total somados, no PDV \
+         e nas vendas. Vale a partir da próxima vez que a pessoa entrar.",
+    ));
     ui.add_space(Espaco::E12);
     if linhas.is_empty() {
         ui.add(Rotulo::campo("Sem acesso aos papéis da empresa."));

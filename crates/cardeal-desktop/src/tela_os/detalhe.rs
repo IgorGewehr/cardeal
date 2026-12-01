@@ -229,15 +229,11 @@ pub(super) fn acoes_por_estado(
             Painel::novo()
                 .realce(Tom::Atencao)
                 .titulo("Aprovação do cliente")
+                .ajuda(
+                    "Anote quem aprovou e use \"Aprovar orçamento\" no rodapé. Se o cliente \
+                     recusou, registre a reprovação.",
+                )
                 .mostrar(ui, |ui| {
-                    ui.add(
-                        Rotulo::apoio(
-                            "Anote quem aprovou e use \"Aprovar orçamento\" no rodapé. Se o \
-                             cliente recusou, registre a reprovação.",
-                        )
-                        .quebravel(),
-                    );
-                    ui.add_space(Espaco::E8);
                     ui.columns(2, |c| {
                         c[0].add(
                             Campo::novo("Quem aprovou (nome e documento)", &mut estado.aprovador)

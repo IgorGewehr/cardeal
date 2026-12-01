@@ -155,16 +155,12 @@ pub fn secao(
     );
     let (mut salvar, mut tirar_de) = (false, None);
     super::cartao(ui, |ui| {
-        ui.add(Rotulo::titulo_secao("Série da NFC-e por caixa"));
-        ui.add_space(Espaco::E4);
-        ui.add(
-            Rotulo::apoio(
-                "Cada caixa pode numerar as notas na sua série; o que não tem série própria usa a \
-                 da empresa (acima). Este computador é um caixa: dê a ele um nome e uma série. O \
-                 próximo número só precisa ser informado se a série já foi usada em outro sistema.",
-            )
-            .quebravel(),
-        );
+        ui.add(cardeal_ui::molecules::TituloComAjuda::novo(
+            "Série da NFC-e por caixa",
+            "Cada caixa pode numerar as notas na sua série; o que não tem série própria usa a \
+             da empresa (acima). Este computador é um caixa: dê a ele um nome e uma série. O \
+             próximo número só precisa ser informado se a série já foi usada em outro sistema.",
+        ));
         ui.add_space(Espaco::E12);
         ui.columns(3, |c| {
             c[0].add(

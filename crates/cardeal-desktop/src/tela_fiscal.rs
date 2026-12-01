@@ -389,9 +389,8 @@ fn secao_dados(
     let e_mun = estado.erro_em("municipio");
     let e_ibge = estado.erro_em("codigo_municipio");
     cartao(ui, |ui| {
-        ui.add(Rotulo::titulo_secao("Dados fiscais do emitente"));
-        ui.add_space(Espaco::E4);
-        ui.add(Rotulo::apoio(
+        ui.add(cardeal_ui::molecules::TituloComAjuda::novo(
+            "Dados fiscais do emitente",
             "Saem em toda nota. O código IBGE do município (7 dígitos) está no site do IBGE ou numa nota de fornecedor da mesma cidade.",
         ));
         ui.add_space(Espaco::E12);
@@ -460,9 +459,8 @@ fn secao_certificado(
 ) {
     let certificado = estado.situacao.as_ref().and_then(|s| s.certificado.clone());
     cartao(ui, |ui| {
-        ui.add(Rotulo::titulo_secao("Certificado digital A1"));
-        ui.add_space(Espaco::E4);
-        ui.add(Rotulo::apoio(
+        ui.add(cardeal_ui::molecules::TituloComAjuda::novo(
+            "Certificado digital A1",
             "O arquivo e a senha ficam cifrados nesta instalação: a base de dados e os backups guardam só o texto cifrado.",
         ));
         ui.add_space(Espaco::E12);
@@ -619,9 +617,8 @@ fn secao_nfce(
     );
     let mut salvar = false;
     cartao(ui, |ui| {
-        ui.add(Rotulo::titulo_secao("NFC-e"));
-        ui.add_space(Espaco::E4);
-        ui.add(Rotulo::apoio(
+        ui.add(cardeal_ui::molecules::TituloComAjuda::novo(
+            "NFC-e",
             "Nas vendas do PDV: ligada, cada venda finalizada vira NFC-e na hora e vai para a SEFAZ em segundo plano — a venda não espera. Sem internet, a nota espera na fila.",
         ));
         ui.add_space(Espaco::E12);

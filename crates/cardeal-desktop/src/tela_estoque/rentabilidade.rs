@@ -434,8 +434,8 @@ fn produtos(ui: &mut egui::Ui, estado: &mut EstadoTelaEstoque) {
             |n| format!("{}: produtos da subárvore", n.nome),
         );
     Painel::novo().plano().mostrar(ui, |ui| {
-        ui.add(Rotulo::titulo_secao(titulo));
-        ui.add(Rotulo::apoio(
+        ui.add(cardeal_ui::molecules::TituloComAjuda::novo(
+            titulo,
             "Clique num nível da árvore para ver só os produtos dele (e dos níveis abaixo).",
         ));
         ui.add_space(Espaco::E8);

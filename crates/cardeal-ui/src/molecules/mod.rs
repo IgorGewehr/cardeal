@@ -17,6 +17,7 @@ mod linha_do_tempo;
 mod secao_expansivel;
 mod seletor_busca;
 mod seletor_opcao;
+mod titulo_com_ajuda;
 
 pub use abas::Abas;
 pub use acoes_registro::{AcaoRegistro, AcoesRegistro};
@@ -34,3 +35,4 @@ pub use linha_do_tempo::{LinhaDoTempo, PassoLinhaDoTempo, SituacaoPasso};
 pub use secao_expansivel::SecaoExpansivel;
 pub use seletor_busca::{OpcaoBusca, SeletorBusca};
 pub use seletor_opcao::SeletorOpcao;
+pub use titulo_com_ajuda::TituloComAjuda;

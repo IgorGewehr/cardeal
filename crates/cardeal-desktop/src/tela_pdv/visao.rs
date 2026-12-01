@@ -78,11 +78,8 @@ pub(super) fn corpo_sem_caixa(ui: &mut egui::Ui, estado: &mut EstadoTelaPdv) {
     Painel::novo()
         .realce(Tom::Atencao)
         .titulo(format!("{nome} está fechado"))
+        .ajuda("Abra a sessão de caixa com o valor de troco inicial para começar a vender.")
         .mostrar(ui, |ui| {
-            ui.add(Rotulo::apoio(
-                "Abra a sessão de caixa com o valor de troco inicial para começar a vender.",
-            ));
-            ui.add_space(Espaco::E16);
             if ui
                 .add(Botao::primario("Abrir caixa").atalho("F12"))
                 .clicked()

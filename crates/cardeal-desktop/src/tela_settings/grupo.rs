@@ -38,16 +38,12 @@ impl EstadoCnpjs {
 
 /// Desenha o cartão. Devolve o pedido de cadastro (razão social, CNPJ), já conferido.
 pub fn secao(ui: &mut egui::Ui, sessao: &Sessao, e: &mut EstadoCnpjs) -> Option<(String, String)> {
-    ui.add(Rotulo::titulo_secao("CNPJs do grupo"));
-    ui.add_space(Espaco::E4);
-    ui.add(
-        Rotulo::apoio(
-            "Matriz e filiais, ou as empresas do mesmo dono, numa base só: clientes, fornecedores \
-             e o catálogo de produtos são do grupo; estoque, financeiro, fiscal e vendas são de \
-             cada CNPJ. Troque de CNPJ pelo nome da empresa no rodapé da barra lateral.",
-        )
-        .quebravel(),
-    );
+    ui.add(cardeal_ui::molecules::TituloComAjuda::novo(
+        "CNPJs do grupo",
+        "Matriz e filiais, ou as empresas do mesmo dono, numa base só: clientes, fornecedores \
+         e o catálogo de produtos são do grupo; estoque, financeiro, fiscal e vendas são de \
+         cada CNPJ. Troque de CNPJ pelo nome da empresa no rodapé da barra lateral.",
+    ));
     ui.add_space(Espaco::E8);
     for emp in &e.empresas {
         ui.horizontal(|ui| {

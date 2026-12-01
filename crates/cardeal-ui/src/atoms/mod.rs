@@ -1,6 +1,7 @@
 //! Camada 1 (atoms): as menores peças com aparência própria, todas construídas só a partir
 //! dos tokens da Camada 0. `docs/12-ui-ux.md` §7.
 
+mod ajuda;
 mod botao;
 mod botao_chevron;
 mod botao_janela;
@@ -16,6 +17,7 @@ mod superficie;
 mod tecla;
 mod valor_dinheiro;
 
+pub use ajuda::Ajuda;
 pub use botao::{Botao, VarianteBotao, ATALHO_NOVO};
 pub use botao_chevron::BotaoChevron;
 pub use botao_janela::{BotaoJanela, TipoBotaoJanela};

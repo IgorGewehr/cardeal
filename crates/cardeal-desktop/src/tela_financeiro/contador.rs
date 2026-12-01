@@ -137,14 +137,11 @@ enum Pedido {
 pub fn painel(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, e: &mut EstadoContador) {
     let responde = sessao.concede("financeiro.apontamento.responder");
     let aponta = sessao.concede("financeiro.contador.apontar");
-    ui.add(Rotulo::titulo_secao("Apontamentos do contador"));
-    ui.add(
-        Rotulo::apoio(
-            "O contador pede o que falta (uma nota, a classificação de um pagamento); a empresa \
-             responde aqui; o contador resolve quando conferiu.",
-        )
-        .quebravel(),
-    );
+    ui.add(cardeal_ui::molecules::TituloComAjuda::novo(
+        "Apontamentos do contador",
+        "O contador pede o que falta (uma nota, a classificação de um pagamento); a empresa \
+         responde aqui; o contador resolve quando conferiu.",
+    ));
     ui.add_space(Espaco::E8);
     if aponta {
         ui.horizontal(|ui| {

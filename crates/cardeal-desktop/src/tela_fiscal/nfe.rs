@@ -3,7 +3,7 @@
 
 use cardeal_cliente::{Motor, Sessao};
 use cardeal_kernel::{CodigoErro, Erro};
-use cardeal_ui::atoms::{Botao, Rotulo};
+use cardeal_ui::atoms::Botao;
 use cardeal_ui::molecules::Campo;
 use cardeal_ui::organisms::{notificar, Notificacao};
 use cardeal_ui::tokens::Espaco;
@@ -80,16 +80,12 @@ pub fn secao(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, f: &mut FormNfe,
     let (e_serie, e_proximo) = (f.erro_em("serie"), f.erro_em("proximo_numero"));
     let mut salvar_agora = false;
     super::cartao(ui, |ui| {
-        ui.add(Rotulo::titulo_secao("NF-e de venda"));
-        ui.add_space(Espaco::E4);
-        ui.add(
-            Rotulo::apoio(
-                "A NF-e sai do pedido de vendas faturado (Vendas › pedido › Emitir NF-e), com o \
-                 cliente do pedido como destinatário. A série e a numeração são separadas das da \
-                 NFC-e; o próximo número só precisa mudar para continuar a de outro sistema.",
-            )
-            .quebravel(),
-        );
+        ui.add(cardeal_ui::molecules::TituloComAjuda::novo(
+            "NF-e de venda",
+            "A NF-e sai do pedido de vendas faturado (Vendas › pedido › Emitir NF-e), com o \
+             cliente do pedido como destinatário. A série e a numeração são separadas das da \
+             NFC-e; o próximo número só precisa mudar para continuar a de outro sistema.",
+        ));
         ui.add_space(Espaco::E12);
         ui.columns(2, |c| {
             c[0].add(

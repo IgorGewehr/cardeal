@@ -274,14 +274,11 @@ fn dialogo_edicao(
                 }
                 if local {
                     ui.add_space(Espaco::E16);
-                    ui.add(Rotulo::titulo_secao("Senha provisória"));
-                    ui.add(
-                        Rotulo::apoio(
-                            "Para quem esqueceu a senha: a pessoa entra com esta e escolhe outra \
-                             no mesmo momento.",
-                        )
-                        .quebravel(),
-                    );
+                    ui.add(cardeal_ui::molecules::TituloComAjuda::novo(
+                        "Senha provisória",
+                        "Para quem esqueceu a senha: a pessoa entra com esta e escolhe outra \
+                         no mesmo momento.",
+                    ));
                     ui.add(Campo::novo("Senha provisória", &mut f.senha).senha(true));
                     if !f.senha.is_empty()
                         && ui

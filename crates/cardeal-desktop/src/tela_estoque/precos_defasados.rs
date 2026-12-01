@@ -112,8 +112,8 @@ pub(super) fn secao(
     sessao: &Sessao,
     estado: &mut EstadoTelaEstoque,
 ) {
-    ui.add(Rotulo::titulo_secao("Preços defasados"));
-    ui.add(Rotulo::apoio(
+    ui.add(cardeal_ui::molecules::TituloComAjuda::novo(
+        "Preços defasados",
         "Compara o preço da tabela com o que o estoque calcula hoje. \"Defasado\" é prejuízo ou \
          margem mais de 1 ponto abaixo da desejada.",
     ));

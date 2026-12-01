@@ -312,17 +312,13 @@ pub fn secao(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, f: &mut FormSped
     let (mut salvar_config, mut gerar_agora) = (false, false);
     let (mut gravar_arquivo, mut registrar_agora) = (false, false);
     super::cartao(ui, |ui| {
-        ui.add(Rotulo::titulo_secao("SPED — EFD ICMS/IPI"));
-        ui.add_space(Espaco::E4);
-        ui.add(
-            Rotulo::apoio(
-                "O arquivo do mês para o contador validar e transmitir pelo PVA da Receita: as \
-                 notas emitidas, as compras que entraram e a apuração do ICMS. Só o regime normal \
-                 (Lucro Presumido ou Real) entrega — o Simples Nacional é dispensado. O inventário \
-                 de dezembro (bloco H, na EFD de fevereiro) fica com o contador.",
-            )
-            .quebravel(),
-        );
+        ui.add(cardeal_ui::molecules::TituloComAjuda::novo(
+            "SPED — EFD ICMS/IPI",
+            "O arquivo do mês para o contador validar e transmitir pelo PVA da Receita: as \
+             notas emitidas, as compras que entraram e a apuração do ICMS. Só o regime normal \
+             (Lucro Presumido ou Real) entrega — o Simples Nacional é dispensado. O inventário \
+             de dezembro (bloco H, na EFD de fevereiro) fica com o contador.",
+        ));
         ui.add_space(Espaco::E12);
         campos_da_configuracao(ui, f);
         ui.add_space(Espaco::E12);

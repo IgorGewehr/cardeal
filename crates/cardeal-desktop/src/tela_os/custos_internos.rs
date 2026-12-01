@@ -85,6 +85,11 @@ pub(super) fn secao(
     Painel::novo()
         .plano()
         .titulo("Custos internos")
+        .ajuda(
+            "O que esta OS custou além das peças e da mão de obra: deslocamento, motoboy, \
+             serviço de terceiro, material de consumo. Sai do lucro da OS e do Rendimento do \
+             mês; não aparece no PDF, no orçamento nem na nota.",
+        )
         .mostrar_com_acoes(
             ui,
             |ui| {
@@ -92,15 +97,6 @@ pub(super) fn secao(
                 ui.add(Etiqueta::neutra("o cliente não vê"));
             },
             |ui| {
-                ui.add(
-                    Rotulo::apoio(
-                        "O que esta OS custou além das peças e da mão de obra — deslocamento, \
-                         motoboy, serviço de terceiro, material de consumo. Sai do lucro da OS \
-                         e do Rendimento do mês; não aparece no PDF, no orçamento nem na nota.",
-                    )
-                    .quebravel(),
-                );
-                ui.add_space(Espaco::E8);
                 if estado.lista.is_empty() {
                     ui.add(Rotulo::apoio("Nenhum custo interno lançado."));
                 }
