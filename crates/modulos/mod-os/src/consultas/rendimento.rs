@@ -40,6 +40,12 @@ pub struct RendimentoDaOs {
     pub cliente: String,
     /// O aparelho.
     pub equipamento: String,
+    /// O técnico responsável.
+    #[serde(default)]
+    pub tecnico: Option<Id>,
+    /// Dias corridos da abertura ao faturamento (o tempo de atendimento).
+    #[serde(default)]
+    pub dias_de_atendimento: u32,
     /// Receita das peças (preço × quantidade; a de garantia é zero).
     pub receita_pecas: Dinheiro,
     /// Custo das peças (o custo em que saíram do estoque).
@@ -249,7 +255,8 @@ impl Consulta for RendimentoDasOrdens {
             .prepare(
                 "SELECT o.id, o.numero, o.cliente, o.equipamento,
                         (SELECT MAX(h.momento) FROM os_historico h
-                         WHERE h.ordem_servico = o.id AND h.estado = 'Faturada') AS faturada
+                         WHERE h.ordem_servico = o.id AND h.estado = 'Faturada') AS faturada,
+                        o.tecnico_responsavel, o.data_abertura
                  FROM os_ordem_servico o
                  WHERE o.empresa = ?1 AND o.estado = 'Faturada' AND faturada BETWEEN ?2 AND ?3 - 1
                  ORDER BY faturada DESC",
@@ -263,6 +270,8 @@ impl Consulta for RendimentoDasOrdens {
                     id_de(r.get::<_, Vec<u8>>(2)?),
                     r.get::<_, String>(3)?,
                     r.get::<_, i64>(4)?,
+                    id_de(r.get::<_, Vec<u8>>(5)?),
+                    r.get::<_, i64>(6)?,
                 ))
             })
             .map_err(persist)?
@@ -280,13 +289,17 @@ impl Consulta for RendimentoDasOrdens {
         };
         let mut por_peca: BTreeMap<Id, (Quantidade, Dinheiro, Dinheiro)> = BTreeMap::new();
         let mut por_categoria: BTreeMap<crate::CategoriaCustoInterno, Dinheiro> = BTreeMap::new();
-        for (id, numero, cliente, equipamento, faturada) in linhas {
+        for (id, numero, cliente, equipamento, faturada, tecnico, aberta) in linhas {
+            let faturada_em = Instante::de_micros(faturada).data(ctx.fuso);
             let mut os = RendimentoDaOs {
                 id,
                 numero: u64::try_from(numero).unwrap_or_default(),
-                faturada_em: Instante::de_micros(faturada).data(ctx.fuso),
+                faturada_em,
                 cliente: nomes.get(&cliente).cloned().unwrap_or_default(),
                 equipamento,
+                tecnico: Some(tecnico),
+                dias_de_atendimento: u32::try_from(i64::from(faturada_em.em_dias()) - aberta)
+                    .unwrap_or_default(),
                 receita_pecas: Dinheiro::ZERO,
                 custo_pecas: Dinheiro::ZERO,
                 receita_mao_de_obra: Dinheiro::ZERO,
@@ -398,6 +411,8 @@ mod testes {
             faturada_em: Data::de_dias(20_000),
             cliente: "Ana".into(),
             equipamento: "Celular".into(),
+            tecnico: None,
+            dias_de_atendimento: 3,
             receita_pecas: Dinheiro::reais(300),
             custo_pecas: Dinheiro::reais(100),
             receita_mao_de_obra: Dinheiro::reais(100),

@@ -594,7 +594,10 @@ pub fn mostrar(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut E
                     crate::tela_orcamentos::corpo(ui, motor, sessao, &mut estado.orc);
                 }
                 AbaOs::Compras => aba_compras(ui, estado),
-                AbaOs::Rendimento => rendimento::aba(ui, motor, sessao, &mut estado.rendimento),
+                AbaOs::Rendimento => {
+                    let usuarios = estado.usuarios.clone();
+                    rendimento::aba(ui, motor, sessao, &mut estado.rendimento, &usuarios);
+                }
             }
         },
     );
@@ -748,6 +751,7 @@ impl EstadoTelaOs {
             "os-detalhe" => self.abrir_detalhe(motor, sessao, id),
             "os-nova" => self.dlg = Dlg::nova(),
             "os-compras" => self.aba = AbaOs::Compras,
+            "os-rendimento" => self.aba = AbaOs::Rendimento,
             "os-faturar" => {
                 self.abrir_detalhe(motor, sessao, id);
                 self.dlg = Dlg::faturar();

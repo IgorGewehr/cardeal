@@ -109,7 +109,10 @@ fn main() {
         cliente_nome: "Pedro Lima".to_owned(),
         cliente_documento: "CPF 529.982.247-25".to_owned(),
         cliente_contato: "(31) 98877-1234".to_owned(),
-        equipamento: "Console Sony PS5 CFI-1214A — nº série X1234".to_owned(),
+        equipamento: "Console Sony PS5 CFI-1214A".to_owned(),
+        numero_serie: "X1234".to_owned(),
+        acessorios: "Cabo de força; sem controle.".to_owned(),
+        previsao_entrega: None,
         data_abertura: Data::de_ymd(2026, 9, 1).unwrap(),
         defeito_relatado: "Desliga sozinho após 10 minutos de uso.".to_owned(),
         diagnostico: "Pasta térmica ressecada e capacitor da fonte estufado. Fonte substituída e \

@@ -208,6 +208,10 @@ fn comprovante_os(com_itens: bool, aprovado: bool) -> ComprovanteOsPdf {
         cliente_documento: "CPF 111.222.333-44".to_owned(),
         cliente_contato: "(31) 98888-1234".to_owned(),
         equipamento: "Console PlayStation 5 (CFI-1214A)".to_owned(),
+        numero_serie: "S01F55301234567".to_owned(),
+        acessorios: "Cabo de força e controle; carcaça com arranhão na lateral esquerda."
+            .to_owned(),
+        previsao_entrega: Some(Data::de_dias(20_005)),
         data_abertura: Data::de_dias(20_000),
         defeito_relatado: "Desliga sozinho após 10 minutos de uso.".to_owned(),
         diagnostico: "Pasta térmica ressecada e capacitor da fonte estufado; fonte substituída."
@@ -247,6 +251,9 @@ fn gera_pdf_de_comprovante_os_sem_itens_nem_aprovacao() {
     os.diagnostico = String::new();
     let bytes = gerar_comprovante_os(&empresa(false), &os, Instante::EPOCA).unwrap();
     assert!(bytes.starts_with(b"%PDF-1."));
+    if let Ok(dir) = std::env::var("CARDEAL_PDF_AMOSTRA") {
+        std::fs::write(format!("{dir}/entrada.pdf"), &bytes).unwrap();
+    }
     let texto = String::from_utf8_lossy(&bytes);
     assert!(!texto.contains("ORÇAMENTO APROVADO POR"));
 }

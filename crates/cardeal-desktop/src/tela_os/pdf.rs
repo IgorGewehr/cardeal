@@ -90,6 +90,9 @@ pub(super) fn montar_documento(estado: &EstadoTelaOs, d: &DetalheOrdem) -> Compr
             .map(crate::telefone::formatar)
             .unwrap_or_default(),
         equipamento: os.equipamento.clone(),
+        numero_serie: os.ficha.numero_serie.clone(),
+        acessorios: os.ficha.acessorios.clone(),
+        previsao_entrega: os.ficha.previsao_entrega,
         data_abertura: os.data_abertura,
         // O defeito relatado é capturado na abertura; o laudo só entra como respaldo para
         // uma OS aberta antes disso (coluna preenchida com "" nas linhas antigas).

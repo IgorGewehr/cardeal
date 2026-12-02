@@ -82,7 +82,7 @@ pub fn gerar(
     c.tabela_itens(&orc.itens);
     c.quadro_totais(orc.subtotal, orc.desconto, orc.total);
     c.bloco_condicoes(orc);
-    c.aceite();
+    c.aceite(&orc.cliente_nome);
     c.rodape_em_todas(&orc.responsavel);
 
     for pagina in c.paginas {
@@ -150,7 +150,10 @@ pub fn gerar_os(
     }
     c.bloco_garantia_e_aprovacao(os);
     c.bloco_condicao("OBSERVAÇÕES", &opcoes.observacoes);
-    c.aceite();
+    if comprovante {
+        c.bloco_condicao("RETIRADA", "Apresente esta via para retirar o equipamento.");
+    }
+    c.aceite(&os.cliente_nome);
     c.rodape_em_todas(&os.tecnico_responsavel);
 
     for pagina in c.paginas {
@@ -204,7 +207,7 @@ pub fn gerar_pedido(
     for (rot, texto) in &secoes {
         c.bloco_condicao(rot, texto);
     }
-    c.aceite();
+    c.aceite("");
     c.rodape_em_todas(&pedido.responsavel);
     for pagina in c.paginas {
         doc.pagina_bruta(pagina.em_operadores());
@@ -520,8 +523,9 @@ impl Compositor<'_> {
         let x = DIR - 78.0;
         let mut y = self.y + 2.0;
 
-        y = self.linha_total(x, y, "Subtotal", &subtotal.formatar_com_simbolo(), false);
+        // Sem desconto, o subtotal repetiria o total: só o total.
         if !desconto.e_zero() {
+            y = self.linha_total(x, y, "Subtotal", &subtotal.formatar_com_simbolo(), false);
             y = self.linha_total(
                 x,
                 y,
@@ -531,7 +535,7 @@ impl Compositor<'_> {
             );
         }
         self.canvas().linha(x, y - 2.0, DIR, y - 2.0, 0.6, BORDA);
-        y += 1.0;
+        y += 3.0;
         y = self.linha_total(x, y, "TOTAL", &total.formatar_com_simbolo(), true);
 
         self.y = y + 6.0;
@@ -690,7 +694,21 @@ impl Compositor<'_> {
             &format!("Abertura  {}", os.data_abertura.formatar()),
         );
         self.texto_direita(DIR, y + 1.0, Fonte::Negrito, 9.0, MARCA, &situacao);
-        self.y = y + 9.0;
+        // Na via de entrada, a data prometida ao cliente.
+        match os.previsao_entrega {
+            Some(p) if tipo == TipoDocumentoOs::Comprovante => {
+                self.texto_direita(
+                    DIR,
+                    y + 5.5,
+                    Fonte::Regular,
+                    9.0,
+                    TEXTO_MEDIO,
+                    &format!("Previsão de entrega  {}", p.formatar()),
+                );
+                self.y = y + 12.0;
+            }
+            _ => self.y = y + 9.0,
+        }
     }
 
     // ── Cliente + equipamento — comprovante de OS ────────────────────────
@@ -723,7 +741,22 @@ impl Compositor<'_> {
         self.y += 4.6;
         let y = self.y;
         self.texto_em(MX, y, Fonte::Negrito, 10.5, TEXTO_FORTE, &os.equipamento);
-        self.y = y + 8.0;
+        if os.numero_serie.trim().is_empty() {
+            self.y = y + 8.0;
+        } else {
+            self.texto_em(
+                MX,
+                y + 4.4,
+                Fonte::Regular,
+                9.0,
+                TEXTO_MEDIO,
+                &format!("Nº de série / IMEI  {}", os.numero_serie.trim()),
+            );
+            self.y = y + 12.4;
+        }
+        if !os.acessorios.trim().is_empty() {
+            self.bloco_texto("ACESSÓRIOS E CONDIÇÃO NA ENTRADA", os.acessorios.trim());
+        }
     }
 
     /// Bloco de texto livre com quebra de linha — reusado por DEFEITO RELATADO e
@@ -834,7 +867,8 @@ impl Compositor<'_> {
     }
 
     // ── Aceite (última página) ──────────────────────────────────────────────
-    fn aceite(&mut self) {
+    /// As linhas de assinatura e data; `nome` (vazio = genérico) é quem assina "de acordo".
+    fn aceite(&mut self, nome: &str) {
         self.garantir(24.0);
         self.y += 6.0;
         let y = self.y;
@@ -846,7 +880,11 @@ impl Compositor<'_> {
             Fonte::Regular,
             8.0,
             TEXTO_MEDIO,
-            "Assinatura — de acordo",
+            &if nome.trim().is_empty() {
+                "Assinatura — de acordo".to_owned()
+            } else {
+                format!("{} — de acordo", nome.trim())
+            },
         );
         self.texto_em(
             DIR - 55.0,

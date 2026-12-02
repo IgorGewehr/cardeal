@@ -218,6 +218,12 @@ pub struct ComprovanteOsPdf {
     pub cliente_contato: String,
     /// Descrição do equipamento ("Notebook Dell XPS 13").
     pub equipamento: String,
+    /// Número de série, IMEI ou etiqueta (vazio = não informado).
+    pub numero_serie: String,
+    /// Acessórios e condição na entrada ("carregador, tela trincada no canto"); vazio = omitido.
+    pub acessorios: String,
+    /// A data prometida ao cliente.
+    pub previsao_entrega: Option<Data>,
     /// Data de abertura.
     pub data_abertura: Data,
     /// Defeito relatado pelo cliente na abertura (pode ser vazio se ainda não há laudo).
