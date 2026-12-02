@@ -722,6 +722,12 @@ tolerância, extrato sem importar há mais que a tolerância e diferença sem ex
 "Saldo do banco × sistema" na aba Conciliação (com "Informar saldo…") e o quadro "Conciliação bancária"
 na Visão geral, com o atalho para a aba.
 
+**A categoria aprendida (2026-12-02).** Ao "Lançar" uma linha sem correspondência, a categoria
+vem preenchida com a usada da última vez numa linha conciliada de **mesma descrição do banco**
+(`chave_da_descricao`: minúsculas, só letras — datas, números e pontuação não contam) e mesmo
+sentido (`CategoriaSugeridaDoExtrato`). A tarifa do pacote vira "Despesas bancárias" sozinha do
+segundo mês em diante; quem lança confirma.
+
 ## 6.1 Plano de contas: modelos, contas novas e categoria → conta (2026-10-09)
 
 O **plano padrão** (≈ 50 contas, `cardeal_ledger::plano_padrao`) continua sendo semeado em toda

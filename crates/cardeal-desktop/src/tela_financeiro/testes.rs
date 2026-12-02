@@ -2358,3 +2358,75 @@ fn aba_plano_no_modo_categorias_mostra_e_cria_categoria_no_grupo() {
     assert_eq!(nova.0.pai, Some(grupo));
     assert_eq!(estado.plano.selecionada, Some(nova.0.id));
 }
+
+/// A tarifa lançada uma vez com a categoria certa: na próxima linha com a mesma descrição do
+/// banco (outro mês, outro número), a categoria já vem sugerida.
+#[test]
+fn conciliacao_lembra_a_categoria_da_mesma_descricao_do_banco() {
+    let t = motor_de_teste();
+    let banco: ContaBancariaCriada = t
+        .motor
+        .executar(
+            &t.sessao,
+            "financeiro.criar_conta_bancaria.v1",
+            &CriarContaBancaria {
+                nome: "Nubank".to_owned(),
+            },
+        )
+        .expect("banco");
+    let mut estado = EstadoTelaFinanceiro {
+        aba: Aba::Conciliacao,
+        ..Default::default()
+    };
+    estado.carregar(&t.motor, &t.sessao);
+    let tarifas = estado
+        .categorias
+        .iter()
+        .find(|c| c.nome == "Despesas bancárias")
+        .map(|c| c.id)
+        .expect("categoria de tarifas");
+    let hoje = Data::hoje(Fuso::BRASILIA);
+    let d = hoje.formatar_iso().replace('-', "");
+    let ofx = format!(
+        "<OFX><STMTTRN><DTPOSTED>{d}<TRNAMT>-39.90<FITID>1<MEMO>TARIFA PACOTE DE SERVICOS 10/2026\n</STMTTRN>\
+         <STMTTRN><DTPOSTED>{d}<TRNAMT>-39.90<FITID>2<MEMO>TARIFA PACOTE DE SERVICOS 11/2026\n</STMTTRN></OFX>"
+    );
+    estado.conciliacao.conta = Some(banco.conta);
+    importar_texto(
+        &egui::Context::default(),
+        &t.motor,
+        &t.sessao,
+        &mut estado,
+        banco.conta,
+        "extrato.ofx",
+        &ofx,
+    );
+    assert_eq!(estado.conciliacao.itens.len(), 2);
+    let (primeira, segunda) = (
+        estado.conciliacao.itens[0].id,
+        estado.conciliacao.itens[1].id,
+    );
+    let sugerida = |item: Id| -> Option<Id> {
+        t.motor
+            .consultar(
+                &t.sessao,
+                "financeiro.categoria_sugerida_do_extrato.v1",
+                &mod_financeiro::CategoriaSugeridaDoExtrato { item },
+            )
+            .expect("sugestão")
+    };
+    assert_eq!(sugerida(segunda), None, "nada aprendido ainda");
+    let _: () = t
+        .motor
+        .executar(
+            &t.sessao,
+            "financeiro.lancar_item_do_extrato.v1",
+            &mod_financeiro::LancarItemDoExtrato {
+                item: primeira,
+                categoria: Some(tarifas),
+                descricao: None,
+            },
+        )
+        .expect("lançar");
+    assert_eq!(sugerida(segunda), Some(tarifas));
+}

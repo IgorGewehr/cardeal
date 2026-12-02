@@ -153,8 +153,8 @@ pub use comandos::{CriarCategoriasSugeridas, CATEGORIAS_SUGERIDAS};
 pub use comandos::{DadosContaAvulsa, PagamentoAvulso};
 pub use comandos::{EditarTitulo, ExcluirTitulo, TituloExcluido};
 pub use conciliacao::{
-    ConciliarItem, EstadoItem, ExtratoImportado, IgnorarItemDoExtrato, ImportarExtrato,
-    ItemDoExtrato, ItensDoExtrato, LancarItemDoExtrato,
+    chave_da_descricao, CategoriaSugeridaDoExtrato, ConciliarItem, EstadoItem, ExtratoImportado,
+    IgnorarItemDoExtrato, ImportarExtrato, ItemDoExtrato, ItensDoExtrato, LancarItemDoExtrato,
 };
 pub use conferencia::{
     ConferenciaDaConta, ConferenciaDasContas, FechamentoDoSaldo, InformarSaldoDoBanco,

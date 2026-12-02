@@ -380,7 +380,15 @@ fn tabela(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut Estado
                 .iter()
                 .find(|i| i.id == item)
                 .cloned();
-            estado.conciliacao.categoria = None;
+            // A categoria da última vez que a mesma descrição do banco foi lançada.
+            estado.conciliacao.categoria = motor
+                .consultar(
+                    sessao,
+                    "financeiro.categoria_sugerida_do_extrato.v1",
+                    &mod_financeiro::CategoriaSugeridaDoExtrato { item },
+                )
+                .ok()
+                .flatten();
             estado.conciliacao.descricao.clear();
         }
         None => {}

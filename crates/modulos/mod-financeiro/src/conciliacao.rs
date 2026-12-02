@@ -662,3 +662,89 @@ impl Comando for LancarItemDoExtrato {
         Ok(())
     }
 }
+
+/// A categoria que a linha do extrato provavelmente é: a que foi usada da última vez que uma
+/// linha com a **mesma descrição do banco** (sem números, datas e pontuação) e o mesmo sentido
+/// (entrada/saída) foi lançada e conciliada. É o "aprende com a classificação manual" sem
+/// modelo nenhum: a tarifa do pacote de serviços vira "Despesas bancárias" sozinha do segundo
+/// mês em diante. Só sugere — quem lança confirma.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct CategoriaSugeridaDoExtrato {
+    /// A linha pendente.
+    pub item: Id,
+}
+
+/// A descrição do banco reduzida ao que identifica o movimento: minúsculas, só letras, um
+/// espaço entre palavras ("PIX RECEBIDO 12/11 MARIA" e "Pix recebido 03/12 Maria" ficam iguais).
+#[must_use]
+pub fn chave_da_descricao(descricao: &str) -> String {
+    descricao
+        .to_lowercase()
+        .chars()
+        .map(|c| if c.is_alphabetic() { c } else { ' ' })
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+impl Consulta for CategoriaSugeridaDoExtrato {
+    type Saida = Option<Id>;
+    const PERMISSAO: &'static str = "financeiro.conciliacao.ver";
+
+    #[cfg(feature = "sqlite")]
+    fn executar(self, ctx: &Ctx, conexao: &Connection) -> Resultado<Self::Saida> {
+        let linha = item(conexao, ctx.empresa, self.item)?;
+        let chave = chave_da_descricao(&linha.descricao);
+        if chave.is_empty() {
+            return Ok(None);
+        }
+        let entrada = linha.valor.e_positivo();
+        // As últimas linhas conciliadas por lançamento, do mesmo sentido, com a categoria do
+        // título que a baixa quitou (ativa).
+        let mut stmt = conexao
+            .prepare(
+                "SELECT i.descricao, t.categoria
+                 FROM financeiro_item_extrato i
+                 JOIN financeiro_baixa b ON b.id = i.baixa
+                 JOIN financeiro_parcela p ON p.id = b.parcela
+                 JOIN financeiro_titulo t ON t.id = p.titulo
+                 JOIN financeiro_categoria c ON c.id = t.categoria AND c.ativa = 1
+                 WHERE i.empresa = ?1 AND i.estado = 'Conciliado' AND i.id <> ?2
+                   AND (i.valor > 0) = ?3
+                 ORDER BY i.data DESC
+                 LIMIT 500",
+            )
+            .map_err(persist)?;
+        let linhas = stmt
+            .query_map(params![blob(ctx.empresa), blob(self.item), entrada], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, Vec<u8>>(1)?))
+            })
+            .map_err(persist)?;
+        for l in linhas {
+            let (descricao, categoria) = l.map_err(persist)?;
+            if chave_da_descricao(&descricao) == chave {
+                return Ok(Some(id_de(categoria)));
+            }
+        }
+        Ok(None)
+    }
+}
+
+#[cfg(test)]
+mod testes_chave {
+    use super::chave_da_descricao;
+
+    #[test]
+    fn datas_numeros_e_pontuacao_nao_mudam_a_chave() {
+        assert_eq!(
+            chave_da_descricao("PIX RECEBIDO 12/11 MARIA-SOUZA"),
+            chave_da_descricao("Pix recebido 03/12 Maria Souza")
+        );
+        assert_eq!(
+            chave_da_descricao("TARIFA PACOTE DE SERVICOS 11/2026"),
+            "tarifa pacote de servicos"
+        );
+        assert_eq!(chave_da_descricao("123 456"), "");
+    }
+}

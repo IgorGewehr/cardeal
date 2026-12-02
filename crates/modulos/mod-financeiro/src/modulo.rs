@@ -99,6 +99,9 @@ impl Modulo for ModuloFinanceiro {
             .comando::<crate::IgnorarItemDoExtrato>("financeiro.ignorar_item_do_extrato.v1")
             .comando::<crate::LancarItemDoExtrato>("financeiro.lancar_item_do_extrato.v1")
             .consulta::<crate::ItensDoExtrato>("financeiro.itens_do_extrato.v1")
+            .consulta::<crate::CategoriaSugeridaDoExtrato>(
+                "financeiro.categoria_sugerida_do_extrato.v1",
+            )
             .consulta::<crate::ConferenciaDasContas>("financeiro.conferencia_das_contas.v1")
             .consulta::<crate::UltimoLancamentoAReceber>(
                 "financeiro.ultimo_lancamento_a_receber.v1",
