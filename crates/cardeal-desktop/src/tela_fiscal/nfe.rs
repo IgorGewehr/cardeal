@@ -15,6 +15,8 @@ use mod_fiscal::{ConfiguracaoDaNfe, ConfiguracaoNfe, ConfigurarNfe};
 pub struct FormNfe {
     pub serie: String,
     pub proximo: String,
+    /// O maior número já usado na série (no ambiente atual).
+    pub ultimo: Option<u64>,
     pub erro: Option<(String, String)>,
 }
 
@@ -29,6 +31,7 @@ impl FormNfe {
     fn de(&mut self, c: ConfiguracaoNfe) {
         self.serie = c.serie.to_string();
         self.proximo = c.proximo_numero.to_string();
+        self.ultimo = c.ultimo_emitido;
         self.erro = None;
     }
 
@@ -99,6 +102,10 @@ pub fn secao(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, f: &mut FormNfe,
                     .erro(e_proximo),
             );
         });
+        ui.add_space(Espaco::E4);
+        ui.add(
+            cardeal_ui::atoms::Rotulo::apoio(super::ultima_emitida(f.ultimo, &f.serie)).quebravel(),
+        );
         ui.add_space(Espaco::E12);
         salvar_agora = pode && ui.add(Botao::primario("Salvar NF-e")).clicked();
     });

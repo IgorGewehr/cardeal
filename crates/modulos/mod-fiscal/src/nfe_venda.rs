@@ -35,6 +35,9 @@ pub struct ConfiguracaoNfe {
     pub proximo_numero: u64,
     /// O ambiente atual (a numeração é por ambiente).
     pub ambiente: AmbienteFiscal,
+    /// O maior número já usado nesta série, no ambiente atual (`None` = nenhuma nota ainda).
+    #[serde(default)]
+    pub ultimo_emitido: Option<u64>,
 }
 
 /// A série e o próximo número da NF-e (independentes dos da NFC-e: o modelo é outro). O próximo
@@ -133,6 +136,7 @@ pub(crate) mod sqlite {
             serie,
             proximo_numero: sqld::proximo_numero(c, empresa, MODELO, serie, ambiente)?,
             ambiente,
+            ultimo_emitido: sqld::maior_numero(c, empresa, MODELO, serie, ambiente)?,
         })
     }
 

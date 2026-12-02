@@ -6,7 +6,7 @@
 use cardeal_cliente::{Motor, Sessao};
 use cardeal_kernel::{Erro, Fuso, Uf};
 use cardeal_ui::atoms::{Botao, Etiqueta, Rotulo, Tom};
-use cardeal_ui::molecules::{dado, Campo, SeletorOpcao};
+use cardeal_ui::molecules::{dado, Campo, ItemDeLista, SeletorOpcao};
 use cardeal_ui::organisms::{notificar, Notificacao, Painel};
 use cardeal_ui::tokens::{Espaco, TemaUi};
 use eframe::egui;
@@ -102,6 +102,56 @@ pub struct EstadoFiscal {
     pub nfse: nfse::FormNfse,
     /// O SPED (EFD ICMS/IPI): a configuração e a geração do mês.
     pub sped: sped::FormSped,
+    /// O passo aberto à direita; `None` = abrir no primeiro que falta.
+    pub secao: Option<SecaoFiscal>,
+}
+
+/// Os passos da configuração fiscal, na ordem em que se fazem.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SecaoFiscal {
+    Certificado,
+    Dados,
+    Conexao,
+    Nfce,
+    Nfe,
+    Nfse,
+    Sped,
+}
+
+impl SecaoFiscal {
+    const TODAS: [Self; 7] = [
+        Self::Certificado,
+        Self::Dados,
+        Self::Conexao,
+        Self::Nfce,
+        Self::Nfe,
+        Self::Nfse,
+        Self::Sped,
+    ];
+
+    const fn titulo(self) -> &'static str {
+        match self {
+            Self::Certificado => "Certificado digital",
+            Self::Dados => "Dados da empresa",
+            Self::Conexao => "Conexão com a SEFAZ",
+            Self::Nfce => "NFC-e (cupom do caixa)",
+            Self::Nfe => "NF-e (nota de venda)",
+            Self::Nfse => "NFS-e (nota de serviço)",
+            Self::Sped => "SPED fiscal",
+        }
+    }
+
+    const fn descricao(self) -> &'static str {
+        match self {
+            Self::Certificado => "O arquivo A1 (.pfx) e a senha",
+            Self::Dados => "Inscrição estadual e endereço",
+            Self::Conexao => "Teste ou produção, chave e teste",
+            Self::Nfce => "Série, último número e CSC",
+            Self::Nfe => "Série e último número",
+            Self::Nfse => "Código do serviço e alíquota",
+            Self::Sped => "Contabilista e arquivo do mês",
+        }
+    }
 }
 
 /// O formulário da NFC-e. O token do CSC nunca volta da base: vazio = manter o guardado.
@@ -115,6 +165,8 @@ pub struct FormNfce {
     pub csc_id: String,
     pub csc_token: String,
     pub csc_cadastrado: bool,
+    /// O maior número já usado na série (no ambiente atual).
+    pub ultimo: Option<u64>,
     pub erro: Option<(String, String)>,
 }
 
@@ -128,6 +180,7 @@ impl FormNfce {
             csc_id: c.csc_id.clone(),
             csc_token: String::new(),
             csc_cadastrado: c.csc_cadastrado,
+            ultimo: c.ultimo_emitido,
             erro: None,
         }
     }
@@ -305,7 +358,8 @@ pub fn definir_ambiente(
     Ok(())
 }
 
-/// A aba Fiscal.
+/// A aba Fiscal: a situação no topo; à esquerda os passos com o estado de cada um; à direita
+/// só o passo escolhido (de início, o primeiro que falta).
 pub fn mostrar(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut EstadoFiscal) {
     let pode_configurar = sessao.concede("fiscal.configurar");
     if let Some(e) = &estado.erro {
@@ -318,21 +372,110 @@ pub fn mostrar(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut E
     }
     secao_situacao(ui, estado);
     ui.add_space(Espaco::E16);
-    secao_dados(ui, motor, sessao, estado, pode_configurar);
-    ui.add_space(Espaco::E16);
-    secao_certificado(ui, motor, sessao, estado, pode_configurar);
-    ui.add_space(Espaco::E16);
-    secao_nfce(ui, motor, sessao, estado, pode_configurar);
-    ui.add_space(Espaco::E16);
-    caixa::secao(ui, motor, sessao, &mut estado.caixa, pode_configurar);
-    ui.add_space(Espaco::E16);
-    nfe::secao(ui, motor, sessao, &mut estado.nfe, pode_configurar);
-    ui.add_space(Espaco::E16);
-    nfse::secao(ui, motor, sessao, &mut estado.nfse, pode_configurar);
-    ui.add_space(Espaco::E16);
-    sped::secao(ui, motor, sessao, &mut estado.sped, pode_configurar);
-    ui.add_space(Espaco::E16);
-    secao_conexao(ui, motor, sessao, estado, pode_configurar);
+    let atual = estado.secao.unwrap_or_else(|| primeira_pendente(estado));
+    ui.horizontal_top(|ui| {
+        ui.vertical(|ui| {
+            ui.set_width(360.0);
+            for secao in SecaoFiscal::TODAS {
+                let (tom, texto) = estado_da_secao(estado, secao);
+                let clicou = ItemDeLista::novo(secao.titulo())
+                    .subtitulo(secao.descricao())
+                    .selecionado(secao == atual)
+                    .mostrar(ui, |ui| {
+                        ui.add(Etiqueta::nova(texto, tom).com_ponto());
+                    })
+                    .clicked();
+                if clicou {
+                    estado.secao = Some(secao);
+                }
+            }
+        });
+        ui.add_space(Espaco::E24);
+        ui.vertical(|ui| match atual {
+            SecaoFiscal::Certificado => {
+                secao_certificado(ui, motor, sessao, estado, pode_configurar)
+            }
+            SecaoFiscal::Dados => secao_dados(ui, motor, sessao, estado, pode_configurar),
+            SecaoFiscal::Conexao => secao_conexao(ui, motor, sessao, estado, pode_configurar),
+            SecaoFiscal::Nfce => {
+                secao_nfce(ui, motor, sessao, estado, pode_configurar);
+                ui.add_space(Espaco::E16);
+                caixa::secao(ui, motor, sessao, &mut estado.caixa, pode_configurar);
+            }
+            SecaoFiscal::Nfe => nfe::secao(ui, motor, sessao, &mut estado.nfe, pode_configurar),
+            SecaoFiscal::Nfse => nfse::secao(ui, motor, sessao, &mut estado.nfse, pode_configurar),
+            SecaoFiscal::Sped => sped::secao(ui, motor, sessao, &mut estado.sped, pode_configurar),
+        });
+    });
+}
+
+/// O primeiro passo que ainda falta (certificado, dados, conexão, CSC); tudo pronto = NFC-e.
+fn primeira_pendente(estado: &EstadoFiscal) -> SecaoFiscal {
+    SecaoFiscal::TODAS
+        .into_iter()
+        .find(|s| estado_da_secao(estado, *s).0 == Tom::Negativo)
+        .unwrap_or(SecaoFiscal::Certificado)
+}
+
+/// A etiqueta de cada passo: o tom e a palavra.
+fn estado_da_secao(estado: &EstadoFiscal, secao: SecaoFiscal) -> (Tom, String) {
+    let situacao = estado.situacao.as_ref();
+    let pendente = |p: &dyn Fn(&mod_fiscal::PendenciaFiscal) -> bool| {
+        situacao.is_some_and(|s| s.pendencias.iter().any(p))
+    };
+    match secao {
+        SecaoFiscal::Certificado => match situacao.and_then(|s| s.certificado.as_ref()) {
+            None => (Tom::Negativo, "falta".into()),
+            Some(c) => {
+                let dias = c.dias_para_vencer(cardeal_kernel::Data::hoje(FUSO), FUSO);
+                if dias < 0 {
+                    (Tom::Negativo, "vencido".into())
+                } else if dias <= ALERTA_VENCIMENTO_DIAS {
+                    (Tom::Atencao, format!("vence em {dias} d"))
+                } else {
+                    (Tom::Positivo, "pronto".into())
+                }
+            }
+        },
+        SecaoFiscal::Dados => {
+            if pendente(&|p| matches!(p, mod_fiscal::PendenciaFiscal::DadosFiscaisIncompletos)) {
+                (Tom::Negativo, "falta".into())
+            } else {
+                (Tom::Positivo, "pronto".into())
+            }
+        }
+        SecaoFiscal::Conexao => match situacao {
+            Some(s) if !(s.api_fiscal || s.chave_da_empresa) => (Tom::Negativo, "sem chave".into()),
+            Some(s) if s.ambiente == AmbienteFiscal::Producao => (Tom::Positivo, "produção".into()),
+            _ => (Tom::Atencao, "teste".into()),
+        },
+        SecaoFiscal::Nfce => {
+            let f = &estado.nfce;
+            if !f.emitir {
+                (Tom::Neutro, "desligada".into())
+            } else if !f.csc_cadastrado {
+                (Tom::Negativo, "falta CSC".into())
+            } else {
+                (Tom::Positivo, "ligada".into())
+            }
+        }
+        SecaoFiscal::Nfe => (Tom::Neutro, format!("série {}", estado.nfe.serie)),
+        SecaoFiscal::Nfse => {
+            if estado.nfse.codigo.trim().is_empty() {
+                (Tom::Neutro, "a configurar".into())
+            } else {
+                (Tom::Positivo, "pronta".into())
+            }
+        }
+        // Só o regime normal entrega; configurado = o contabilista já está no cadastro.
+        SecaoFiscal::Sped => {
+            if estado.sped.contabilista.nome.trim().is_empty() {
+                (Tom::Neutro, "regime normal".into())
+            } else {
+                (Tom::Positivo, "configurado".into())
+            }
+        }
+    }
 }
 
 fn cartao(ui: &mut egui::Ui, conteudo: impl FnOnce(&mut egui::Ui)) {
@@ -391,7 +534,7 @@ fn secao_dados(
     cartao(ui, |ui| {
         ui.add(cardeal_ui::molecules::TituloComAjuda::novo(
             "Dados fiscais do emitente",
-            "Saem em toda nota. O código IBGE do município (7 dígitos) está no site do IBGE ou numa nota de fornecedor da mesma cidade.",
+            "Saem em toda nota. O código IBGE do município se preenche sozinho pela cidade e pela UF.",
         ));
         ui.add_space(Espaco::E12);
         let f = &mut estado.form;
@@ -418,6 +561,38 @@ fn secao_dados(
             }
         });
         ui.add_space(Espaco::E12);
+        let (uf_antes, cidade_antes) = (f.uf, f.municipio.clone());
+        ui.columns(2, |c| {
+            c[0].add(
+                Campo::novo("Município", &mut f.municipio)
+                    .marcador("ex.: Porto Alegre")
+                    .erro(e_mun),
+            );
+            c[1].add(
+                Campo::novo("Código IBGE do município", &mut f.codigo_municipio)
+                    .marcador("sai da cidade e da UF")
+                    .erro(e_ibge),
+            );
+        });
+        // A cidade ou a UF mudou (ou falta o código): ele vem da tabela embutida, sem internet.
+        if f.uf != uf_antes || f.municipio != cidade_antes || f.codigo_municipio.trim().is_empty() {
+            if let Some(codigo) =
+                f.uf.and_then(|uf| cardeal_kernel::municipio::codigo_do_municipio(uf, &f.municipio))
+            {
+                f.codigo_municipio = codigo.to_string();
+            }
+        }
+        if let Some((_, nome)) = f
+            .codigo_municipio
+            .trim()
+            .parse::<u32>()
+            .ok()
+            .and_then(cardeal_kernel::municipio::municipio)
+        {
+            ui.add_space(Espaco::E4);
+            ui.add(Rotulo::apoio(format!("Código IBGE de {nome}.")));
+        }
+        ui.add_space(Espaco::E12);
         ui.columns(2, |c| {
             c[0].add(Campo::novo("Logradouro", &mut f.logradouro).erro(e_log));
             c[1].add(
@@ -428,17 +603,8 @@ fn secao_dados(
         });
         ui.add_space(Espaco::E12);
         ui.columns(2, |c| {
-            c[0].add(Campo::novo("Complemento", &mut f.complemento));
-            c[1].add(Campo::novo("Bairro", &mut f.bairro).erro(e_bairro));
-        });
-        ui.add_space(Espaco::E12);
-        ui.columns(2, |c| {
-            c[0].add(Campo::novo("Município", &mut f.municipio).erro(e_mun));
-            c[1].add(
-                Campo::novo("Código IBGE do município", &mut f.codigo_municipio)
-                    .marcador("7 dígitos")
-                    .erro(e_ibge),
-            );
+            c[0].add(Campo::novo("Bairro", &mut f.bairro).erro(e_bairro));
+            c[1].add(Campo::novo("Complemento", &mut f.complemento));
         });
         ui.add_space(Espaco::E16);
         if pode_configurar && ui.add(Botao::primario("Salvar dados fiscais")).clicked() {
@@ -673,6 +839,8 @@ fn secao_nfce(
                     .erro(e_proximo),
             );
         });
+        ui.add_space(Espaco::E4);
+        ui.add(Rotulo::apoio(ultima_emitida(f.ultimo, &f.serie)).quebravel());
         ui.add_space(Espaco::E12);
         ui.columns(2, |c| {
             c[0].add(
@@ -849,6 +1017,19 @@ fn secao_conexao(
     });
 }
 
+/// "Última emitida: nº 1.234 (série 1)" — para conferir antes de continuar a numeração de outro
+/// sistema. Sem nota ainda, diz o que o próximo número quer dizer.
+pub(crate) fn ultima_emitida(ultimo: Option<u64>, serie: &str) -> String {
+    match ultimo {
+        Some(n) => format!(
+            "Última emitida por aqui: nº {n} (série {serie}). O próximo número precisa ser maior."
+        ),
+        None => "Nenhuma nota emitida por aqui nesta série. Vindo de outro sistema, ponha no \
+                 próximo número o seguinte ao último que ele emitiu."
+            .to_owned(),
+    }
+}
+
 #[cfg(test)]
 mod testes {
     use super::*;
@@ -881,7 +1062,21 @@ mod testes {
         let mut estado = EstadoFiscal::default();
         estado.carregar(m, s);
         assert!(!estado.situacao.as_ref().unwrap().pronta_para_emitir());
+        // Abre no primeiro passo que falta: o certificado.
+        assert_eq!(primeira_pendente(&estado), SecaoFiscal::Certificado);
+        assert_eq!(
+            estado_da_secao(&estado, SecaoFiscal::Dados).0,
+            Tom::Negativo
+        );
+        assert_eq!(estado.nfce.ultimo, None, "nenhuma NFC-e emitida ainda");
         desenhar(m, s, &mut estado);
+
+        // O código IBGE sai da cidade e da UF, sem digitar.
+        estado.secao = Some(SecaoFiscal::Dados);
+        estado.form.uf = Some(Uf::Rs);
+        estado.form.municipio = "porto alegre".into();
+        desenhar(m, s, &mut estado);
+        assert_eq!(estado.form.codigo_municipio, "4314902");
 
         // Dados fiscais: o erro volta marcado no campo; corrigido, grava normalizado.
         estado.form = FormDadosFiscais {
@@ -946,9 +1141,25 @@ mod testes {
         assert!(estado.nfce.csc_token.is_empty());
         assert_eq!(estado.nfce.proximo, "10");
 
+        // Com certificado, dados e CSC, os passos ficam prontos; cada um desenha.
+        assert_eq!(
+            estado_da_secao(&estado, SecaoFiscal::Certificado).0,
+            Tom::Positivo
+        );
+        assert_eq!(
+            estado_da_secao(&estado, SecaoFiscal::Dados).0,
+            Tom::Positivo
+        );
+        assert_eq!(estado_da_secao(&estado, SecaoFiscal::Nfce).0, Tom::Positivo);
+        for secao in SecaoFiscal::TODAS {
+            estado.secao = Some(secao);
+            desenhar(m, s, &mut estado);
+        }
+
         // A aba desenha com certificado, no modo de troca e com o resultado do teste.
         testar_conexao(m, s, &mut estado);
         estado.trocando = true;
+        estado.secao = Some(SecaoFiscal::Certificado);
         desenhar(m, s, &mut estado);
     }
 }

@@ -634,3 +634,15 @@ Cancelar e configurar continuam fora do papel.
 `tributacao::tributar` não foi refeita: o teste `imposto_emitido_e_o_previsto_para_todo_perfil`
 amarra o ICMS destacado ao previsto pelo `cardeal-tributos` (99 casos). O FCP já entra no preço,
 mas a NFC-e ainda não o destaca: perfil com FCP é recusado na emissão até o destaque existir.
+
+
+## Configurações › Fiscal em passos (2026-12-02)
+
+A aba deixou de ser uma coluna de oito cartões. À esquerda, os passos na ordem em que se fazem —
+**certificado digital, dados da empresa, conexão com a SEFAZ, NFC-e, NF-e, NFS-e e SPED** — cada
+um com a etiqueta do estado (falta, pronto, vence em N dias, teste/produção, ligada/desligada,
+falta CSC); à direita só o passo escolhido, e de início o primeiro que falta. A NFC-e e a NF-e
+mostram a **última emitida** na série (`ultimo_emitido` nas consultas de configuração, o maior
+número usado no ambiente atual), para conferir antes de continuar a numeração de outro sistema.
+O **código IBGE** do município se preenche pela cidade e pela UF (`cardeal_kernel::municipio`, a
+tabela embutida), sem internet.

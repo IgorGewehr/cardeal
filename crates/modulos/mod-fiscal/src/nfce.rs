@@ -35,6 +35,10 @@ pub struct ConfiguracaoNfce {
     pub csc_cadastrado: bool,
     /// O ambiente atual (a numeração é separada por ambiente).
     pub ambiente: AmbienteFiscal,
+    /// O maior número já usado nesta série, no ambiente atual (`None` = nenhuma nota ainda) —
+    /// "a última NFC-e emitida", para conferir antes de continuar a numeração.
+    #[serde(default)]
+    pub ultimo_emitido: Option<u64>,
 }
 
 /// Configura a NFC-e. O token do CSC vai para o cofre; `None` mantém o guardado.
@@ -505,6 +509,7 @@ pub(crate) mod sqlite {
             csc_id: g.csc_id.unwrap_or_default(),
             csc_cadastrado: g.csc_selado.is_some(),
             ambiente,
+            ultimo_emitido: sqld::maior_numero(c, ctx.empresa, MODELO, g.serie, ambiente)?,
         })
     }
 
