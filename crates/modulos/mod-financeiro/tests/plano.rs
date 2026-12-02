@@ -378,3 +378,118 @@ fn conta_nova_ganha_codigo_respeita_5_niveis_e_so_agrupadora_recebe_filha() {
     let pos = |cod: &str| p.iter().position(|n| n.codigo == cod).unwrap();
     assert!(pos("5.12") > pos("5.11") && pos("5.12.01") == pos("5.12") + 1);
 }
+
+/// Categoria criada no grupo: a conta vem junto, já ligada; renomear troca as duas; desativar
+/// tira a categoria (e a conta, que era só dela) das listas. Nome repetido é recusado.
+#[test]
+fn categoria_no_grupo_cria_renomeia_e_desativa_junto_com_a_conta() {
+    let c = cena();
+    let s = c.sessao(Id::novo(), PERMS);
+    let _: ModeloAplicado = c.cmd(
+        &s,
+        "financeiro.aplicar_modelo_de_plano.v1",
+        &AplicarModeloDePlano {
+            modelo: ModeloDePlano::GestaoFinanceira,
+        },
+    );
+    let p = plano(&c, &s);
+    let estrutura = p
+        .iter()
+        .find(|n| n.sintetica && n.codigo == "5.52")
+        .expect("grupo de estrutura")
+        .clone();
+
+    let criada: mod_financeiro::CategoriaNoGrupoCriada = c.cmd(
+        &s,
+        "financeiro.criar_categoria_no_grupo.v1",
+        &mod_financeiro::CriarCategoriaNoGrupo {
+            grupo: estrutura.id,
+            nome: "  Limpeza  ".to_owned(),
+        },
+    );
+    let p = plano(&c, &s);
+    let conta = p.iter().find(|n| n.id == criada.conta).expect("conta nova");
+    assert_eq!(conta.nome, "Limpeza");
+    assert_eq!(conta.pai, Some(estrutura.id));
+    let ligadas: Vec<(Id, Id)> = c.consulta(
+        &s,
+        "financeiro.categorias_por_conta.v1",
+        &CategoriasPorConta,
+    );
+    assert!(ligadas.contains(&(criada.conta, criada.categoria)));
+
+    // Repetida (sem diferenciar maiúsculas): recusada.
+    let repetida = c.d.executar_comando(
+        "financeiro.criar_categoria_no_grupo.v1",
+        &postcard::to_stdvec(&mod_financeiro::CriarCategoriaNoGrupo {
+            grupo: estrutura.id,
+            nome: "aluguel".to_owned(),
+        })
+        .unwrap(),
+        &s,
+        &c.ambiente(),
+        c.arm.escritor(),
+    );
+    assert_eq!(repetida.unwrap_err().codigo, CodigoErro::DUPLICADO);
+
+    let _: () = c.cmd(
+        &s,
+        "financeiro.renomear_categoria.v1",
+        &mod_financeiro::RenomearCategoria {
+            categoria: criada.categoria,
+            nome: "Limpeza e conservação".to_owned(),
+        },
+    );
+    let p = plano(&c, &s);
+    assert_eq!(
+        p.iter().find(|n| n.id == criada.conta).unwrap().nome,
+        "Limpeza e conservação"
+    );
+
+    let _: () = c.cmd(
+        &s,
+        "financeiro.desativar_categoria.v1",
+        &mod_financeiro::DesativarCategoria {
+            categoria: criada.categoria,
+        },
+    );
+    let cats: Vec<mod_financeiro::CategoriaFinanceira> =
+        c.consulta(&s, "financeiro.categorias.v1", &mod_financeiro::Categorias);
+    assert!(cats.iter().all(|x| x.id != criada.categoria));
+    let p = plano(&c, &s);
+    assert!(!p.iter().find(|n| n.id == criada.conta).unwrap().ativa);
+}
+
+/// Renomear a categoria de uma conta do plano base ("Venda de mercadorias" → 4.1) muda só a
+/// categoria: a conta que o sistema usa sozinho fica com o nome dela.
+#[test]
+fn renomear_categoria_da_conta_base_nao_mexe_na_conta() {
+    let c = cena();
+    let s = c.sessao(Id::novo(), PERMS);
+    let _: ModeloAplicado = c.cmd(
+        &s,
+        "financeiro.aplicar_modelo_de_plano.v1",
+        &AplicarModeloDePlano {
+            modelo: ModeloDePlano::GestaoFinanceira,
+        },
+    );
+    let cats: Vec<mod_financeiro::CategoriaFinanceira> =
+        c.consulta(&s, "financeiro.categorias.v1", &mod_financeiro::Categorias);
+    let vendas = cats
+        .iter()
+        .find(|x| x.nome == "Venda de mercadorias")
+        .expect("categoria de vendas");
+    let _: () = c.cmd(
+        &s,
+        "financeiro.renomear_categoria.v1",
+        &mod_financeiro::RenomearCategoria {
+            categoria: vendas.id,
+            nome: "Vendas no balcão".to_owned(),
+        },
+    );
+    let p = plano(&c, &s);
+    assert_eq!(
+        por_codigo(&p, "4.1").nome,
+        "Receita de vendas de mercadorias"
+    );
+}

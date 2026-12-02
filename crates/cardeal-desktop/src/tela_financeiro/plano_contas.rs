@@ -1,6 +1,11 @@
-//! A aba "Plano de contas": a árvore (até 5 níveis), contas novas, os modelos por segmento e as
-//! categorias que lançam em cada conta de receita/despesa — o que faz a DRE separar aluguel de
-//! energia de pró-labore.
+//! A aba "Plano de contas", em dois modos:
+//!
+//! - **Categorias** (o padrão, para quem não é contador): só as entradas e saídas, pelos nomes
+//!   do dia a dia ("Aluguel" dentro de "Despesas administrativas de estrutura"). Criar, renomear e
+//!   desativar uma categoria mexe junto na conta do plano onde ela lança — o usuário nunca vê
+//!   código, "agrupadora" nem "conta analítica".
+//! - **Plano completo (contador)**: a árvore inteira (até 5 níveis), contas novas, os modelos por
+//!   segmento e o vínculo de cada categoria à conta — o que faz a DRE separar aluguel de energia.
 
 use std::collections::HashSet;
 
@@ -17,13 +22,21 @@ use mod_financeiro::{
 pub(super) struct EstadoPlano {
     pub(super) nos: Vec<NoPlano>,
     recolhidos: HashSet<Id>,
-    selecionada: Option<Id>,
+    pub(super) selecionada: Option<Id>,
     /// Pares (conta, categoria).
     pub(super) vinculos: Vec<(Id, Id)>,
-    nome_novo: String,
+    pub(super) nome_novo: String,
     agrupadora: bool,
     categoria_a_vincular: Option<Id>,
     modelo: Option<ModeloDePlano>,
+    /// `true` = o plano completo, do contador; `false` (padrão) = as categorias.
+    completo: bool,
+    /// O nome da categoria selecionada, como está sendo editado.
+    nome_edicao: String,
+    /// `true` = a confirmação de desativar a categoria está aberta.
+    confirmar_desativar: bool,
+    /// `true` depois de recolher os grupos na primeira vista do modo Categorias.
+    grupos_recolhidos: bool,
 }
 
 fn natureza_rotulo(n: &str) -> &'static str {
@@ -72,12 +85,339 @@ pub(super) fn painel_plano(
     sessao: &Sessao,
     estado: &mut EstadoTelaFinanceiro,
 ) {
+    if let Some(completo) =
+        Abas::nova(&[(false, "Categorias"), (true, "Plano completo (contador)")])
+            .selecionada(estado.plano.completo)
+            .id_salt("plano-modo")
+            .mostrar(ui)
+    {
+        estado.plano.completo = completo;
+        estado.plano.selecionada = None;
+    }
+    ui.add_space(Espaco::E8);
+    if !estado.plano.completo {
+        ui.add(Rotulo::apoio(
+            "As categorias em que você lança o que entra e o que sai. A DRE, os custos por \
+             categoria e os relatórios se organizam por elas. Clique num grupo para criar uma \
+             categoria dentro dele, ou numa categoria para mudar o nome.",
+        ));
+        ui.add_space(Espaco::E12);
+        ui.columns(2, |c| {
+            arvore_categorias(&mut c[0], estado);
+            detalhe_categoria(&mut c[1], motor, sessao, estado);
+        });
+        confirmar_desativacao(ui.ctx(), motor, sessao, estado);
+        return;
+    }
     modelos(ui, motor, sessao, estado);
     ui.add_space(Espaco::E16);
     ui.columns(2, |c| {
         arvore(&mut c[0], estado);
         detalhe(&mut c[1], motor, sessao, estado);
     });
+}
+
+/// As contas de receita/despesa que aparecem no modo Categorias: as que têm categoria ativa e
+/// os grupos acima delas (mais as raízes de entradas e saídas). Na ordem do plano.
+pub(super) fn nos_de_categorias(estado: &EstadoTelaFinanceiro) -> Vec<(NoPlano, Option<Id>)> {
+    let p = &estado.plano;
+    let ativa = |cat: &Id| estado.categorias.iter().any(|c| c.id == *cat);
+    let categoria_da = |conta: Id| {
+        p.vinculos
+            .iter()
+            .find(|(c, cat)| *c == conta && ativa(cat))
+            .map(|(_, cat)| *cat)
+    };
+    let de_resultado =
+        |n: &NoPlano| n.ativa && matches!(n.natureza.as_str(), "Receita" | "Despesa");
+    let folhas: Vec<&NoPlano> = p
+        .nos
+        .iter()
+        .filter(|n| de_resultado(n) && !n.sintetica && categoria_da(n.id).is_some())
+        .collect();
+    // Um grupo fica se é raiz ou se alguma folha mantida está debaixo dele.
+    let debaixo = |grupo: Id, folha: &NoPlano| {
+        let mut pai = folha.pai;
+        while let Some(id) = pai {
+            if id == grupo {
+                return true;
+            }
+            pai = p.nos.iter().find(|n| n.id == id).and_then(|n| n.pai);
+        }
+        false
+    };
+    p.nos
+        .iter()
+        .filter(|n| de_resultado(n))
+        .filter_map(|n| {
+            if n.sintetica {
+                (n.pai.is_none() || folhas.iter().any(|f| debaixo(n.id, f)))
+                    .then(|| (n.clone(), None))
+            } else {
+                categoria_da(n.id).map(|cat| (n.clone(), Some(cat)))
+            }
+        })
+        .collect()
+}
+
+fn rotulo_do_grupo(n: &NoPlano) -> String {
+    match (n.pai.is_none(), n.natureza.as_str()) {
+        (true, "Receita") => "Entradas (receitas)".to_owned(),
+        (true, _) => "Saídas (custos e despesas)".to_owned(),
+        _ => n.nome.clone(),
+    }
+}
+
+fn arvore_categorias(ui: &mut egui::Ui, estado: &mut EstadoTelaFinanceiro) {
+    let nos = nos_de_categorias(estado);
+    // Na primeira vista, os grupos abaixo das raízes começam recolhidos: cabe na tela e o
+    // usuário vê a forma do plano antes dos detalhes.
+    if !estado.plano.grupos_recolhidos && !nos.is_empty() {
+        estado.plano.grupos_recolhidos = true;
+        for (n, cat) in &nos {
+            if cat.is_none() && n.pai.is_some() {
+                estado.plano.recolhidos.insert(n.id);
+            }
+        }
+    }
+    let itens: Vec<NoArvore> = nos
+        .iter()
+        .map(|(n, cat)| {
+            let filhas = nos.iter().filter(|(f, _)| f.pai == Some(n.id)).count();
+            NoArvore {
+                id: n.id,
+                nivel: n.nivel,
+                rotulo: match cat {
+                    Some(c) => estado.nome_categoria(Some(*c)),
+                    None if n.pai.is_some() => format!("{} ({filhas})", rotulo_do_grupo(n)),
+                    None => rotulo_do_grupo(n),
+                },
+                apoio: None,
+                tem_filhos: filhas > 0,
+            }
+        })
+        .collect();
+    if itens.is_empty() {
+        EstadoVazio::novo(Icone::Dinheiro, "Nenhuma categoria ainda.").mostrar(ui);
+        return;
+    }
+    let p = &mut estado.plano;
+    let resposta = ArvoreHierarquia::nova(&itens, &mut p.recolhidos)
+        .selecionado(p.selecionada)
+        .mostrar(ui, |_, _| {});
+    if let Some(id) = resposta.clicado {
+        p.selecionada = Some(id);
+        p.nome_novo.clear();
+        p.nome_edicao.clear();
+        p.confirmar_desativar = false;
+    }
+}
+
+fn detalhe_categoria(
+    ui: &mut egui::Ui,
+    motor: &Motor,
+    sessao: &Sessao,
+    estado: &mut EstadoTelaFinanceiro,
+) {
+    let nos = nos_de_categorias(estado);
+    let Some((no, categoria)) = estado
+        .plano
+        .selecionada
+        .and_then(|s| nos.iter().find(|(n, _)| n.id == s))
+        .cloned()
+    else {
+        Painel::novo().plano().mostrar(ui, |ui| {
+            ui.add(Rotulo::apoio(
+                "Escolha um grupo para criar uma categoria dentro dele, ou uma categoria para \
+                 mudar o nome ou desativar.",
+            ));
+        });
+        return;
+    };
+    let pode = sessao.concede("financeiro.plano.editar");
+    let entrada = no.natureza == "Receita";
+    Painel::novo().plano().mostrar(ui, |ui| match categoria {
+        None => {
+            let filhas = nos.iter().filter(|(f, _)| f.pai == Some(no.id)).count();
+            ui.add(Rotulo::sobrelinha(if entrada {
+                "Grupo de entradas"
+            } else {
+                "Grupo de saídas"
+            }));
+            ui.add(Rotulo::titulo_secao(rotulo_do_grupo(&no)));
+            ui.add(Rotulo::apoio(format!("{filhas} item(ns) dentro dele")));
+            if !pode {
+                return;
+            }
+            ui.add_space(Espaco::E16);
+            ui.add(
+                Campo::novo("Nova categoria neste grupo", &mut estado.plano.nome_novo).marcador(
+                    if entrada {
+                        "ex.: Venda de acessórios"
+                    } else {
+                        "ex.: Limpeza e conservação"
+                    },
+                ),
+            );
+            ui.add_space(Espaco::E8);
+            let ok = !estado.plano.nome_novo.trim().is_empty();
+            if ui
+                .add(Botao::primario("Criar categoria").habilitado(ok))
+                .clicked()
+            {
+                criar_categoria(ui.ctx(), motor, sessao, estado, no.id);
+            }
+        }
+        Some(cat) => {
+            let nome = estado.nome_categoria(Some(cat));
+            let grupo = no
+                .pai
+                .and_then(|p| nos.iter().find(|(n, _)| n.id == p))
+                .map(|(n, _)| rotulo_do_grupo(n))
+                .unwrap_or_default();
+            ui.add(Rotulo::sobrelinha(if entrada {
+                "Categoria de entrada"
+            } else {
+                "Categoria de saída"
+            }));
+            ui.add(Rotulo::titulo_secao(nome.clone()));
+            ui.add(Rotulo::apoio(format!("Em {grupo}")));
+            if !pode {
+                return;
+            }
+            if estado.plano.nome_edicao.is_empty() {
+                estado.plano.nome_edicao = nome;
+            }
+            ui.add_space(Espaco::E16);
+            ui.add(Campo::novo("Nome", &mut estado.plano.nome_edicao));
+            ui.add_space(Espaco::E8);
+            ui.horizontal(|ui| {
+                if ui.add(Botao::secundario("Salvar nome")).clicked() {
+                    renomear_categoria(ui.ctx(), motor, sessao, estado, cat);
+                }
+                if ui.add(Botao::destrutivo("Desativar")).clicked() {
+                    estado.plano.confirmar_desativar = true;
+                }
+            });
+            ui.add_space(Espaco::E8);
+            ui.add(
+                Rotulo::apoio(
+                    "Desativar tira a categoria das listas. O que já foi lançado nela continua \
+                     nos relatórios.",
+                )
+                .quebravel(),
+            );
+        }
+    });
+}
+
+pub(super) fn criar_categoria(
+    ctx: &egui::Context,
+    motor: &Motor,
+    sessao: &Sessao,
+    estado: &mut EstadoTelaFinanceiro,
+    grupo: Id,
+) {
+    let r: Result<mod_financeiro::CategoriaNoGrupoCriada, _> = motor.executar(
+        sessao,
+        "financeiro.criar_categoria_no_grupo.v1",
+        &mod_financeiro::CriarCategoriaNoGrupo {
+            grupo,
+            nome: estado.plano.nome_novo.clone(),
+        },
+    );
+    match r {
+        Ok(c) => {
+            let nome = estado.plano.nome_novo.trim().to_owned();
+            estado.plano.nome_novo.clear();
+            estado.plano.recolhidos.remove(&grupo);
+            estado.carregar_categorias(motor, sessao);
+            estado.plano.carregar(motor, sessao);
+            estado.plano.selecionada = Some(c.conta);
+            estado.plano.nome_edicao.clear();
+            notificar(
+                ctx,
+                Notificacao::sucesso(format!("Categoria \"{nome}\" criada")),
+            );
+        }
+        Err(e) => notificar(ctx, Notificacao::erro(e.mensagem)),
+    }
+}
+
+fn renomear_categoria(
+    ctx: &egui::Context,
+    motor: &Motor,
+    sessao: &Sessao,
+    estado: &mut EstadoTelaFinanceiro,
+    categoria: Id,
+) {
+    let r: Result<(), _> = motor.executar(
+        sessao,
+        "financeiro.renomear_categoria.v1",
+        &mod_financeiro::RenomearCategoria {
+            categoria,
+            nome: estado.plano.nome_edicao.clone(),
+        },
+    );
+    match r {
+        Ok(()) => {
+            estado.carregar_categorias(motor, sessao);
+            estado.plano.carregar(motor, sessao);
+            estado.plano.nome_edicao.clear();
+            notificar(ctx, Notificacao::sucesso("Nome atualizado"));
+        }
+        Err(e) => notificar(ctx, Notificacao::erro(e.mensagem)),
+    }
+}
+
+fn confirmar_desativacao(
+    ctx: &egui::Context,
+    motor: &Motor,
+    sessao: &Sessao,
+    estado: &mut EstadoTelaFinanceiro,
+) {
+    if !estado.plano.confirmar_desativar {
+        return;
+    }
+    let nos = nos_de_categorias(estado);
+    let Some(cat) = estado
+        .plano
+        .selecionada
+        .and_then(|s| nos.iter().find(|(n, _)| n.id == s))
+        .and_then(|(_, c)| *c)
+    else {
+        estado.plano.confirmar_desativar = false;
+        return;
+    };
+    let resposta = cardeal_ui::organisms::dialogo_confirmacao(
+        ctx,
+        "Desativar categoria",
+        &format!(
+            "\"{}\" sai das listas de lançamento. O que já foi lançado nela continua nos \
+             relatórios.",
+            estado.nome_categoria(Some(cat))
+        ),
+        "Desativar",
+    );
+    if resposta.confirmado {
+        let r: Result<(), _> = motor.executar(
+            sessao,
+            "financeiro.desativar_categoria.v1",
+            &mod_financeiro::DesativarCategoria { categoria: cat },
+        );
+        match r {
+            Ok(()) => {
+                estado.carregar_categorias(motor, sessao);
+                estado.plano.carregar(motor, sessao);
+                estado.plano.selecionada = None;
+                notificar(ctx, Notificacao::sucesso("Categoria desativada"));
+            }
+            Err(e) => notificar(ctx, Notificacao::erro(e.mensagem)),
+        }
+    }
+    if resposta.fechar || resposta.confirmado {
+        estado.plano.confirmar_desativar = false;
+    }
 }
 
 fn modelos(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut EstadoTelaFinanceiro) {

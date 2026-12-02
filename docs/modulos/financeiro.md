@@ -758,6 +758,13 @@ Em cima dele:
   contas de modelo com o mesmo papel nunca "roubarem" os lançamentos da conta base.
 - **Fora desta fatia:** importar plano de planilha, DE/PARA com o plano contábil do escritório e
   edição/inativação de conta existente.
+- **A aba em dois modos (2026-12-02).** **Categorias** é o padrão: só entradas e saídas, pelos
+  nomes do dia a dia, sem código nem "agrupadora" — clicar num grupo cria uma categoria dentro dele
+  (`CriarCategoriaNoGrupo`: a conta nova e a categoria ligada, numa transação; nome repetido é
+  recusado), clicar numa categoria renomeia (`RenomearCategoria`) ou desativa
+  (`DesativarCategoria`, recusada se uma recorrência ativa a usa). Renomear e desativar só levam a
+  conta junto quando ela foi criada pelo financeiro e é só daquela categoria; as contas do plano
+  base ficam como estão. **Plano completo (contador)** é a árvore e os modelos de antes.
 
 ## 7. Receituário contábil
 

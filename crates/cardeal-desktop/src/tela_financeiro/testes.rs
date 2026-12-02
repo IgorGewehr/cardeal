@@ -2308,3 +2308,53 @@ fn editar_e_excluir_conta_pelo_dialogo_da_parcela() {
         .expect("em aberto");
     assert!(abertas.iter().all(|a| a.titulo != p.titulo));
 }
+
+/// O modo Categorias (o padrão da aba) mostra entradas e saídas pelos nomes do dia a dia, e
+/// criar uma categoria num grupo já a deixa pronta para lançar.
+#[test]
+fn aba_plano_no_modo_categorias_mostra_e_cria_categoria_no_grupo() {
+    let t = motor_de_teste();
+    let mut estado = EstadoTelaFinanceiro {
+        aba: Aba::Plano,
+        ..Default::default()
+    };
+    estado.carregar(&t.motor, &t.sessao);
+    let nos = nos_de_categorias(&estado);
+    assert!(
+        nos.iter()
+            .any(|(_, c)| c.is_some_and(|c| estado.nome_categoria(Some(c)) == "Aluguel")),
+        "a empresa nasce com as categorias da gestão financeira"
+    );
+    assert!(
+        nos.iter()
+            .all(|(n, _)| matches!(n.natureza.as_str(), "Receita" | "Despesa")),
+        "nada de ativo e passivo no modo Categorias"
+    );
+    let grupo = nos
+        .iter()
+        .find(|(n, c)| c.is_none() && n.codigo == "5.52")
+        .map(|(n, _)| n.id)
+        .expect("grupo de estrutura");
+
+    let ctx = egui::Context::default();
+    cardeal_ui::tokens::instalar_fontes(&ctx);
+    cardeal_ui::tokens::instalar_estilo(&ctx, cardeal_ui::tokens::Tema::Claro);
+    estado.plano.selecionada = Some(grupo);
+    for _ in 0..2 {
+        let _ = ctx.run(egui::RawInput::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                mostrar(ui, &t.motor, &t.sessao, &mut estado);
+            });
+        });
+    }
+    estado.plano.nome_novo = "Limpeza".to_owned();
+    criar_categoria(&ctx, &t.motor, &t.sessao, &mut estado, grupo);
+    assert!(estado.categorias.iter().any(|c| c.nome == "Limpeza"));
+    let nos = nos_de_categorias(&estado);
+    let nova = nos
+        .iter()
+        .find(|(_, c)| c.is_some_and(|c| estado.nome_categoria(Some(c)) == "Limpeza"))
+        .expect("a categoria nova aparece na árvore");
+    assert_eq!(nova.0.pai, Some(grupo));
+    assert_eq!(estado.plano.selecionada, Some(nova.0.id));
+}

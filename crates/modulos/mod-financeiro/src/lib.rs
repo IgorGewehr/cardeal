@@ -69,6 +69,7 @@ pub mod aging;
 mod baixa;
 mod caixa;
 mod categoria;
+mod categoria_no_plano;
 pub mod cheque;
 mod comandos;
 mod conciliacao;
@@ -114,6 +115,9 @@ pub use caixa::{
     TipoMovimento, TOLERANCIA_QUEBRA,
 };
 pub use categoria::CategoriaFinanceira;
+pub use categoria_no_plano::{
+    CategoriaNoGrupoCriada, CriarCategoriaNoGrupo, DesativarCategoria, RenomearCategoria,
+};
 #[cfg(feature = "sqlite")]
 pub use comandos::lancar_conta_a_pagar_avulsa;
 #[cfg(feature = "sqlite")]
