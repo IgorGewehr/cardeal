@@ -83,7 +83,7 @@ use renegociar::*;
 use saude::*;
 use visao::*;
 
-#[derive(Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 enum Aba {
     #[default]
     Visao,
@@ -707,33 +707,100 @@ fn acoes_empresa(
     }
 }
 
+/// Os grupos do primeiro nível de abas: 6 em vez de 13 telas soltas, cada um com as suas
+/// subabas — quem não é do financeiro acha "onde está" pelo assunto, não pela lista inteira.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum GrupoAba {
+    Visao,
+    Receber,
+    Pagar,
+    CaixaBancos,
+    Resultados,
+    PlanoContador,
+}
+
+impl Aba {
+    const fn grupo(self) -> GrupoAba {
+        match self {
+            Self::Visao => GrupoAba::Visao,
+            Self::Receber | Self::Cobranca => GrupoAba::Receber,
+            Self::Pagar => GrupoAba::Pagar,
+            Self::Fluxo | Self::Bancos | Self::Conciliacao | Self::Cheques => GrupoAba::CaixaBancos,
+            Self::Resultado | Self::Custos | Self::Relatorios | Self::Grupo => GrupoAba::Resultados,
+            Self::Plano | Self::Contador => GrupoAba::PlanoContador,
+        }
+    }
+}
+
+/// As subabas de um grupo, na ordem (só as que a sessão e a empresa têm).
+fn subabas(
+    grupo: GrupoAba,
+    sessao: &Sessao,
+    estado: &EstadoTelaFinanceiro,
+) -> Vec<(Aba, &'static str)> {
+    match grupo {
+        GrupoAba::Visao => vec![(Aba::Visao, "Visão geral")],
+        GrupoAba::Receber => vec![
+            (Aba::Receber, "Contas a receber"),
+            (Aba::Cobranca, "Cobrança"),
+        ],
+        GrupoAba::Pagar => vec![(Aba::Pagar, "Contas a pagar")],
+        GrupoAba::CaixaBancos => vec![
+            (Aba::Fluxo, "Movimento"),
+            (Aba::Bancos, "Contas bancárias"),
+            (Aba::Conciliacao, "Conciliação"),
+            (Aba::Cheques, "Cheques"),
+        ],
+        GrupoAba::Resultados => {
+            let mut v = vec![
+                (Aba::Resultado, "DRE e caixa"),
+                (Aba::Custos, "Por categoria"),
+                (Aba::Relatorios, "Relatórios"),
+            ];
+            if estado.grupo.ha_grupo() {
+                v.push((Aba::Grupo, "Grupo de empresas"));
+            }
+            v
+        }
+        GrupoAba::PlanoContador => {
+            let mut v = vec![(Aba::Plano, "Plano de contas")];
+            if sessao.concede("financeiro.contador.ver") {
+                v.push((Aba::Contador, "Contador"));
+            }
+            v
+        }
+    }
+}
+
 fn abas(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut EstadoTelaFinanceiro) {
-    let mut lista = vec![
-        (Aba::Visao, "Visão geral"),
-        (Aba::Receber, "A receber"),
-        (Aba::Pagar, "A pagar"),
-        // O fluxo é o que A receber/A pagar já realizou: fica ao lado deles.
-        (Aba::Fluxo, "Fluxo de caixa"),
-        (Aba::Custos, "Custos por categoria"),
-        (Aba::Cobranca, "Cobrança"),
-        (Aba::Resultado, "Resultado e caixa"),
-        (Aba::Relatorios, "Relatórios"),
-        (Aba::Plano, "Plano de contas"),
-        (Aba::Conciliacao, "Conciliação"),
-        (Aba::Cheques, "Cheques"),
-        (Aba::Bancos, "Contas bancárias"),
+    let grupos = [
+        (GrupoAba::Visao, "Visão geral"),
+        (GrupoAba::Receber, "A receber"),
+        (GrupoAba::Pagar, "A pagar"),
+        (GrupoAba::CaixaBancos, "Caixa e bancos"),
+        (GrupoAba::Resultados, "Resultados"),
+        (GrupoAba::PlanoContador, "Plano e contador"),
     ];
-    if estado.grupo.ha_grupo() {
-        lista.push((Aba::Grupo, "Grupo"));
-    }
-    if sessao.concede("financeiro.contador.ver") {
-        lista.push((Aba::Contador, "Contador"));
-    }
-    let nova = Abas::nova(&lista)
+    let mut nova = None;
+    if let Some(g) = Abas::nova(&grupos)
         .navegacao()
-        .selecionada(estado.aba)
-        .mostrar(ui);
-    if let Some(nova) = nova {
+        .selecionada(estado.aba.grupo())
+        .mostrar(ui)
+    {
+        nova = subabas(g, sessao, estado).first().map(|(a, _)| *a);
+    }
+    let subs = subabas(estado.aba.grupo(), sessao, estado);
+    if subs.len() > 1 {
+        ui.add_space(Espaco::E12);
+        if let Some(a) = Abas::nova(&subs)
+            .selecionada(estado.aba)
+            .id_salt("financeiro-subabas")
+            .mostrar(ui)
+        {
+            nova = Some(a);
+        }
+    }
+    if let Some(nova) = nova.filter(|a| *a != estado.aba) {
         estado.aba = nova;
         estado.carregar(motor, sessao);
     }

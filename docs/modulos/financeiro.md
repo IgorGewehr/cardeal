@@ -870,6 +870,13 @@ leve e transversal, usado tanto por títulos avulsos quanto por recorrências.
 
 ## 10. Telas
 
+**As abas (2026-12-02).** Seis grupos no primeiro nível, cada um com as suas subabas — eram 13 abas
+soltas: **Visão geral**; **A receber** (contas a receber, cobrança); **A pagar**; **Caixa e bancos**
+(movimento, contas bancárias, conciliação, cheques); **Resultados** (DRE e caixa, por categoria,
+relatórios, grupo de empresas); **Plano e contador** (plano de contas, contador). O `Aba` interno
+continua o mesmo: quem leva a uma tela (o aviso da conciliação na Visão geral, por exemplo) segue
+funcionando.
+
 ### O Pulso
 
 ```
