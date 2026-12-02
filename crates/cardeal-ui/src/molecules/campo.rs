@@ -175,7 +175,9 @@ impl Widget for Campo<'_> {
                         .desired_width(f32::INFINITY)
                         .margin(egui::Margin::symmetric(MARGEM_CAMPO.x, MARGEM_CAMPO.y));
                     if let Some(m) = &self.marcador {
-                        edicao = edicao.hint_text(m.clone());
+                        // Exemplo em cinza (ver `atoms::CampoTexto`): na cor do texto parece valor.
+                        edicao = edicao
+                            .hint_text(egui::RichText::new(m.clone()).color(cores.texto_fraco));
                     }
                     let resp = ui.add(edicao);
                     moldura_foco_campo(ui, &resp, MARGEM_CAMPO, com_erro.then_some(cores.negativo));

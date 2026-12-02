@@ -480,6 +480,11 @@ impl EstadoAutenticado {
             self.clientes.preparar_demo(motor, s);
             return;
         }
+        if cena == "config-fiscal" {
+            self.area = Area::Configuracoes;
+            self.settings.abrir_fiscal(motor, s);
+            return;
+        }
         if cena.starts_with("estoque") {
             self.area = Area::Estoque;
             self.estoque.preparar_demo(motor, s, cena);

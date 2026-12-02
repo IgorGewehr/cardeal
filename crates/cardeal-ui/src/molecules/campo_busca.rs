@@ -69,7 +69,7 @@ impl Widget for CampoBusca<'_> {
             let edicao = egui::TextEdit::singleline(self.valor)
                 .font(Papel::TituloSecao.font_id())
                 .text_color(cores.texto_forte)
-                .hint_text(self.marcador)
+                .hint_text(egui::RichText::new(self.marcador).color(cores.texto_fraco))
                 .desired_width(f32::INFINITY)
                 .margin(egui::Margin::symmetric(MARGEM.x, MARGEM.y));
             let resp = ui.add(edicao);

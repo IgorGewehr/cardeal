@@ -143,7 +143,10 @@ impl Widget for CampoTexto<'_> {
                 edicao = edicao.desired_width(f32::INFINITY);
             }
             if let Some(marcador) = &self.marcador {
-                edicao = edicao.hint_text(marcador.clone());
+                // O exemplo em cinza: na cor do texto ele parece um valor já preenchido
+                // ("ou ISENTO", "7 dígitos") — o leigo não sabe se precisa digitar.
+                edicao = edicao
+                    .hint_text(egui::RichText::new(marcador.clone()).color(cores.texto_fraco));
             }
             let resp = ui.add(edicao);
             moldura_foco_campo(ui, &resp, margem, None);
