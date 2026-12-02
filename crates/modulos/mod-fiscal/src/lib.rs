@@ -51,6 +51,7 @@ mod sql_documento;
 mod terminal;
 mod tipos;
 pub mod transferencia;
+mod transporte;
 mod tributacao;
 
 pub use cardeal_fiscal::{AmbienteFiscal, ModeloFiscal, StatusSefaz};
@@ -94,4 +95,5 @@ pub use terminal::{DefinirSerieDoTerminal, SerieDoTerminal, SeriesDosTerminais};
 pub use tipos::{
     CertificadoResumo, PendenciaFiscal, SituacaoFiscalDaEmpresa, ALERTA_VENCIMENTO_DIAS,
 };
+pub use transporte::{DefinirTransporteDoPedido, TransporteDaNota, TransporteDoPedido};
 pub use tributacao::{tributar, TributacaoDoItem};

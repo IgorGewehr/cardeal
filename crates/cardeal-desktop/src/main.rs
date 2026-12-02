@@ -480,6 +480,11 @@ impl EstadoAutenticado {
             self.clientes.preparar_demo(motor, s);
             return;
         }
+        if cena == "vendas-nfe" {
+            self.area = Area::Vendas;
+            tela_vendas::exemplo::preparar_demo_nfe(&mut self.vendas, motor, s);
+            return;
+        }
         if cena == "vendas" {
             self.area = Area::Vendas;
             self.vendas.carregar(motor, s);

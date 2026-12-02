@@ -957,21 +957,21 @@ fn aplicar<C: cardeal_modkit::Comando + serde::Serialize>(
     }
 }
 
-#[cfg(test)]
-mod testes {
+/// O pedido de exemplo dos testes e da demonstração (`CARDEAL_DEMO=vendas-nfe`).
+#[cfg(any(test, feature = "demo"))]
+pub(crate) mod exemplo {
     use super::*;
-    use crate::testes_comum::motor_de_teste;
-    use cardeal_kernel::{Dinheiro, Fuso, Preco, Quantidade};
+    use cardeal_kernel::{Preco, Quantidade};
     use mod_clientes::{CriarPessoa, PessoaCadastrada, TipoPessoa};
     use mod_estoque::{
         CriarGrupoProduto, CriarLocal, CriarProduto, CriarUnidade, GrupoProdutoCriado, LocalCriado,
         ProdutoCriado, RegistrarEntrada, TipoLocal, UnidadeCriada,
     };
-    use mod_vendas::{PedidoCriado, TabelaPrecoCriada};
+    use mod_vendas::TabelaPrecoCriada;
 
     /// Um pedido do administrador com 2 cabos a R$ 100 (custo R$ 30), em rascunho. Devolve
     /// o pedido e o produto.
-    fn pedido_com_item(m: &Motor, s: &Sessao) -> (Id, Id) {
+    pub(crate) fn pedido_com_item(m: &Motor, s: &Sessao) -> (Id, Id) {
         let cliente: PessoaCadastrada = m
             .executar(
                 s,
@@ -1005,8 +1005,8 @@ mod testes {
                 s,
                 "estoque.criar_unidade.v1",
                 &CriarUnidade {
-                    sigla: "UN".into(),
-                    nome: "Un".into(),
+                    sigla: "PC".into(),
+                    nome: "Peça".into(),
                     fracionavel: false,
                 },
             )
@@ -1103,6 +1103,68 @@ mod testes {
 
         (ped.pedido, p.produto)
     }
+
+    /// Um pedido faturado, uma transportadora no cadastro e o pedido aberto na seção NF-e.
+    #[cfg(feature = "demo")]
+    pub(crate) fn preparar_demo_nfe(estado: &mut EstadoTelaVendas, m: &Motor, s: &Sessao) {
+        let (pedido, _) = pedido_com_item(m, s);
+        let tr: Result<PessoaCadastrada, _> = m.executar(
+            s,
+            "clientes.criar_pessoa.v1",
+            &CriarPessoa {
+                tipo: TipoPessoa::Juridica,
+                nome: "Transportes Exemplo Ltda".into(),
+                nome_fantasia: None,
+                papel_inicial: Papel::Transportadora,
+                documento_tipo: Some(mod_clientes::TipoDocumento::Cnpj),
+                documento_numero: Some("11.444.777/0001-61".into()),
+                data_nascimento: None,
+                endereco: None,
+                contato: None,
+            },
+        );
+        let _ = m.executar(s, "vendas.confirmar_pedido.v1", &ConfirmarPedido { pedido });
+        let _: Result<mod_vendas::PedidoFoiFaturado, _> = m.executar(
+            s,
+            "vendas.faturar_pedido.v1",
+            &FaturarPedido {
+                pedido,
+                a_vista: true,
+            },
+        );
+        // FOB com a transportadora e os volumes, como a Ecora preenche.
+        let _ = m.executar(
+            s,
+            "fiscal.definir_transporte_do_pedido.v1",
+            &mod_fiscal::DefinirTransporteDoPedido {
+                pedido,
+                transporte: mod_fiscal::TransporteDaNota {
+                    modalidade: cardeal_fiscal::ModalidadeFrete::PorContaDoDestinatario,
+                    transportadora: tr.ok().map(|t| t.pessoa),
+                    volumes: vec![cardeal_fiscal::Volume {
+                        quantidade: 12,
+                        especie: "CAIXA".into(),
+                        marca: Some("ECORA".into()),
+                        numeracao: Some("1 a 12".into()),
+                        peso_liquido: Quantidade::de_str("48,5").ok(),
+                        peso_bruto: Quantidade::de_str("52,75").ok(),
+                    }],
+                },
+            },
+        );
+        estado.carregar(m, s);
+        if let Some(i) = estado.pedidos.iter().position(|p| p.pedido == pedido) {
+            estado.abrir_pedido(m, s, i);
+        }
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use super::exemplo::pedido_com_item;
+    use super::*;
+    use crate::testes_comum::motor_de_teste;
+    use cardeal_kernel::{Dinheiro, Quantidade};
 
     fn desenhar(m: &Motor, s: &Sessao, estado: &mut EstadoTelaVendas) {
         let ctx = egui::Context::default();

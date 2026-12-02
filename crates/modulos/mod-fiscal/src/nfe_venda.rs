@@ -284,11 +284,27 @@ pub(crate) mod sqlite {
             }
             (Err(a), _) | (_, Err(a)) => Err(a),
         };
-        let nota = match nota {
-            Ok(n) if problemas.is_empty() => Ok(n),
-            Ok(_) => Err(problemas),
-            Err(mut p) => {
+        // O transporte escolhido na tela (sem nada guardado: sem frete).
+        let transporte =
+            match crate::transporte::sqlite::ler(c, ctx.empresa, ORIGEM_VENDAS, pedido)? {
+                Some(t) => crate::transporte::sqlite::resolver(c, &t)?,
+                None => Ok(cardeal_fiscal::Transporte::default()),
+            };
+        let nota = match (nota, transporte) {
+            (Ok(mut n), Ok(t)) if problemas.is_empty() => {
+                n.transporte = t;
+                Ok(n)
+            }
+            (Ok(_), Ok(_)) => Err(problemas),
+            (Ok(_), Err(mut t)) => {
+                problemas.append(&mut t);
+                Err(problemas)
+            }
+            (Err(mut p), t) => {
                 problemas.append(&mut p);
+                if let Err(mut t) = t {
+                    problemas.append(&mut t);
+                }
                 Err(problemas)
             }
         };

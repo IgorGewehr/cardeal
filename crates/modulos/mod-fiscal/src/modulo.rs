@@ -74,6 +74,8 @@ impl Modulo for ModuloFiscal {
             )
             .consulta::<ConfiguracaoDaNfe>("fiscal.configuracao_nfe.v1")
             .comando::<EmitirNfeDoPedido>("fiscal.emitir_nfe_do_pedido.v1")
+            .comando::<crate::DefinirTransporteDoPedido>("fiscal.definir_transporte_do_pedido.v1")
+            .consulta::<crate::TransporteDoPedido>("fiscal.transporte_do_pedido.v1")
             .consulta::<DocumentoDoPedido>("fiscal.documento_do_pedido.v1")
             .consulta::<SeriesDosTerminais>("fiscal.series_dos_terminais.v1")
             .consulta::<ConfiguracaoDaNfce>("fiscal.configuracao_nfce.v1")

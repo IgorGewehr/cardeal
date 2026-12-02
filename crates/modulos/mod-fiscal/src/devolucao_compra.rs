@@ -240,6 +240,7 @@ pub fn montar_nfe_de_devolucao(
         numero,
         informacoes: Some(informacoes),
         devolvidos: d.itens.iter().map(|i| i.devolvido.clone()).collect(),
+        transporte: cardeal_fiscal::Transporte::default(),
     })
 }
 

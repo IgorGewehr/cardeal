@@ -361,6 +361,7 @@ pub fn montar_nfe(
         destinatario,
         itens,
         devolvidos: Vec::new(),
+        transporte: cardeal_fiscal::Transporte::default(),
         natureza: "Venda de mercadoria".into(),
         saida: true,
         finalidade: FinalidadeNfe::Normal,

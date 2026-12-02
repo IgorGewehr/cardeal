@@ -164,6 +164,7 @@ pub fn montar_nfe_de_devolucao_de_venda(
         numero,
         informacoes: Some(informacoes),
         devolvidos: Vec::new(),
+        transporte: cardeal_fiscal::Transporte::default(),
     })
 }
 
@@ -255,7 +256,7 @@ pub(crate) mod sqlite {
         let Some(nfe) = guardada
             .nota
             .as_deref()
-            .and_then(|b| postcard::from_bytes::<Nfe>(b).ok())
+            .and_then(|b| Nfe::de_postcard(b).ok())
         else {
             return Ok(Err(
                 vec!["a NF-e de venda guardada não está legível".into()],

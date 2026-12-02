@@ -253,6 +253,7 @@ pub fn montar_nfe_de_transferencia(
         numero,
         informacoes: Some(informacoes),
         devolvidos: Vec::new(),
+        transporte: cardeal_fiscal::Transporte::default(),
     })
 }
 

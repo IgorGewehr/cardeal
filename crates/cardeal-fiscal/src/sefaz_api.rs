@@ -561,7 +561,7 @@ pub(crate) fn nfe_json(nota: &Nfe) -> serde_json::Map<String, Value> {
             "9"
         }),
     );
-    corpo.insert("transporte".into(), json!({ "modFrete": "9" }));
+    corpo.insert("transporte".into(), transporte_json(&nota.transporte));
     corpo.insert(
         "pagamento".into(),
         json!({
@@ -585,6 +585,71 @@ pub(crate) fn nfe_json(nota: &Nfe) -> serde_json::Map<String, Value> {
         Value::from(nota.emitente.endereco.uf.sigla()),
     );
     corpo
+}
+
+/// O grupo `transporte` do pedido ao sefaz-api. A IE da transportadora só vai com dígitos: o
+/// sefaz-api tira o que não é dígito, e "ISENTO" viraria `<IE></IE>`, que o XSD recusa.
+fn transporte_json(t: &crate::transporte::Transporte) -> Value {
+    let mut j = json!({ "modFrete": t.modalidade.codigo() });
+    if t.modalidade == crate::transporte::ModalidadeFrete::SemFrete {
+        return j;
+    }
+    if let Some(tr) = &t.transportadora {
+        let mut o = serde_json::Map::new();
+        match &tr.documento {
+            crate::transporte::DocumentoTransportadora::Cnpj(c) => {
+                o.insert("cnpj".into(), Value::from(c.sem_mascara()));
+            }
+            crate::transporte::DocumentoTransportadora::Cpf(c) => {
+                o.insert("cpf".into(), Value::from(c.sem_mascara()));
+            }
+        }
+        o.insert("nome".into(), Value::from(cortar(&tr.nome, 60)));
+        if let Some(ie) = tr
+            .inscricao_estadual
+            .as_deref()
+            .map(|ie| ie.chars().filter(char::is_ascii_digit).collect::<String>())
+            .filter(|ie| ie.len() >= 2)
+        {
+            o.insert("inscricaoEstadual".into(), Value::from(ie));
+        }
+        if let Some(e) = tr.endereco.as_deref().filter(|e| !e.trim().is_empty()) {
+            o.insert("endereco".into(), Value::from(cortar(e, 60)));
+        }
+        o.insert("municipio".into(), Value::from(cortar(&tr.municipio, 60)));
+        o.insert("uf".into(), Value::from(tr.uf.sigla()));
+        j["transportadora"] = Value::Object(o);
+    }
+    let volumes: Vec<Value> = t
+        .volumes
+        .iter()
+        .filter(|v| v.quantidade > 0)
+        .map(|v| {
+            let mut o = json!({ "quantidade": v.quantidade, "especie": cortar(&v.especie, 60) });
+            if let Some(m) = v.marca.as_deref().filter(|m| !m.trim().is_empty()) {
+                o["marca"] = Value::from(cortar(m, 60));
+            }
+            if let Some(n) = v.numeracao.as_deref().filter(|n| !n.trim().is_empty()) {
+                o["numeracao"] = Value::from(cortar(n, 60));
+            }
+            if let Some(p) = v.peso_liquido.filter(|p| p.e_positiva()) {
+                o["pesoLiquido"] = Value::from(numero_quantidade(p));
+            }
+            if let Some(p) = v.peso_bruto.filter(|p| p.e_positiva()) {
+                o["pesoBruto"] = Value::from(numero_quantidade(p));
+            }
+            o
+        })
+        .collect();
+    if !volumes.is_empty() {
+        j["volumes"] = Value::Array(volumes);
+    }
+    j
+}
+
+/// Até `n` caracteres, sem espaços nas pontas (os campos do leiaute têm tamanho máximo).
+fn cortar(texto: &str, n: usize) -> String {
+    texto.trim().chars().take(n).collect()
 }
 
 pub(crate) fn nfce_json(nota: &Nfce, csc: &Csc) -> serde_json::Map<String, Value> {
@@ -1500,6 +1565,53 @@ mod testes {
         );
     }
 
+    #[test]
+    fn o_transporte_vai_ao_sefaz_api_e_a_nota_antiga_se_le_sem_frete() {
+        use crate::transporte::{
+            DocumentoTransportadora, ModalidadeFrete, Transportadora, Transporte, Volume,
+        };
+        let mut n = nfe_a_prazo();
+        assert_eq!(transporte_json(&n.transporte), json!({ "modFrete": "9" }));
+        // A nota guardada antes do transporte termina antes dele: lê-se sem frete.
+        let bytes = postcard::to_stdvec(&n).unwrap();
+        let antiga = &bytes[..bytes.len() - 3];
+        assert!(postcard::from_bytes::<Nfe>(antiga).is_err());
+        assert_eq!(Nfe::de_postcard(antiga).unwrap(), n);
+        n.transporte = Transporte {
+            modalidade: ModalidadeFrete::PorContaDoDestinatario,
+            transportadora: Some(Transportadora {
+                documento: DocumentoTransportadora::Cnpj(
+                    cardeal_kernel::Cnpj::novo("11444777000161").unwrap(),
+                ),
+                nome: "Transportes Exemplo".into(),
+                // "ISENTO" não vai: o sefaz-api deixaria <IE></IE>, que o XSD recusa.
+                inscricao_estadual: Some("ISENTO".into()),
+                endereco: Some("Rua A, 1 - Centro".into()),
+                municipio: "Chapecó".into(),
+                uf: cardeal_kernel::Uf::Sc,
+            }),
+            volumes: vec![Volume {
+                quantidade: 12,
+                especie: "CAIXA".into(),
+                peso_bruto: Some("52,75".parse().unwrap()),
+                ..Volume::default()
+            }],
+        };
+        let j = transporte_json(&n.transporte);
+        assert_eq!(j["modFrete"], "1");
+        assert_eq!(j["transportadora"]["cnpj"], "11444777000161");
+        assert!(j["transportadora"].get("inscricaoEstadual").is_none());
+        assert_eq!(j["transportadora"]["uf"], "SC");
+        assert_eq!(j["volumes"][0]["quantidade"], 12);
+        assert_eq!(j["volumes"][0]["pesoBruto"], 52.75);
+        assert!(j["volumes"][0].get("pesoLiquido").is_none());
+        // E a nota com transporte volta igual.
+        assert_eq!(
+            Nfe::de_postcard(&postcard::to_stdvec(&n).unwrap()).unwrap(),
+            n
+        );
+    }
+
     fn nfe_a_prazo() -> Nfe {
         use crate::emissao::{Destinatario, DocumentoConsumidor, IndicadorIe, MeioPagamento};
         let base = crate::emissao::exemplo();
@@ -1539,6 +1651,7 @@ mod testes {
             numero: 12,
             informacoes: None,
             devolvidos: Vec::new(),
+            transporte: crate::transporte::Transporte::default(),
         }
     }
 

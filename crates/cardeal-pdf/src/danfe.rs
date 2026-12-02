@@ -119,6 +119,37 @@ pub struct ItemDanfe {
     pub aliquota_icms: Option<Percentual>,
 }
 
+/// O quadro "Transportador / volumes transportados", já formatado (vazio = campo em branco).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TransporteDanfe {
+    /// Por conta de quem vai o frete ("1-Destinatário (FOB)").
+    pub frete: String,
+    /// Razão social da transportadora.
+    pub razao_social: String,
+    /// CNPJ/CPF, formatado.
+    pub documento: String,
+    /// Endereço.
+    pub endereco: String,
+    /// Município.
+    pub municipio: String,
+    /// UF.
+    pub uf: String,
+    /// Inscrição estadual.
+    pub inscricao_estadual: String,
+    /// Quantidade de volumes.
+    pub quantidade: String,
+    /// Espécie.
+    pub especie: String,
+    /// Marca.
+    pub marca: String,
+    /// Numeração.
+    pub numeracao: String,
+    /// Peso bruto (kg, 3 casas).
+    pub peso_bruto: String,
+    /// Peso líquido (kg, 3 casas).
+    pub peso_liquido: String,
+}
+
 /// Tudo o que vai no DANFE.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DanfePdf {
@@ -152,8 +183,8 @@ pub struct DanfePdf {
     pub duplicatas: Vec<DuplicataDanfe>,
     /// O cálculo do imposto.
     pub totais: TotaisDanfe,
-    /// Por conta de quem vai o frete ("9 - Sem Ocorrência de Transporte").
-    pub frete: String,
+    /// O quadro "Transportador / volumes transportados".
+    pub transporte: TransporteDanfe,
     /// Os produtos.
     pub itens: Vec<ItemDanfe>,
     /// Informações complementares.
@@ -255,7 +286,8 @@ fn altura_do_item(item: &ItemDanfe) -> f32 {
 /// Distribui os itens pelas folhas: os índices de cada folha.
 fn folhas(itens: &[ItemDanfe]) -> Vec<Vec<usize>> {
     let mut folhas = vec![Vec::new()];
-    let mut y = 160.0;
+    // O cabeçalho da tabela (5,5 mm) começa em 170,5 na primeira folha.
+    let mut y = 176.0;
     for (i, item) in itens.iter().enumerate() {
         let h = altura_do_item(item);
         let fim = if folhas.len() == 1 {
@@ -569,13 +601,45 @@ fn quadros(c: &mut Canvas, d: &DanfePdf) {
     destinatario(c, d);
     duplicatas(c, d);
     calculo_do_imposto(c, d);
+    transportador(c, &d.transporte);
+}
+
+/// O quadro do transportador: três fileiras (MOC, anexo II), com os campos em branco quando
+/// não há transportadora ou volumes.
+fn transportador(c: &mut Canvas, t: &TransporteDanfe) {
     titulo_secao(c, 141.0, "TRANSPORTADOR / VOLUMES TRANSPORTADOS");
     fileira(
         c,
         142.0,
         &[
-            ("RAZÃO SOCIAL", 110.0, "", false),
-            ("FRETE POR CONTA", 90.0, &d.frete, false),
+            ("NOME / RAZÃO SOCIAL", 74.0, &t.razao_social, false),
+            ("FRETE POR CONTA", 33.0, &t.frete, false),
+            ("CÓDIGO ANTT", 17.0, "", false),
+            ("PLACA DO VEÍCULO", 21.0, "", false),
+            ("UF", 7.0, "", false),
+            ("CNPJ / CPF", 48.0, &t.documento, false),
+        ],
+    );
+    fileira(
+        c,
+        150.0,
+        &[
+            ("ENDEREÇO", 92.0, &t.endereco, false),
+            ("MUNICÍPIO", 54.0, &t.municipio, false),
+            ("UF", 10.0, &t.uf, false),
+            ("INSCRIÇÃO ESTADUAL", 44.0, &t.inscricao_estadual, false),
+        ],
+    );
+    fileira(
+        c,
+        158.0,
+        &[
+            ("QUANTIDADE", 25.0, &t.quantidade, true),
+            ("ESPÉCIE", 35.0, &t.especie, false),
+            ("MARCA", 35.0, &t.marca, false),
+            ("NUMERAÇÃO", 35.0, &t.numeracao, false),
+            ("PESO BRUTO", 35.0, &t.peso_bruto, true),
+            ("PESO LÍQUIDO", 35.0, &t.peso_liquido, true),
         ],
     );
 }
@@ -690,8 +754,8 @@ pub fn gerar_danfe(d: &DanfePdf) -> Vec<u8> {
             canhoto(&mut c, d);
             cabecalho(&mut c, d, 27.0, 1, total);
             quadros(&mut c, d);
-            titulo_secao(&mut c, 153.0, "DADOS DOS PRODUTOS / SERVIÇOS");
-            produtos(&mut c, d, 154.5, itens, FIM_PRODUTOS_1);
+            titulo_secao(&mut c, 169.0, "DADOS DOS PRODUTOS / SERVIÇOS");
+            produtos(&mut c, d, 170.5, itens, FIM_PRODUTOS_1);
             dados_adicionais(&mut c, d);
         } else {
             cabecalho(&mut c, d, 5.0, n + 1, total);
@@ -769,7 +833,21 @@ mod testes {
                 total: Dinheiro::reais(50),
                 ..TotaisDanfe::default()
             },
-            frete: "9 - Sem Ocorrência de Transporte".into(),
+            transporte: TransporteDanfe {
+                frete: "1-Destinatário (FOB)".into(),
+                razao_social: "TRANSPORTES RODOVIARIOS EXEMPLO LTDA".into(),
+                documento: "03.490.434/0001-35".into(),
+                endereco: "Rua Coronel Pedro Benedet, 1500 - Centro".into(),
+                municipio: "Chapecó".into(),
+                uf: "SC".into(),
+                inscricao_estadual: "254101410".into(),
+                quantidade: "12".into(),
+                especie: "CAIXA".into(),
+                marca: "ECORA".into(),
+                numeracao: "1 a 12".into(),
+                peso_bruto: "52,750".into(),
+                peso_liquido: "48,500".into(),
+            },
             itens: (0..itens).map(item).collect(),
             informacoes: Some(
                 "DOCUMENTO EMITIDO POR ME OU EPP OPTANTE PELO SIMPLES NACIONAL. NAO GERA DIREITO \

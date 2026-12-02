@@ -307,9 +307,68 @@ pub struct Nfe {
     /// Na devolução, o que cada item devolve além do ICMS próprio (alinhado com `itens`;
     /// vazio na venda).
     pub devolvidos: Vec<DevolucaoDoItem>,
+    /// O transporte (`transp`): sem frete por padrão. Fica no fim: as notas guardadas antes
+    /// dele se leem por [`Nfe::de_postcard`].
+    pub transporte: crate::transporte::Transporte,
+}
+
+/// A NF-e como era guardada antes do transporte (postcard não descreve os campos: a nota antiga
+/// termina antes). Só para ler.
+#[derive(Deserialize)]
+#[allow(clippy::struct_excessive_bools)]
+struct NfeSemTransporte {
+    emitente: Emitente,
+    destinatario: Destinatario,
+    itens: Vec<ItemDocumento>,
+    natureza: String,
+    saida: bool,
+    finalidade: crate::nfe::FinalidadeNfe,
+    referencias: Vec<String>,
+    consumidor_final: bool,
+    presencial: bool,
+    pagamentos: Vec<PagamentoDocumento>,
+    a_prazo: bool,
+    duplicatas: Vec<crate::nfe::Duplicata>,
+    serie: u32,
+    numero: u64,
+    informacoes: Option<String>,
+    devolvidos: Vec<DevolucaoDoItem>,
+}
+
+impl From<NfeSemTransporte> for Nfe {
+    fn from(n: NfeSemTransporte) -> Self {
+        Self {
+            emitente: n.emitente,
+            destinatario: n.destinatario,
+            itens: n.itens,
+            natureza: n.natureza,
+            saida: n.saida,
+            finalidade: n.finalidade,
+            referencias: n.referencias,
+            consumidor_final: n.consumidor_final,
+            presencial: n.presencial,
+            pagamentos: n.pagamentos,
+            a_prazo: n.a_prazo,
+            duplicatas: n.duplicatas,
+            serie: n.serie,
+            numero: n.numero,
+            informacoes: n.informacoes,
+            devolvidos: n.devolvidos,
+            transporte: crate::transporte::Transporte::default(),
+        }
+    }
 }
 
 impl Nfe {
+    /// Lê a nota guardada (postcard), inclusive a de antes do transporte (sem frete).
+    ///
+    /// # Errors
+    /// Os bytes não são uma NF-e de nenhuma das duas formas.
+    pub fn de_postcard(bytes: &[u8]) -> Result<Self, postcard::Error> {
+        postcard::from_bytes::<Self>(bytes)
+            .or_else(|_| postcard::from_bytes::<NfeSemTransporte>(bytes).map(Into::into))
+    }
+
     /// O total da nota (`vNF`): os líquidos dos itens, mais o ST, o FCP do ST e o IPI
     /// devolvidos.
     #[must_use]

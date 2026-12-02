@@ -6,7 +6,9 @@
 use cardeal_cliente::{Motor, Sessao};
 use cardeal_fiscal::{DocumentoConsumidor, EnderecoEmitente, ItemDocumento, Nfe};
 use cardeal_kernel::{Data, Dinheiro, Fuso, Hora, Id, Instante};
-use cardeal_pdf::{DanfePdf, DestinatarioDanfe, DuplicataDanfe, ItemDanfe, TotaisDanfe};
+use cardeal_pdf::{
+    DanfePdf, DestinatarioDanfe, DuplicataDanfe, ItemDanfe, TotaisDanfe, TransporteDanfe,
+};
 use mod_fiscal::{
     AmbienteFiscal, DetalheDocumento, DocumentoFiscal, EstadoDocumento, ModeloFiscal,
 };
@@ -87,6 +89,40 @@ fn totais(n: &Nfe) -> TotaisDanfe {
     }
 }
 
+/// O quadro do transportador. Só o primeiro volume aparece (o DANFE tem uma fileira); os
+/// pesos vão em kg com 3 casas, como no XML.
+fn transporte(t: &cardeal_fiscal::Transporte) -> TransporteDanfe {
+    let mut q = TransporteDanfe {
+        frete: t.modalidade.no_danfe().to_owned(),
+        ..TransporteDanfe::default()
+    };
+    if let Some(tr) = &t.transportadora {
+        q.razao_social.clone_from(&tr.nome);
+        q.documento = match &tr.documento {
+            cardeal_fiscal::DocumentoTransportadora::Cnpj(c) => c.formatar(),
+            cardeal_fiscal::DocumentoTransportadora::Cpf(c) => c.formatar(),
+        };
+        q.endereco = tr.endereco.clone().unwrap_or_default();
+        q.municipio.clone_from(&tr.municipio);
+        q.uf = tr.uf.sigla().to_owned();
+        q.inscricao_estadual = tr.inscricao_estadual.clone().unwrap_or_default();
+    }
+    if let Some(v) = t.volumes.first() {
+        q.quantidade = v.quantidade.to_string();
+        q.especie.clone_from(&v.especie);
+        q.marca = v.marca.clone().unwrap_or_default();
+        q.numeracao = v.numeracao.clone().unwrap_or_default();
+        let peso = |p: Option<cardeal_kernel::Quantidade>| {
+            p.filter(|p| p.e_positiva())
+                .map(|p| p.formatar(3))
+                .unwrap_or_default()
+        };
+        q.peso_bruto = peso(v.peso_bruto);
+        q.peso_liquido = peso(v.peso_liquido);
+    }
+    q
+}
+
 /// O DANFE de uma NF-e autorizada.
 ///
 /// # Errors
@@ -165,7 +201,7 @@ pub fn montar(d: &DetalheDocumento) -> Result<DanfePdf, String> {
             })
             .collect(),
         totais: totais(n),
-        frete: "9 - Sem Ocorrência de Transporte".into(),
+        transporte: transporte(&n.transporte),
         itens: n.itens.iter().map(item).collect(),
         informacoes: n.informacoes.clone(),
         homologacao: d.resumo.ambiente == AmbienteFiscal::Homologacao,
@@ -244,6 +280,27 @@ mod testes {
             numero: 51,
             informacoes: Some("DOCUMENTO EMITIDO POR ME OU EPP".into()),
             devolvidos: Vec::new(),
+            transporte: cardeal_fiscal::Transporte {
+                modalidade: cardeal_fiscal::ModalidadeFrete::PorContaDoDestinatario,
+                transportadora: Some(cardeal_fiscal::Transportadora {
+                    documento: cardeal_fiscal::DocumentoTransportadora::Cnpj(
+                        cardeal_kernel::Cnpj::novo("11444777000161").unwrap(),
+                    ),
+                    nome: "Transportes Exemplo Ltda".into(),
+                    inscricao_estadual: Some("254101410".into()),
+                    endereco: Some("Rua A, 1500 - Centro".into()),
+                    municipio: "Chapecó".into(),
+                    uf: cardeal_kernel::Uf::Sc,
+                }),
+                volumes: vec![cardeal_fiscal::Volume {
+                    quantidade: 12,
+                    especie: "CAIXA".into(),
+                    marca: Some("ECORA".into()),
+                    numeracao: Some("1 a 12".into()),
+                    peso_liquido: Some("48,5".parse().unwrap()),
+                    peso_bruto: Some("52,75".parse().unwrap()),
+                }],
+            },
         });
         d.resumo.modelo = ModeloFiscal::Nfe;
         d.resumo.serie = 2;
@@ -262,6 +319,15 @@ mod testes {
         assert_eq!(d.emissao.hora(FUSO).formatar(), "09:15");
         assert_eq!(d.totais.produtos, Dinheiro::reais(50));
         assert_eq!(d.totais.desconto, Dinheiro::reais(5));
+        let t = &d.transporte;
+        assert_eq!(t.frete, "1-Destinatário (FOB)");
+        assert_eq!(t.documento, "11.444.777/0001-61");
+        assert_eq!((t.municipio.as_str(), t.uf.as_str()), ("Chapecó", "SC"));
+        assert_eq!((t.quantidade.as_str(), t.especie.as_str()), ("12", "CAIXA"));
+        assert_eq!(
+            (t.peso_bruto.as_str(), t.peso_liquido.as_str()),
+            ("52,750", "48,500")
+        );
         assert_eq!(d.totais.total, Dinheiro::reais(45));
         assert_eq!(d.itens[0].cst, "0102");
         assert_eq!(d.duplicatas.len(), 1);

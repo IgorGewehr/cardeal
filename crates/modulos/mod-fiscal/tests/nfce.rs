@@ -1697,6 +1697,165 @@ fn o_pedido_faturado_vira_nfe_com_destinatario_e_duplicatas() {
 }
 
 #[test]
+fn a_nfe_do_pedido_leva_a_transportadora_do_cadastro_e_os_volumes() {
+    use mod_fiscal::{DefinirTransporteDoPedido, EmitirNfeDoPedido, TransporteDaNota};
+    use mod_vendas::{
+        AdicionarItemPedido, ConfirmarPedido, CriarPedido, FaturarPedido, ItemFoiAdicionado,
+        PedidoCriado, PedidoFoiFaturado,
+    };
+    let m = Mundo::novo();
+    let cen = m.cenario();
+    m.configurar(1);
+    let endereco = |pessoa: Id, cidade: &str, uf: &str| {
+        m.rodar(
+            "clientes.adicionar_endereco.v1",
+            &mod_clientes::AdicionarEndereco {
+                pessoa,
+                tipo: mod_clientes::TipoEndereco::Comercial,
+                logradouro: "Rua Coronel Pedro Benedet".into(),
+                numero: "1500".into(),
+                complemento: None,
+                bairro: "Centro".into(),
+                cidade: cidade.into(),
+                uf: uf.into(),
+                cep: "89801000".into(),
+                principal: true,
+            },
+        )
+        .unwrap();
+    };
+    endereco(cen.cliente, "caxias do sul", "RS");
+    let p: PedidoCriado = m
+        .executar(
+            "vendas.criar_pedido.v1",
+            &CriarPedido {
+                cliente: cen.cliente,
+                vendedor: Id::novo(),
+                condicao_pagamento: Id::novo(),
+                tabela_preco: cen.tabela,
+                local_expedicao: cen.local,
+            },
+        )
+        .unwrap();
+    let _: ItemFoiAdicionado = m
+        .executar(
+            "vendas.adicionar_item_pedido.v1",
+            &AdicionarItemPedido {
+                pedido: p.pedido,
+                produto: cen.produto,
+                variacao: None,
+                quantidade: Quantidade::unidades(2),
+                desconto_percentual: Percentual::ZERO,
+            },
+        )
+        .unwrap();
+    m.rodar(
+        "vendas.confirmar_pedido.v1",
+        &ConfirmarPedido { pedido: p.pedido },
+    )
+    .unwrap();
+    let _: PedidoFoiFaturado = m
+        .executar(
+            "vendas.faturar_pedido.v1",
+            &FaturarPedido {
+                pedido: p.pedido,
+                a_vista: true,
+            },
+        )
+        .unwrap();
+    let definir = |t: TransporteDaNota| -> Vec<String> {
+        m.executar(
+            "fiscal.definir_transporte_do_pedido.v1",
+            &DefinirTransporteDoPedido {
+                pedido: p.pedido,
+                transporte: t,
+            },
+        )
+        .unwrap()
+    };
+    let caixas = vec![cardeal_fiscal::Volume {
+        quantidade: 12,
+        especie: "CAIXA".into(),
+        marca: Some("ECORA".into()),
+        numeracao: Some("1 a 12".into()),
+        peso_liquido: Some("48,5".parse().unwrap()),
+        peso_bruto: Some("52,75".parse().unwrap()),
+    }];
+
+    // FOB sem transportadora nem volumes: as duas coisas faltam.
+    let falta = definir(TransporteDaNota {
+        modalidade: cardeal_fiscal::ModalidadeFrete::PorContaDoDestinatario,
+        ..TransporteDaNota::default()
+    });
+    assert_eq!(falta.len(), 2, "{falta:?}");
+
+    // A transportadora do cadastro, ainda sem endereço.
+    let tr: mod_clientes::PessoaCadastrada = m
+        .executar(
+            "clientes.criar_pessoa.v1",
+            &mod_clientes::CriarPessoa {
+                tipo: mod_clientes::TipoPessoa::Juridica,
+                nome: "Transportes Exemplo Ltda".into(),
+                nome_fantasia: None,
+                papel_inicial: mod_clientes::Papel::Transportadora,
+                documento_tipo: Some(mod_clientes::TipoDocumento::Cnpj),
+                documento_numero: Some("11.444.777/0001-61".into()),
+                data_nascimento: None,
+                endereco: None,
+                contato: None,
+            },
+        )
+        .unwrap();
+    let fob = TransporteDaNota {
+        modalidade: cardeal_fiscal::ModalidadeFrete::PorContaDoDestinatario,
+        transportadora: Some(tr.pessoa),
+        volumes: caixas,
+    };
+    let falta = definir(fob.clone());
+    assert!(
+        falta.len() == 1 && falta[0].contains("sem endereço"),
+        "{falta:?}"
+    );
+    endereco(tr.pessoa, "Chapecó", "SC");
+    assert!(definir(fob.clone()).is_empty());
+
+    let doc: DocumentoResumo = m
+        .executar(
+            "fiscal.emitir_nfe_do_pedido.v1",
+            &EmitirNfeDoPedido { pedido: p.pedido },
+        )
+        .unwrap();
+    assert_eq!(doc.estado, EstadoDocumento::Pendente, "{:?}", doc.motivo);
+    let t = m.documento(doc.id).nfe.expect("NF-e").transporte;
+    assert_eq!(t.modalidade.codigo(), "1");
+    let transportadora = t.transportadora.expect("transportadora");
+    assert_eq!(
+        transportadora.documento,
+        cardeal_fiscal::DocumentoTransportadora::Cnpj(
+            cardeal_kernel::Cnpj::novo("11444777000161").unwrap()
+        )
+    );
+    assert_eq!(
+        (transportadora.municipio.as_str(), transportadora.uf.sigla()),
+        ("Chapecó", "SC")
+    );
+    assert_eq!(
+        transportadora.endereco.as_deref(),
+        Some("Rua Coronel Pedro Benedet, 1500 - Centro")
+    );
+    assert_eq!(t.volumes[0].quantidade, 12);
+    // A nota foi para a fila: o transporte não muda mais.
+    let r: Result<Vec<String>, _> = m.executar(
+        "fiscal.definir_transporte_do_pedido.v1",
+        &DefinirTransporteDoPedido {
+            pedido: p.pedido,
+            transporte: fob,
+        },
+    );
+    assert!(r.is_err());
+}
+
+#[test]
 fn a_nfe_autorizada_recebe_cartas_de_correcao_pela_fila() {
     use mod_fiscal::correcao::{
         CartaDeCorrecao, CartasDeCorrecao, EmitirCartaDeCorrecao, EstadoCarta,

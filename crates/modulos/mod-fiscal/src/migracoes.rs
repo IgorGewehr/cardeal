@@ -389,6 +389,18 @@ CREATE INDEX fiscal_nfse_fila ON fiscal_nfse(empresa, proxima_tentativa);
 /// (o lançamento, que é a origem do documento), a OS e o meio de pagamento, para o reenvio
 /// remontar a nota; e a chave do `sefaz-api` da empresa, selada pelo cofre (a instalação local
 /// não depende de variável de ambiente).
+/// O transporte da NF-e por origem (o pedido): a nota remontada no reenvio sai com ele.
+const SQL_V15: &str = "
+CREATE TABLE fiscal_transporte (
+    empresa       BLOB    NOT NULL REFERENCES nucleo_empresa(id),
+    origem_modulo TEXT    NOT NULL,
+    origem_id     BLOB    NOT NULL,
+    dados         BLOB    NOT NULL,
+    atualizado_em INTEGER NOT NULL,
+    PRIMARY KEY (empresa, origem_modulo, origem_id)
+) STRICT;
+";
+
 const SQL_V14: &str = "
 ALTER TABLE fiscal_configuracao ADD COLUMN api_chave_selada BLOB;
 ALTER TABLE fiscal_configuracao ADD COLUMN nfce_nas_os INTEGER NOT NULL DEFAULT 0
@@ -485,6 +497,12 @@ const MIGRACOES: &[Migracao] = &[
         versao: 14,
         nome: "fiscal_nfce_das_pecas_da_os_e_chave_da_api",
         sql: SQL_V14,
+        tipo: TipoMigracao::Esquema,
+    },
+    Migracao {
+        versao: 15,
+        nome: "fiscal_transporte",
+        sql: SQL_V15,
         tipo: TipoMigracao::Esquema,
     },
 ];

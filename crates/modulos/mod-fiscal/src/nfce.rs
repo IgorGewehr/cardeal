@@ -354,7 +354,7 @@ impl Consulta for DocumentoFiscal {
                 .nota
                 .as_deref()
                 .filter(|_| nfe)
-                .and_then(|b| postcard::from_bytes(b).ok()),
+                .and_then(|b| cardeal_fiscal::Nfe::de_postcard(b).ok()),
             resumo: d.resumo,
             xml: d.xml,
             xml_assinado: d.xml_assinado,
@@ -1530,7 +1530,7 @@ pub(crate) mod sqlite {
         let (Desfecho::Resposta(r), Some(blob), Some(uf)) = (&desfecho, &doc.nota, x.uf) else {
             return decidir(doc.estado, doc.tentativas, desfecho);
         };
-        let Ok(nota) = postcard::from_bytes::<cardeal_fiscal::Nfe>(blob) else {
+        let Ok(nota) = cardeal_fiscal::Nfe::de_postcard(blob) else {
             return decidir(doc.estado, doc.tentativas, desfecho);
         };
         match x.porta.status_da_svc(uf) {
@@ -1717,7 +1717,7 @@ pub(crate) mod sqlite {
         match (doc.estado, &doc.nota, &doc.chave, csc, uf) {
             // A NF-e não tem CSC.
             (EstadoDocumento::Pendente, Some(blob), _, _, _) if doc.modelo == ModeloFiscal::Nfe => {
-                match postcard::from_bytes::<cardeal_fiscal::Nfe>(blob) {
+                match cardeal_fiscal::Nfe::de_postcard(blob) {
                     Ok(nota) => desfecho(porta.emitir_nfe(&nota)),
                     Err(e) => Desfecho::Recusado(format!("a nota guardada está ilegível: {e}")),
                 }

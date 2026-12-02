@@ -47,7 +47,10 @@ mod layout;
 pub use bobina::Bobina;
 pub use comprovante::{gerar_comprovante, ComprovantePdf, ItemComprovante};
 pub use danfce::{chave_em_grupos, gerar_danfce, DanfcePdf, ItemDanfce};
-pub use danfe::{gerar_danfe, DanfePdf, DestinatarioDanfe, DuplicataDanfe, ItemDanfe, TotaisDanfe};
+pub use danfe::{
+    gerar_danfe, DanfePdf, DestinatarioDanfe, DuplicataDanfe, ItemDanfe, TotaisDanfe,
+    TransporteDanfe,
+};
 pub use danfse::{
     gerar_danfse, url_consulta_publica, DanfsePdf, DestinatarioDanfse, FederalDanfse, IbsCbsDanfse,
     IssqnDanfse, MarcaDanfse, PessoaDanfse, TotaisNfse,

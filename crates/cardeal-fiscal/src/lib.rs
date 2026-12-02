@@ -47,6 +47,7 @@ mod porta;
 mod sefaz_api;
 mod simulado;
 mod simulado_xml;
+mod transporte;
 pub mod xml_arvore;
 
 pub use certificado::{
@@ -77,3 +78,6 @@ pub use nfse::{
 pub use porta::{AmbienteFiscal, ModeloFiscal, Nsu, PortaFiscal, StatusSefaz};
 pub use sefaz_api::{ApiFiscalHttp, CertificadoA1, ConfigApiFiscal};
 pub use simulado::FiscalSimulado;
+pub use transporte::{
+    DocumentoTransportadora, ModalidadeFrete, Transportadora, Transporte, Volume,
+};
