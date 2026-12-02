@@ -54,8 +54,8 @@ use cardeal_ui::molecules::{
     dado, Abas, BarraFiltros, Campo, CartaoKpi, EstadoVazio, Mascara, SecaoExpansivel, SeletorOpcao,
 };
 use cardeal_ui::organisms::{
-    notificar, ColunaGrade, Dialogo, Direcao, FaixaKpi, Grade, GraficoBarras,
-    GraficoBarrasHorizontais, LayoutTela, Notificacao, Ordenacao, Painel, SerieBarras,
+    notificar, AbasEmGrupos, ColunaGrade, Dialogo, Direcao, FaixaKpi, Grade, GraficoBarras,
+    GraficoBarrasHorizontais, Grupo, LayoutTela, Notificacao, Ordenacao, Painel, SerieBarras,
 };
 use cardeal_ui::tokens::{Espaco, TemaUi};
 use cobranca::*;
@@ -707,100 +707,47 @@ fn acoes_empresa(
     }
 }
 
-/// Os grupos do primeiro nível de abas: 6 em vez de 13 telas soltas, cada um com as suas
-/// subabas — quem não é do financeiro acha "onde está" pelo assunto, não pela lista inteira.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum GrupoAba {
-    Visao,
-    Receber,
-    Pagar,
-    CaixaBancos,
-    Resultados,
-    PlanoContador,
-}
-
-impl Aba {
-    const fn grupo(self) -> GrupoAba {
-        match self {
-            Self::Visao => GrupoAba::Visao,
-            Self::Receber | Self::Cobranca => GrupoAba::Receber,
-            Self::Pagar => GrupoAba::Pagar,
-            Self::Fluxo | Self::Bancos | Self::Conciliacao | Self::Cheques => GrupoAba::CaixaBancos,
-            Self::Resultado | Self::Custos | Self::Relatorios | Self::Grupo => GrupoAba::Resultados,
-            Self::Plano | Self::Contador => GrupoAba::PlanoContador,
-        }
-    }
-}
-
-/// As subabas de um grupo, na ordem (só as que a sessão e a empresa têm).
-fn subabas(
-    grupo: GrupoAba,
-    sessao: &Sessao,
-    estado: &EstadoTelaFinanceiro,
-) -> Vec<(Aba, &'static str)> {
-    match grupo {
-        GrupoAba::Visao => vec![(Aba::Visao, "Visão geral")],
-        GrupoAba::Receber => vec![
-            (Aba::Receber, "Contas a receber"),
-            (Aba::Cobranca, "Cobrança"),
-        ],
-        GrupoAba::Pagar => vec![(Aba::Pagar, "Contas a pagar")],
-        GrupoAba::CaixaBancos => vec![
-            (Aba::Fluxo, "Movimento"),
-            (Aba::Bancos, "Contas bancárias"),
-            (Aba::Conciliacao, "Conciliação"),
-            (Aba::Cheques, "Cheques"),
-        ],
-        GrupoAba::Resultados => {
-            let mut v = vec![
-                (Aba::Resultado, "DRE e caixa"),
-                (Aba::Custos, "Por categoria"),
-                (Aba::Relatorios, "Relatórios"),
-            ];
-            if estado.grupo.ha_grupo() {
-                v.push((Aba::Grupo, "Grupo de empresas"));
-            }
-            v
-        }
-        GrupoAba::PlanoContador => {
-            let mut v = vec![(Aba::Plano, "Plano de contas")];
-            if sessao.concede("financeiro.contador.ver") {
-                v.push((Aba::Contador, "Contador"));
-            }
-            v
-        }
-    }
-}
-
+/// As abas em 6 grupos (eram 13 soltas): quem não é do financeiro acha "onde está" pelo
+/// assunto. O componente é o `AbasEmGrupos` do design system.
 fn abas(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut EstadoTelaFinanceiro) {
-    let grupos = [
-        (GrupoAba::Visao, "Visão geral"),
-        (GrupoAba::Receber, "A receber"),
-        (GrupoAba::Pagar, "A pagar"),
-        (GrupoAba::CaixaBancos, "Caixa e bancos"),
-        (GrupoAba::Resultados, "Resultados"),
-        (GrupoAba::PlanoContador, "Plano e contador"),
+    let mut resultados = vec![
+        (Aba::Resultado, "DRE e caixa"),
+        (Aba::Custos, "Por categoria"),
+        (Aba::Relatorios, "Relatórios"),
     ];
-    let mut nova = None;
-    if let Some(g) = Abas::nova(&grupos)
-        .navegacao()
-        .selecionada(estado.aba.grupo())
+    if estado.grupo.ha_grupo() {
+        resultados.push((Aba::Grupo, "Grupo de empresas"));
+    }
+    let mut plano = vec![(Aba::Plano, "Plano de contas")];
+    if sessao.concede("financeiro.contador.ver") {
+        plano.push((Aba::Contador, "Contador"));
+    }
+    let grupos = [
+        Grupo::novo("Visão geral", vec![(Aba::Visao, "Visão geral")]),
+        Grupo::novo(
+            "A receber",
+            vec![
+                (Aba::Receber, "Contas a receber"),
+                (Aba::Cobranca, "Cobrança"),
+            ],
+        ),
+        Grupo::novo("A pagar", vec![(Aba::Pagar, "Contas a pagar")]),
+        Grupo::novo(
+            "Caixa e bancos",
+            vec![
+                (Aba::Fluxo, "Movimento"),
+                (Aba::Bancos, "Contas bancárias"),
+                (Aba::Conciliacao, "Conciliação"),
+                (Aba::Cheques, "Cheques"),
+            ],
+        ),
+        Grupo::novo("Resultados", resultados),
+        Grupo::novo("Plano e contador", plano),
+    ];
+    if let Some(nova) = AbasEmGrupos::novas(&grupos, estado.aba)
+        .id_salt("financeiro-abas")
         .mostrar(ui)
     {
-        nova = subabas(g, sessao, estado).first().map(|(a, _)| *a);
-    }
-    let subs = subabas(estado.aba.grupo(), sessao, estado);
-    if subs.len() > 1 {
-        ui.add_space(Espaco::E12);
-        if let Some(a) = Abas::nova(&subs)
-            .selecionada(estado.aba)
-            .id_salt("financeiro-subabas")
-            .mostrar(ui)
-        {
-            nova = Some(a);
-        }
-    }
-    if let Some(nova) = nova.filter(|a| *a != estado.aba) {
         estado.aba = nova;
         estado.carregar(motor, sessao);
     }

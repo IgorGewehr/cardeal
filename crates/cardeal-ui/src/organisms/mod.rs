@@ -1,6 +1,7 @@
 //! Camada 3 (organisms): peças de tela inteiras, montadas só a partir de átomos/moléculas.
 //! `docs/12-ui-ux.md` §7.
 
+mod abas_em_grupos;
 mod agenda_calendario;
 mod agenda_mes;
 mod arvore_hierarquia;
@@ -23,6 +24,7 @@ mod seletor_em_arvore;
 mod seletor_pagamento;
 mod sidebar;
 
+pub use abas_em_grupos::{AbasEmGrupos, Grupo};
 pub use agenda_calendario::{AcaoAgenda, AgendaCalendario, BlocoAgenda, ModoCalendario, TagAgenda};
 pub use agenda_mes::AgendaMes;
 pub use arvore_hierarquia::{ArvoreHierarquia, NoArvore, RespostaArvore};

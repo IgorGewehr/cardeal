@@ -34,8 +34,8 @@ use cardeal_ui::molecules::{
     SecaoExpansivel, SeletorOpcao,
 };
 use cardeal_ui::organisms::{
-    notificar, ColunaGrade, Dialogo, Direcao, FaixaKpi, Grade, LayoutTela, Notificacao, Ordenacao,
-    SeletorEmArvore,
+    notificar, AbasEmGrupos, ColunaGrade, Dialogo, Direcao, FaixaKpi, Grade, Grupo, LayoutTela,
+    Notificacao, Ordenacao, SeletorEmArvore,
 };
 use cardeal_ui::tokens::{Espaco, TemaUi};
 use eframe::egui;
@@ -306,24 +306,42 @@ pub fn mostrar(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut E
             }
         },
         |ui, estado| {
-            let mut abas = vec![
-                (AbaEstoque::Produtos, "Produtos"),
-                (AbaEstoque::Estrutura, "Estrutura"),
-                (AbaEstoque::Precos, "Preços"),
-                (AbaEstoque::Lote, "Alteração em lote"),
-                (AbaEstoque::Analise, "Análise"),
-                (AbaEstoque::Rentabilidade, "Rentabilidade"),
+            // 11 telas em 4 assuntos (o `AbasEmGrupos`, como no Financeiro).
+            let mut movimento = vec![
                 (AbaEstoque::Inventario, "Inventário"),
                 (AbaEstoque::Transferencias, "Transferências"),
             ];
             if estado.filiais.ha_grupo() {
-                abas.push((AbaEstoque::Filiais, "Entre filiais"));
+                movimento.push((AbaEstoque::Filiais, "Entre filiais"));
             }
-            abas.push((AbaEstoque::Validade, "Validade"));
-            abas.push((AbaEstoque::Radar, "Radar de reposição"));
-            if let Some(nova) = Abas::nova(&abas)
-                .navegacao()
-                .selecionada(estado.aba)
+            movimento.push((AbaEstoque::Validade, "Validade"));
+            let grupos = [
+                Grupo::novo(
+                    "Produtos",
+                    vec![
+                        (AbaEstoque::Produtos, "Produtos"),
+                        (AbaEstoque::Estrutura, "Estrutura mercadológica"),
+                    ],
+                ),
+                Grupo::novo(
+                    "Preços",
+                    vec![
+                        (AbaEstoque::Precos, "Preços"),
+                        (AbaEstoque::Lote, "Alteração em lote"),
+                    ],
+                ),
+                Grupo::novo("Movimento", movimento),
+                Grupo::novo(
+                    "Análise",
+                    vec![
+                        (AbaEstoque::Analise, "Giro e curva ABC"),
+                        (AbaEstoque::Rentabilidade, "Rentabilidade"),
+                        (AbaEstoque::Radar, "Radar de reposição"),
+                    ],
+                ),
+            ];
+            if let Some(nova) = AbasEmGrupos::novas(&grupos, estado.aba)
+                .id_salt("estoque-abas")
                 .mostrar(ui)
             {
                 estado.aba = nova;
@@ -515,7 +533,7 @@ fn lista(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut EstadoT
                 ui.add(Rotulo::interface(p.reservado.to_string()));
             });
             row.col(|ui| {
-                ui.add(Rotulo::interface(p.custo_medio.to_string()));
+                ui.add(Rotulo::interface(p.custo_medio.formatar_com_simbolo()));
             });
             row.col(|ui| {
                 // `if let`, não `=`: o closure roda por linha e o `None` das outras apagaria o
@@ -720,7 +738,11 @@ fn dialogo_ver(
         |ui, estado| {
             ui.columns(2, |c| {
                 dado(&mut c[0], "NCM", &p.ncm);
-                dado(&mut c[1], "Custo médio", &p.custo_medio.to_string());
+                dado(
+                    &mut c[1],
+                    "Custo médio",
+                    &p.custo_medio.formatar_com_simbolo(),
+                );
             });
             ui.columns(2, |c| {
                 dado(&mut c[0], "Disponível", &p.disponivel.to_string());

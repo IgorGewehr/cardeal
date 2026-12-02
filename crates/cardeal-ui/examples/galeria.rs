@@ -15,8 +15,8 @@ use cardeal_ui::molecules::{
     Severidade, SituacaoPasso,
 };
 use cardeal_ui::organisms::{
-    notificar, ArvoreHierarquia, ColunaGrade, ColunasDialogo, CondicaoPagamento,
-    DecomposicaoDePreco, Dialogo, Gaveta, Grade, Janela, LinhaDecomposicao, Notificacao,
+    notificar, AbasEmGrupos, ArvoreHierarquia, ColunaGrade, ColunasDialogo, CondicaoPagamento,
+    DecomposicaoDePreco, Dialogo, Gaveta, Grade, Grupo, Janela, LinhaDecomposicao, Notificacao,
     Notificacoes, Ordenacao, Painel, PainelMargem, SeletorEmArvore, SeletorPagamento,
 };
 use cardeal_ui::tokens::{instalar_estilo, instalar_fontes, Espaco, Rubro, Tema, TemaUi};
@@ -615,6 +615,22 @@ impl eframe::App for Galeria {
                 .selecionada(self.aba)
                 .id_salt("abas-navegacao")
                 .mostrar(ui)
+                {
+                    self.aba = n;
+                }
+
+                ui.add_space(Espaco::E12);
+                ui.add(Rotulo::apoio(
+                    "AbasEmGrupos (módulo com muitas telas): grupos no topo, subabas do grupo",
+                ));
+                let grupos = [
+                    Grupo::novo("Visão geral", vec![(0_u8, "Visão geral")]),
+                    Grupo::novo("A receber", vec![(1, "Contas a receber"), (4, "Cobrança")]),
+                    Grupo::novo("Caixa e bancos", vec![(3, "Movimento"), (5, "Conciliação")]),
+                ];
+                if let Some(n) = AbasEmGrupos::novas(&grupos, self.aba)
+                    .id_salt("abas-em-grupos-galeria")
+                    .mostrar(ui)
                 {
                     self.aba = n;
                 }
