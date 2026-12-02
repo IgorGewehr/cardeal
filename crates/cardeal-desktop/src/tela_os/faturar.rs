@@ -71,18 +71,13 @@ pub(super) fn dialogo_faturar(
                 );
                 if nfce && cartao {
                     ui.add_space(Espaco::E4);
-                    ui.horizontal(|ui| {
-                        for (debito, rotulo) in [(false, "Crédito"), (true, "Débito")] {
-                            let b = if estado.faturar_debito == debito {
-                                Botao::primario(rotulo).pequeno()
-                            } else {
-                                Botao::fantasma(rotulo).pequeno()
-                            };
-                            if ui.add(b).clicked() {
-                                estado.faturar_debito = debito;
-                            }
-                        }
-                    });
+                    if let Some(d) = Abas::nova(&[(false, "Crédito"), (true, "Débito")])
+                        .selecionada(estado.faturar_debito)
+                        .id_salt("faturar-cartao")
+                        .mostrar(ui)
+                    {
+                        estado.faturar_debito = d;
+                    }
                 }
             }
         },

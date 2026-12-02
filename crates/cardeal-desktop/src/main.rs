@@ -64,7 +64,7 @@ use cardeal_ui::organisms::{
     notificar, Cartao, Dialogo, ItemComando, ItemSidebar, Janela, Notificacao, Notificacoes,
     PaletaComandos, Sidebar,
 };
-use cardeal_ui::tokens::{instalar_estilo, instalar_fontes, Espaco, Tema, TemaUi};
+use cardeal_ui::tokens::{instalar_estilo, instalar_fontes, Espaco, Tema};
 use eframe::egui;
 
 /// Diretório de dados persistente do app, por plataforma.
@@ -1136,11 +1136,7 @@ impl eframe::App for App {
                     Cartao::novo().mostrar(ui, |ui| {
                         ui.add(Rotulo::titulo_secao("Não foi possível abrir a base"));
                         ui.add_space(Espaco::E8);
-                        ui.add(
-                            Rotulo::interface(erro.clone())
-                                .quebravel()
-                                .cor(ui.cores().negativo),
-                        );
+                        ui.add(cardeal_ui::molecules::MensagemErro::nova(erro.clone()));
                         ui.add_space(Espaco::E16);
                         if ui.add(Botao::primario("Tentar de novo")).clicked() {
                             acao = Acao::TentarNovamente;

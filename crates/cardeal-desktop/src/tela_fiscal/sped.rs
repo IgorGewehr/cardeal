@@ -9,7 +9,7 @@ use cardeal_kernel::{Competencia, Data, Dinheiro, Fuso};
 use cardeal_ui::atoms::{Botao, Caixa, Rotulo};
 use cardeal_ui::molecules::{dado, Campo, SeletorOpcao};
 use cardeal_ui::organisms::{notificar, Notificacao};
-use cardeal_ui::tokens::{Espaco, TemaUi};
+use cardeal_ui::tokens::Espaco;
 use eframe::egui;
 use mod_fiscal::efd::{
     ArquivoEfd, ConfiguracaoDaEfd, ConfiguracaoEfd, ConfigurarEfd, Contabilista, EfdDoMes,
@@ -253,20 +253,12 @@ fn resultado(ui: &mut egui::Ui, f: &FormSped) -> (bool, bool) {
     match &f.gerada {
         None => {}
         Some(Err(e)) => {
-            ui.add(
-                Rotulo::interface(e.clone())
-                    .quebravel()
-                    .cor(ui.cores().negativo),
-            );
+            ui.add(cardeal_ui::molecules::MensagemErro::nova(e.clone()));
         }
         Some(Ok(efd)) => match &efd.arquivo {
             None => {
                 for i in &efd.impedimentos {
-                    ui.add(
-                        Rotulo::interface(i.clone())
-                            .quebravel()
-                            .cor(ui.cores().negativo),
-                    );
+                    ui.add(cardeal_ui::molecules::MensagemErro::nova(i.clone()));
                 }
             }
             Some(a) => {

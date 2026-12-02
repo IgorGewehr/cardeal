@@ -309,11 +309,7 @@ pub fn etiqueta_estado(e: EstadoPedido, atrasado: bool) -> Etiqueta {
 pub fn corpo(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut EstadoPedidos) {
     da_os::painel(ui, motor, sessao, estado);
     if let Some(erro) = &estado.erro {
-        ui.add(
-            Rotulo::interface(erro.clone())
-                .quebravel()
-                .cor(ui.cores().negativo),
-        );
+        ui.add(cardeal_ui::molecules::MensagemErro::nova(erro.clone()));
         ui.add_space(Espaco::E12);
     }
     let hoje = Data::hoje(Fuso::BRASILIA);

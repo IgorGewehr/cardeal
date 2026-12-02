@@ -9,7 +9,7 @@ use cardeal_cliente::{Motor, Sessao};
 use cardeal_kernel::Percentual;
 use cardeal_ui::atoms::{Botao, Caixa, CampoTexto, Rotulo};
 use cardeal_ui::organisms::{notificar, Notificacao};
-use cardeal_ui::tokens::{Espaco, TemaUi};
+use cardeal_ui::tokens::Espaco;
 use eframe::egui;
 use mod_empresa::{DefinirTetoDeDesconto, TetoDeDesconto, TetosDeDesconto};
 
@@ -168,11 +168,7 @@ pub(super) fn secao(
     }
     if let Some(e) = &erro {
         ui.add_space(Espaco::E4);
-        ui.add(
-            Rotulo::interface(e.clone())
-                .quebravel()
-                .cor(ui.cores().negativo),
-        );
+        ui.add(cardeal_ui::molecules::MensagemErro::nova(e.clone()));
     }
     ui.add_space(Espaco::E12);
     let mudou = linhas.iter().any(LinhaTeto::mudou);

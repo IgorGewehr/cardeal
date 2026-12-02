@@ -6,7 +6,7 @@
 use cardeal_cliente::{Motor, Sessao};
 use cardeal_kernel::{Erro, Fuso, Uf};
 use cardeal_ui::atoms::{Botao, Etiqueta, Rotulo, Tom};
-use cardeal_ui::molecules::{dado, Campo, ItemDeLista, SeletorOpcao};
+use cardeal_ui::molecules::{dado, Abas, Campo, ItemDeLista, SeletorOpcao};
 use cardeal_ui::organisms::{notificar, Notificacao, Painel};
 use cardeal_ui::tokens::{Espaco, TemaUi};
 use eframe::egui;
@@ -363,11 +363,7 @@ pub fn definir_ambiente(
 pub fn mostrar(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut EstadoFiscal) {
     let pode_configurar = sessao.concede("fiscal.configurar");
     if let Some(e) = &estado.erro {
-        ui.add(
-            Rotulo::interface(e.clone())
-                .quebravel()
-                .cor(ui.cores().negativo),
-        );
+        ui.add(cardeal_ui::molecules::MensagemErro::nova(e.clone()));
         ui.add_space(Espaco::E12);
     }
     secao_situacao(ui, estado);
@@ -788,18 +784,14 @@ fn secao_nfce(
             "Nas vendas do PDV: ligada, cada venda finalizada vira NFC-e na hora e vai para a SEFAZ em segundo plano — a venda não espera. Sem internet, a nota espera na fila.",
         ));
         ui.add_space(Espaco::E12);
-        ui.horizontal(|ui| {
-            for (valor, rotulo) in [(true, "Emitir a cada venda"), (false, "Não emitir")] {
-                let b = if f.emitir == valor {
-                    Botao::primario(rotulo).pequeno()
-                } else {
-                    Botao::fantasma(rotulo).pequeno()
-                };
-                if ui.add_enabled(pode_configurar, b).clicked() {
-                    f.emitir = valor;
-                }
-            }
-        });
+        if let Some(v) = Abas::nova(&[(true, "Emitir a cada venda"), (false, "Não emitir")])
+            .selecionada(f.emitir)
+            .id_salt("nfce-emitir")
+            .mostrar(ui)
+            .filter(|_| pode_configurar)
+        {
+            f.emitir = v;
+        }
         ui.add_space(Espaco::E12);
         ui.add(Rotulo::sobrelinha("Peças da ordem de serviço"));
         ui.add_space(Espaco::E4);
@@ -811,21 +803,17 @@ fn secao_nfce(
             .quebravel(),
         );
         ui.add_space(Espaco::E4);
-        ui.horizontal(|ui| {
-            for (valor, rotulo) in [
-                (true, "Emitir ao faturar a OS"),
-                (false, "Só quando eu pedir"),
-            ] {
-                let b = if f.emitir_nas_os == valor {
-                    Botao::primario(rotulo).pequeno()
-                } else {
-                    Botao::fantasma(rotulo).pequeno()
-                };
-                if ui.add_enabled(pode_configurar, b).clicked() {
-                    f.emitir_nas_os = valor;
-                }
-            }
-        });
+        if let Some(v) = Abas::nova(&[
+            (true, "Emitir ao faturar a OS"),
+            (false, "Só quando eu pedir"),
+        ])
+        .selecionada(f.emitir_nas_os)
+        .id_salt("nfce-nas-os")
+        .mostrar(ui)
+        .filter(|_| pode_configurar)
+        {
+            f.emitir_nas_os = v;
+        }
         ui.add_space(Espaco::E12);
         ui.columns(2, |c| {
             c[0].add(
@@ -892,26 +880,20 @@ fn secao_conexao(
         ui.add_space(Espaco::E12);
         ui.add(Rotulo::sobrelinha("Ambiente"));
         ui.add_space(Espaco::E4);
-        ui.horizontal(|ui| {
-            for (ambiente, rotulo) in [
-                (AmbienteFiscal::Homologacao, "Homologação"),
-                (AmbienteFiscal::Producao, "Produção"),
-            ] {
-                let b = if ambiente == atual {
-                    Botao::primario(rotulo).pequeno()
-                } else {
-                    Botao::fantasma(rotulo).pequeno()
-                };
-                if ui.add_enabled(pode_configurar, b).clicked() && ambiente != atual {
-                    match definir_ambiente(motor, sessao, estado, ambiente) {
-                        Ok(()) => {
-                            notificar(ui.ctx(), Notificacao::sucesso("Ambiente fiscal trocado"))
-                        }
-                        Err(e) => notificar(ui.ctx(), Notificacao::erro(e.mensagem)),
-                    }
-                }
+        if let Some(ambiente) = Abas::nova(&[
+            (AmbienteFiscal::Homologacao, "Homologação"),
+            (AmbienteFiscal::Producao, "Produção"),
+        ])
+        .selecionada(atual)
+        .id_salt("fiscal-ambiente")
+        .mostrar(ui)
+        .filter(|a| pode_configurar && *a != atual)
+        {
+            match definir_ambiente(motor, sessao, estado, ambiente) {
+                Ok(()) => notificar(ui.ctx(), Notificacao::sucesso("Ambiente fiscal trocado")),
+                Err(e) => notificar(ui.ctx(), Notificacao::erro(e.mensagem)),
             }
-        });
+        }
         ui.add_space(Espaco::E4);
         ui.add(Rotulo::apoio(
             "Em homologação as notas não têm valor fiscal. Passe para produção depois de emitir notas de teste.",

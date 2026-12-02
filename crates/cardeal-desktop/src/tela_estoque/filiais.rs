@@ -541,11 +541,9 @@ fn acoes(
                 return;
             }
             SituacaoDaNota::Rejeitada(motivo) => {
-                ui.add(
-                    Rotulo::interface(format!("NF-e rejeitada: {motivo}"))
-                        .quebravel()
-                        .cor(ui.cores().negativo),
-                );
+                ui.add(cardeal_ui::molecules::MensagemErro::nova(format!(
+                    "NF-e rejeitada: {motivo}"
+                )));
                 ui.add_space(Espaco::E4);
                 if ui
                     .add(Botao::secundario("Emitir NF-e de novo").pequeno())

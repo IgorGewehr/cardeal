@@ -319,11 +319,7 @@ fn dados(
     match &estado.dfc_mensal.dados {
         Some(Ok(d)) => Some(d.clone()),
         Some(Err(e)) => {
-            ui.add(
-                Rotulo::interface(e.clone())
-                    .quebravel()
-                    .cor(ui.cores().negativo),
-            );
+            ui.add(cardeal_ui::molecules::MensagemErro::nova(e.clone()));
             None
         }
         None => {

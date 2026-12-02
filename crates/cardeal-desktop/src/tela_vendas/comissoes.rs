@@ -183,11 +183,7 @@ fn corpo(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, c: &mut EstadoComiss
     }
     ui.add_space(Espaco::E8);
     if let Some(erro) = &c.erro {
-        ui.add(
-            Rotulo::interface(erro.clone())
-                .quebravel()
-                .cor(ui.cores().negativo),
-        );
+        ui.add(cardeal_ui::molecules::MensagemErro::nova(erro.clone()));
         return;
     }
 
@@ -301,14 +297,10 @@ fn pagamento(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, c: &mut EstadoCo
         ));
         ui.add_space(Espaco::E8);
         if c.contas.is_empty() {
-            ui.add(
-                Rotulo::interface(
-                    "Sem acesso às contas de caixa e banco: peça a permissão de ver contas \
+            ui.add(cardeal_ui::molecules::MensagemErro::nova(
+                "Sem acesso às contas de caixa e banco: peça a permissão de ver contas \
                      bancárias no Financeiro.",
-                )
-                .quebravel()
-                .cor(ui.cores().negativo),
-            );
+            ));
             return;
         }
         let opcoes: Vec<(Id, String)> = c

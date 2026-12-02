@@ -153,11 +153,7 @@ pub(super) fn aba(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, e: &mut Est
     });
     ui.add_space(Espaco::E12);
     if let Some(erro) = &e.erro {
-        ui.add(
-            Rotulo::interface(erro.clone())
-                .quebravel()
-                .cor(ui.cores().negativo),
-        );
+        ui.add(cardeal_ui::molecules::MensagemErro::nova(erro.clone()));
         return;
     }
 

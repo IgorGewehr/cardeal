@@ -49,11 +49,7 @@ pub(super) fn mostrar(
     let curva = match curva {
         Ok(c) => c,
         Err(e) => {
-            ui.add(
-                Rotulo::interface(e.clone())
-                    .quebravel()
-                    .cor(ui.cores().negativo),
-            );
+            ui.add(cardeal_ui::molecules::MensagemErro::nova(e.clone()));
             return None;
         }
     };

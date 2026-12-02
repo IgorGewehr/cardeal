@@ -13,7 +13,7 @@ use cardeal_ui::molecules::{
     dado, Campo, EstadoVazio, Mascara, OpcaoBusca, SeletorBusca, SeletorOpcao,
 };
 use cardeal_ui::organisms::{notificar, ColunaGrade, Dialogo, Grade, Notificacao, Painel};
-use cardeal_ui::tokens::{Espaco, TemaUi};
+use cardeal_ui::tokens::Espaco;
 use eframe::egui;
 use mod_clientes::ItemPessoa;
 use mod_compras::cotacao::{Comparativo, CotacaoSalva, ResumoCotacao};
@@ -329,11 +329,7 @@ fn etiqueta(e: EstadoCotacao) -> Etiqueta {
 /// O miolo da aba.
 pub fn corpo(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut EstadoCotacoes) {
     if let Some(erro) = &estado.erro {
-        ui.add(
-            Rotulo::interface(erro.clone())
-                .quebravel()
-                .cor(ui.cores().negativo),
-        );
+        ui.add(cardeal_ui::molecules::MensagemErro::nova(erro.clone()));
         ui.add_space(Espaco::E12);
     }
     ui.horizontal(|ui| {

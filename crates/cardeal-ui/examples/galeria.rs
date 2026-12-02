@@ -635,6 +635,11 @@ impl eframe::App for Galeria {
                     self.aba = n;
                 }
 
+                ui.add_space(Espaco::E12);
+                ui.add(cardeal_ui::molecules::MensagemErro::nova(
+                    "MensagemErro: a consulta falhou — tente de novo (F5).",
+                ));
+
                 ui.add_space(Espaco::E24);
                 ui.add(Rotulo::titulo_secao("Etiquetas de estado"));
                 ui.horizontal_wrapped(|ui| {

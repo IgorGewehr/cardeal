@@ -221,11 +221,7 @@ pub fn abrir_novo(estado: &mut EstadoOrcamentos) {
 /// Desenha o miolo da aba: KPIs + filtros + grade.
 pub fn corpo(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut EstadoOrcamentos) {
     if let Some(erro) = &estado.erro {
-        ui.add(
-            Rotulo::interface(erro.clone())
-                .quebravel()
-                .cor(ui.cores().negativo),
-        );
+        ui.add(cardeal_ui::molecules::MensagemErro::nova(erro.clone()));
         ui.add_space(Espaco::E12);
     }
 

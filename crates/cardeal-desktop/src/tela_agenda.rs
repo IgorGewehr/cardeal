@@ -15,7 +15,7 @@ use cardeal_ui::organisms::{
     notificar, AcaoAgenda, AgendaCalendario, AgendaMes, BlocoAgenda, Dialogo, LayoutTela,
     ModoCalendario, Notificacao, TagAgenda,
 };
-use cardeal_ui::tokens::{Espaco, TemaUi};
+use cardeal_ui::tokens::Espaco;
 use eframe::egui;
 use mod_agenda::{
     CancelarCompromisso, Compromisso, CompromissosNoPeriodo, ConcluirCompromisso,
@@ -190,11 +190,7 @@ pub fn mostrar(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut E
             barra_controles(ui, motor, sessao, estado);
             ui.add_space(Espaco::E12);
             if let Some(e) = &estado.erro {
-                ui.add(
-                    Rotulo::interface(e.clone())
-                        .quebravel()
-                        .cor(ui.cores().negativo),
-                );
+                ui.add(cardeal_ui::molecules::MensagemErro::nova(e.clone()));
                 ui.add_space(Espaco::E8);
             }
 

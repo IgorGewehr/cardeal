@@ -12,7 +12,6 @@ use mod_estoque::{
 /// Abre um motor real (SQLite em arquivo temporário) com o admin logado, cria cliente,
 /// produto, local e 5 unidades em estoque, e abre uma OS. Devolve o que os testes usam.
 struct Cenario {
-    _arquivo: tempfile::NamedTempFile,
     motor: Motor,
     sessao: Sessao,
     ctx: egui::Context,
@@ -20,13 +19,15 @@ struct Cenario {
     os: Id,
     produto: Id,
     grupo: Id,
+    /// Por último: a pasta do banco só some depois de o motor fechar (ver `testes_comum`).
+    _pasta: tempfile::TempDir,
 }
 
 fn cenario() -> Cenario {
     let crate::testes_comum::MotorDeTeste {
-        _arquivo: arquivo,
         motor,
         sessao,
+        _pasta: pasta,
     } = crate::testes_comum::motor_de_teste();
 
     let cliente: ClienteCriado = motor
@@ -122,7 +123,7 @@ fn cenario() -> Cenario {
     let mut estado = EstadoTelaOs::default();
     estado.carregar(&motor, &sessao);
     Cenario {
-        _arquivo: arquivo,
+        _pasta: pasta,
         motor,
         sessao,
         ctx: egui::Context::default(),

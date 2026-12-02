@@ -119,11 +119,7 @@ pub(super) fn painel_simples(
     let r = match &estado.simples {
         Some(Ok(r)) => r.clone(),
         Some(Err(e)) => {
-            ui.add(
-                Rotulo::interface(e.clone())
-                    .quebravel()
-                    .cor(ui.cores().negativo),
-            );
+            ui.add(cardeal_ui::molecules::MensagemErro::nova(e.clone()));
             return;
         }
         None => {

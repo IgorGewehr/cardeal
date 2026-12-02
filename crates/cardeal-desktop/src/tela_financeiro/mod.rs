@@ -576,11 +576,7 @@ pub fn mostrar(
             ui.add_space(Espaco::E16);
 
             if let Some(erro) = &estado.erro {
-                ui.add(
-                    Rotulo::interface(erro.clone())
-                        .quebravel()
-                        .cor(ui.cores().negativo),
-                );
+                ui.add(cardeal_ui::molecules::MensagemErro::nova(erro.clone()));
                 ui.add_space(Espaco::E12);
             }
             match estado.aba {

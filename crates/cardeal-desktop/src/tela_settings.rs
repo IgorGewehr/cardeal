@@ -170,11 +170,7 @@ pub fn mostrar(
             ui.add_space(Espaco::E16);
 
             if let Some(e) = &estado.erro {
-                ui.add(
-                    Rotulo::interface(e.clone())
-                        .quebravel()
-                        .cor(ui.cores().negativo),
-                );
+                ui.add(cardeal_ui::molecules::MensagemErro::nova(e.clone()));
                 ui.add_space(Espaco::E12);
             }
             match estado.aba {
@@ -514,11 +510,7 @@ fn secao_backup(ui: &mut egui::Ui, sessao: &Sessao, restauracao: &mut EstadoRest
                 .unwrap_or("nenhuma nesta sessão (a base não mudou desde a anterior)"),
         );
         if let Some(e) = &situacao.erro {
-            ui.add(
-                Rotulo::interface(e.clone())
-                    .quebravel()
-                    .cor(ui.cores().negativo),
-            );
+            ui.add(cardeal_ui::molecules::MensagemErro::nova(e.clone()));
         }
         if let Some(livre) = situacao.pouco_espaco {
             ui.add(

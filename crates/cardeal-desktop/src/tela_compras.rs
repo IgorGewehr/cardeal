@@ -455,11 +455,7 @@ pub fn mostrar(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut E
                 }
                 AbaCompras::Notas => {
                     if let Some(erro) = &estado.erro {
-                        ui.add(
-                            Rotulo::interface(erro.clone())
-                                .quebravel()
-                                .cor(ui.cores().negativo),
-                        );
+                        ui.add(cardeal_ui::molecules::MensagemErro::nova(erro.clone()));
                         ui.add_space(Espaco::E12);
                     }
                     notas_na_sefaz(ui, motor, sessao, estado);

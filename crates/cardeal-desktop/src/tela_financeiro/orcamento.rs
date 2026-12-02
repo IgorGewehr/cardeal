@@ -73,11 +73,7 @@ pub(super) fn painel_orcamento(
     let o = match &estado.orcamento {
         Some(Ok(o)) => o.clone(),
         Some(Err(e)) => {
-            ui.add(
-                Rotulo::interface(e.clone())
-                    .quebravel()
-                    .cor(ui.cores().negativo),
-            );
+            ui.add(cardeal_ui::molecules::MensagemErro::nova(e.clone()));
             return;
         }
         None => {

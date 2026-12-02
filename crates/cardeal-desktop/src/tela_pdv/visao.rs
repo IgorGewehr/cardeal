@@ -126,11 +126,7 @@ pub(super) fn aviso_erro(ui: &mut egui::Ui, estado: &EstadoTelaPdv) {
         .realce(Tom::Negativo)
         .compacto()
         .mostrar(ui, |ui| {
-            ui.add(
-                Rotulo::interface(e.clone())
-                    .quebravel()
-                    .cor(ui.cores().negativo),
-            );
+            ui.add(cardeal_ui::molecules::MensagemErro::nova(e.clone()));
         });
     ui.add_space(Espaco::E12);
 }
