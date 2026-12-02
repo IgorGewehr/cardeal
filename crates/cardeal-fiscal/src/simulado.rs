@@ -28,6 +28,8 @@ struct Distribuicao {
     /// As manifestações registradas (chave, evento).
     manifestadas: HashSet<(String, &'static str)>,
     consumo_indevido: bool,
+    /// O ultNSU que o 656 informa (o que outro sistema já recebeu).
+    nsu_do_656: Nsu,
 }
 
 /// Um adaptador fiscal em memória: o teste semeia notas com [`Self::semear`] (e resumos, com
@@ -107,6 +109,13 @@ impl FiscalSimulado {
     /// Faz a distribuição responder 656 (consumo indevido), ou voltar ao normal.
     pub fn simular_consumo_indevido(&self, sim: bool) {
         travar(&self.dfe).consumo_indevido = sim;
+    }
+
+    /// O 656 de quem chega depois de outro sistema: "deve ser utilizado o ultNSU" — `nsu`.
+    pub fn simular_consumo_indevido_com_nsu(&self, nsu: Nsu) {
+        let mut d = travar(&self.dfe);
+        d.consumo_indevido = true;
+        d.nsu_do_656 = nsu;
     }
 
     /// Programa o retorno da próxima emissão (fila). Um retorno `Processando`/`Erro` com
@@ -400,7 +409,9 @@ impl PortaFiscal for FiscalSimulado {
         if d.consumo_indevido {
             return Ok(PaginaDfe {
                 consumo_indevido: true,
-                ..PaginaDfe::default()
+                ultimo_nsu: d.nsu_do_656,
+                maior_nsu: d.nsu_do_656,
+                documentos: Vec::new(),
             });
         }
         let maior = d

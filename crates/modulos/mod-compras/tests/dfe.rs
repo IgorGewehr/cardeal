@@ -452,6 +452,28 @@ fn nota_lancada_que_o_fornecedor_cancela_vira_aviso() {
 }
 
 #[test]
+fn o_656_com_ult_nsu_faz_a_busca_continuar_de_onde_a_sefaz_manda() {
+    let m = Mundo::novo(AmbienteFiscal::Producao);
+    // Outro sistema já recebeu até o NSU 5: pedir do zero dá 656 com o ultNSU 5.
+    semear_nota(&m.sim, 1, &chave('8'), CNPJ_EMPRESA);
+    semear_nota(&m.sim, 6, &chave('9'), CNPJ_EMPRESA);
+    m.sim
+        .simular_consumo_indevido_com_nsu(cardeal_fiscal::Nsu(5));
+    let r = m.buscar().unwrap();
+    assert!(
+        r.contains("já tinham sido entregues a outro sistema"),
+        "{r}"
+    );
+    assert_eq!(m.situacao().ultimo_nsu, 5);
+    // Na hora seguinte, parte do 5: só a nota do NSU 6 chega.
+    m.sim.simular_consumo_indevido(false);
+    m.ja_pode();
+    m.buscar().unwrap();
+    assert_eq!(m.situacao().ultimo_nsu, 6);
+    assert_eq!(m.lancadas().len(), 1);
+}
+
+#[test]
 fn consumo_indevido_e_api_fora_do_ar_nao_andam_o_nsu() {
     let m = Mundo::novo(AmbienteFiscal::Producao);
     semear_nota(&m.sim, 1, &chave('8'), CNPJ_EMPRESA);

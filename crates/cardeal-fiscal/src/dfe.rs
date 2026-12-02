@@ -46,7 +46,9 @@ pub struct DocumentoDfe {
 /// Uma página da distribuição (até 50 documentos).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PaginaDfe {
-    /// A SEFAZ barrou por consulta repetida (656): esperar uma hora. Os NSUs não valem.
+    /// A SEFAZ barrou por consulta repetida (656): esperar uma hora. Os documentos não vêm;
+    /// `ultimo_nsu`, se veio, é o último que a SEFAZ já entregou ao CNPJ (a outro sistema, por
+    /// exemplo) — o próximo pedido tem de partir dele.
     pub consumo_indevido: bool,
     /// O último NSU pesquisado — o próximo pedido parte dele.
     pub ultimo_nsu: Nsu,

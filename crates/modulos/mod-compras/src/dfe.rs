@@ -1091,6 +1091,18 @@ pub(crate) mod sqlite {
             if pagina.consumo_indevido {
                 r.avisos
                     .push("a SEFAZ pediu uma hora de espera (consumo indevido)".into());
+                // Outro sistema já recebeu as notas deste CNPJ até esse NSU: a SEFAZ só aceita
+                // continuar dele. As de antes ficaram com aquele sistema.
+                let ultimo = pagina.ultimo_nsu.0;
+                if ultimo > nsu {
+                    x.escrever(move |uow, _| {
+                        avancar_nsu(uow.conexao(), empresa, ambiente, ultimo)
+                    })?;
+                    r.avisos.push(format!(
+                        "as notas até o NSU {ultimo} já tinham sido entregues a outro sistema; \
+                         a busca continua dali na próxima hora"
+                    ));
+                }
                 return Ok((x.agora.mais_segundos(UMA_HORA), None));
             }
             for doc in &pagina.documentos {

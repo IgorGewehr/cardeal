@@ -779,10 +779,16 @@ impl RespostaDfe {
                         .collect(),
                 })
             }
-            "consumo_indevido" => Ok(PaginaDfe {
-                consumo_indevido: true,
-                ..PaginaDfe::default()
-            }),
+            // O 656 traz o ultNSU que a SEFAZ já entregou ("deve ser utilizado o ultNSU").
+            "consumo_indevido" => {
+                let ultimo = nsu(&self.ult_nsu).unwrap_or_default();
+                Ok(PaginaDfe {
+                    consumo_indevido: true,
+                    ultimo_nsu: ultimo,
+                    maior_nsu: nsu(&self.max_nsu).unwrap_or(ultimo),
+                    documentos: Vec::new(),
+                })
+            }
             "rejeitado" => Err(ErroFiscal::ApiFiscalRecusou(format!(
                 "a SEFAZ recusou a consulta das notas recebidas ({}): {}",
                 self.codigo_status, self.motivo_status
@@ -1314,12 +1320,14 @@ mod testes {
             pagina(r#"{"status":"erro","codigoStatus":"ERR"}"#).unwrap_err(),
             ErroFiscal::ServicoIndisponivel
         );
-        // 656: a página diz "espere".
-        assert!(
-            pagina(r#"{"status":"consumo_indevido","codigoStatus":"656"}"#)
-                .unwrap()
-                .consumo_indevido
-        );
+        // 656: a página diz "espere" — e traz o ultNSU que a SEFAZ já entregou, se veio.
+        let p = pagina(r#"{"status":"consumo_indevido","codigoStatus":"656"}"#).unwrap();
+        assert!(p.consumo_indevido && p.ultimo_nsu == Nsu(0));
+        let p = pagina(
+            r#"{"status":"consumo_indevido","codigoStatus":"656","ultNSU":"000000000000042","maxNSU":"000000000000050"}"#,
+        )
+        .unwrap();
+        assert_eq!((p.ultimo_nsu, p.maior_nsu), (Nsu(42), Nsu(50)));
         // Recusa da SEFAZ: o motivo vai para a tela.
         let ErroFiscal::ApiFiscalRecusou(m) = pagina(
             r#"{"status":"rejeitado","codigoStatus":"593","motivoStatus":"CNPJ-Base difere"}"#,
