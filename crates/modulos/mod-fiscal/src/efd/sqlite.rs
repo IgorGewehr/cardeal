@@ -36,9 +36,39 @@ pub(super) fn configuracao(
         || Ok(ConfiguracaoEfd::default()),
         |d| {
             postcard::from_bytes(&d)
+                .or_else(|_| {
+                    // Gravada antes de `simples_obrigado` (2026-12-02): o postcard não tolera
+                    // campo a menos — lê o formato antigo e completa.
+                    postcard::from_bytes::<ConfiguracaoEfdAntiga>(&d).map(Into::into)
+                })
                 .map_err(|e| Erro::novo(CodigoErro::FALHA_INTERNA, e.to_string()))
         },
     )
+}
+
+/// A configuração como era gravada antes de `simples_obrigado`.
+#[derive(serde::Deserialize)]
+pub(super) struct ConfiguracaoEfdAntiga {
+    perfil: super::PerfilEfd,
+    industrial: bool,
+    classificacao_industrial: String,
+    contabilista: super::Contabilista,
+    codigo_receita: String,
+    dia_vencimento: u32,
+}
+
+impl From<ConfiguracaoEfdAntiga> for ConfiguracaoEfd {
+    fn from(a: ConfiguracaoEfdAntiga) -> Self {
+        Self {
+            perfil: a.perfil,
+            industrial: a.industrial,
+            classificacao_industrial: a.classificacao_industrial,
+            contabilista: a.contabilista,
+            codigo_receita: a.codigo_receita,
+            dia_vencimento: a.dia_vencimento,
+            simples_obrigado: false,
+        }
+    }
 }
 
 pub(super) fn configurar(
@@ -118,9 +148,10 @@ pub(super) fn registrar(
 }
 
 pub(super) fn gerar(cmd: &GerarEfd, ctx: &Ctx, c: &Connection) -> Resultado<EfdDoMes> {
-    // O regime antes de tudo: a empresa do Simples não tem o que configurar.
+    // O regime antes de tudo: a empresa do Simples só gera quando marcou que a UF a obriga.
     let regime = mod_empresa::sql::dados(c, ctx.empresa)?.regime;
-    if !matches!(regime.as_str(), "LucroPresumido" | "LucroReal") {
+    let normal = matches!(regime.as_str(), "LucroPresumido" | "LucroReal");
+    if !normal && !configuracao(c, ctx.empresa)?.simples_obrigado {
         return Ok(EfdDoMes {
             arquivo: None,
             impedimentos: vec![super::EFD_DISPENSADA.to_owned()],

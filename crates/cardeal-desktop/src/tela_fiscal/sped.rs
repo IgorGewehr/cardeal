@@ -1,8 +1,8 @@
 //! Configurações › Fiscal › **SPED (EFD ICMS/IPI)**: o que o arquivo pede e o cadastro não tem
 //! (o contabilista, o perfil, a atividade, o código de receita e o vencimento do ICMS) e a
 //! geração do mês — o arquivo para o contador validar e transmitir pelo PVA, e o registro da
-//! apuração, cujo saldo credor abre o mês seguinte. Só para o regime normal: o Simples é
-//! dispensado.
+//! apuração, cujo saldo credor abre o mês seguinte. O regime normal sempre; o Simples, quando a
+//! UF o obriga (a marca na configuração).
 
 use cardeal_cliente::{Motor, Sessao};
 use cardeal_kernel::{Competencia, Data, Dinheiro, Fuso};
@@ -25,6 +25,8 @@ pub struct FormSped {
     pub contabilista: Contabilista,
     pub codigo_receita: String,
     pub dia: String,
+    /// Empresa do Simples que a SEFAZ da UF obriga à EFD.
+    pub simples_obrigado: bool,
     /// O mês a gerar (o anterior, de início).
     pub mes: Competencia,
     pub substituta: bool,
@@ -43,6 +45,7 @@ impl Default for FormSped {
             contabilista: Contabilista::default(),
             codigo_receita: String::new(),
             dia: String::new(),
+            simples_obrigado: false,
             mes: Data::hoje(Fuso::BRASILIA).competencia().anterior(),
             substituta: false,
             saldo: String::new(),
@@ -65,6 +68,7 @@ impl FormSped {
         self.classificacao = c.classificacao_industrial;
         self.contabilista = c.contabilista;
         self.codigo_receita = c.codigo_receita;
+        self.simples_obrigado = c.simples_obrigado;
         self.dia = if c.dia_vencimento == 0 {
             String::new()
         } else {
@@ -90,6 +94,7 @@ impl FormSped {
             contabilista: self.contabilista.clone(),
             codigo_receita: self.codigo_receita.trim().to_owned(),
             dia_vencimento: dia,
+            simples_obrigado: self.simples_obrigado,
         })
     }
 }
@@ -164,6 +169,19 @@ pub fn registrar(motor: &Motor, sessao: &Sessao, f: &FormSped) -> Result<(), Str
 }
 
 fn campos_da_configuracao(ui: &mut egui::Ui, f: &mut FormSped) {
+    ui.add(cardeal_ui::atoms::Caixa::nova(
+        &mut f.simples_obrigado,
+        "Sou do Simples Nacional e a SEFAZ da minha UF me obriga a entregar a EFD",
+    ));
+    ui.add_space(Espaco::E4);
+    ui.add(
+        Rotulo::apoio(
+            "No Simples, as saídas vão com o CSOSN da nota e as entradas sem crédito de ICMS; a \
+             apuração sai zerada. O perfil costuma ser B ou C — confira com o contador.",
+        )
+        .quebravel(),
+    );
+    ui.add_space(Espaco::E12);
     let c = &mut f.contabilista;
     ui.columns(2, |col| {
         SeletorOpcao::novo("Perfil (o da SEFAZ da UF)", &mut f.perfil)
@@ -316,7 +334,7 @@ pub fn secao(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, f: &mut FormSped
             "SPED — EFD ICMS/IPI",
             "O arquivo do mês para o contador validar e transmitir pelo PVA da Receita: as \
              notas emitidas, as compras que entraram e a apuração do ICMS. Só o regime normal \
-             (Lucro Presumido ou Real) entrega — o Simples Nacional é dispensado. O inventário \
+             (Lucro Presumido ou Real) entrega; o Simples, só onde a SEFAZ da UF obriga (marque abaixo). O inventário \
              de dezembro (bloco H, na EFD de fevereiro) fica com o contador.",
         ));
         ui.add_space(Espaco::E12);

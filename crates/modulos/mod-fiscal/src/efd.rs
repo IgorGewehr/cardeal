@@ -14,7 +14,13 @@
 //! - B, D, G, H e K sem movimento; o 1010 com tudo "N"; o bloco 9 com a contagem.
 //!
 //! Decisões (o contador confere):
-//! - **Só regime normal.** O Simples Nacional é dispensado da EFD ICMS/IPI; a geração recusa.
+//! - **Regime normal sempre; Simples só quando a UF obriga** (`ConfiguracaoEfd::simples_obrigado`
+//!   — os estados que obrigaram até o 1º trimestre de 2014 seguem obrigando, Guia Prático 3.2.4
+//!   cap. I seção 2). No Simples (Guia 3.2.4, C170 campo 10 e C100 "IMPORTANTE"): as saídas levam o
+//!   **CSOSN** da nota no `CST_ICMS` e o ICMS próprio zerado; as entradas levam o CST **da ótica de
+//!   quem compra** (x60 com ST retido, x90 nos demais — o CSOSN do fornecedor não serve) e base,
+//!   alíquota e ICMS zerados (o Simples não credita); o `IND_ATIV` é "1" e a apuração (E110) sai
+//!   zerada.
 //! - **Entrada pela ótica de quem compra:** o CFOP vira o de entrada (5102 → 1102, 5405 → 1403,
 //!   6xxx → 2xxx; na indústria, 1101/1401), o CSOSN do fornecedor do Simples vira CST 090 (500 →
 //!   060), e o crédito é o ICMS destacado (ou o `vCredICMSSN` do CSOSN 101). O item vai com o
@@ -41,9 +47,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::ModeloFiscal;
 
-/// Por que a empresa não gera a EFD ICMS/IPI: não é do regime normal.
-pub const EFD_DISPENSADA: &str = "A empresa é do Simples Nacional (ou MEI), que é dispensado da \
-                                  EFD ICMS/IPI — confirme com o contador.";
+/// Por que a empresa não gera a EFD ICMS/IPI: é do Simples e não marcou que a UF a obriga.
+pub const EFD_DISPENSADA: &str =
+    "A empresa é do Simples Nacional (ou MEI), em geral dispensado da \
+                                  EFD ICMS/IPI. Se a SEFAZ da sua UF obriga (SC, por exemplo, \
+                                  para muitos), marque em Configurações › Fiscal › SPED — e \
+                                  confirme com o contador.";
 
 /// O perfil de apresentação (definido pela SEFAZ da UF).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -113,6 +122,9 @@ pub struct ConfiguracaoEfd {
     pub codigo_receita: String,
     /// O dia do vencimento do ICMS no mês seguinte (0 = não informado).
     pub dia_vencimento: u32,
+    /// Empresa do Simples que a SEFAZ da UF obriga à EFD (o regime normal entrega sempre).
+    #[serde(default)]
+    pub simples_obrigado: bool,
 }
 
 fn digitos(s: &str) -> String {
@@ -253,13 +265,28 @@ pub struct ArquivoEfd {
 }
 
 impl ArquivoEfd {
-    /// O arquivo como o PVA o lê: ISO-8859-1 (o que não cabe vira `?`).
+    /// O arquivo como o PVA o lê: ISO-8859-1. O que não cabe é transliterado (aspas curvas,
+    /// travessão, reticências) ou perde o sinal diacrítico ("ƒ" → "f"); sem equivalente, sai.
     #[must_use]
     pub fn em_latin1(&self) -> Vec<u8> {
-        self.texto
-            .chars()
-            .map(|c| u8::try_from(u32::from(c)).unwrap_or(b'?'))
-            .collect()
+        let mut v = Vec::with_capacity(self.texto.len());
+        for c in self.texto.chars() {
+            if let Ok(b) = u8::try_from(u32::from(c)) {
+                v.push(b);
+                continue;
+            }
+            match c {
+                '‘' | '’' | '‚' | '′' => v.push(b'\''),
+                '“' | '”' | '„' | '″' => v.push(b'"'),
+                '–' | '—' | '−' => v.push(b'-'),
+                '…' => v.extend_from_slice(b"..."),
+                _ => {
+                    let base = cardeal_kernel::texto::sem_acentos(&c.to_string());
+                    v.extend(base.chars().filter_map(|b| u8::try_from(u32::from(b)).ok()));
+                }
+            }
+        }
+        v
     }
 }
 
@@ -375,6 +402,9 @@ struct Escriturado {
     aliquota: Option<Percentual>,
     base: Dinheiro,
     icms: Dinheiro,
+    base_st: Dinheiro,
+    aliquota_st: Option<Percentual>,
+    st: Dinheiro,
 }
 
 fn somar(analiticos: &mut Analiticos, item: &ItemXml, e: &Escriturado) {
@@ -387,8 +417,8 @@ fn somar(analiticos: &mut Analiticos, item: &ItemXml, e: &Escriturado) {
     a.operacao += item.valor_da_operacao();
     a.base += e.base;
     a.icms += e.icms;
-    a.base_st += item.base_st;
-    a.st += item.st;
+    a.base_st += e.base_st;
+    a.st += e.st;
     a.ipi += item.ipi;
     if (e.cst.ends_with("20") || e.cst.ends_with("70")) && e.base.e_positivo() {
         a.reducao += (item.valor - item.desconto + item.despesas - e.base).nao_negativo();
@@ -447,9 +477,30 @@ fn cst_com_credito(cst: &str) -> bool {
     )
 }
 
-fn escriturar_entrada(item: &ItemXml, industrial: bool) -> Escriturado {
-    let cst = cst_do_item(item);
+/// A mercadoria veio com o ICMS retido por substituição (pelo CST ou pelo CSOSN do fornecedor).
+fn com_st_retido(item: &ItemXml) -> bool {
+    let cst = item.cst_icms.as_deref().unwrap_or_default();
+    matches!(cst, "10" | "30" | "60" | "70")
+        || matches!(item.csosn.as_deref(), Some("201" | "202" | "203" | "500"))
+}
+
+fn escriturar_entrada(item: &ItemXml, industrial: bool, simples: bool) -> Escriturado {
     let cfop = cfop_de_entrada(&item.cfop, industrial);
+    if simples {
+        // Quem é do Simples não credita: o CST da ótica dele e o imposto zerado.
+        let cst = if com_st_retido(item) { "60" } else { "90" };
+        return Escriturado {
+            cst: format!("{}{cst}", item.origem),
+            cfop,
+            aliquota: None,
+            base: Dinheiro::ZERO,
+            icms: Dinheiro::ZERO,
+            base_st: Dinheiro::ZERO,
+            aliquota_st: None,
+            st: Dinheiro::ZERO,
+        };
+    }
+    let cst = cst_do_item(item);
     let (aliquota, base, icms) = if item.cst_icms.is_some() {
         if cst_com_credito(&cst) && item.icms.e_positivo() {
             (item.aliquota_icms, item.base_icms, item.icms)
@@ -471,22 +522,48 @@ fn escriturar_entrada(item: &ItemXml, industrial: bool) -> Escriturado {
         aliquota,
         base,
         icms,
+        base_st: item.base_st,
+        aliquota_st: item.aliquota_st,
+        st: item.st,
     }
 }
 
-fn escriturar_propria(item: &ItemXml) -> Escriturado {
+fn escriturar_propria(item: &ItemXml, simples: bool) -> Escriturado {
+    if simples {
+        // Saída do Simples: o CSOSN da nota (Tabela B, 3 dígitos) e o ICMS próprio zerado — o
+        // imposto vai no DAS, não na apuração. O ST retido pela empresa continua.
+        return Escriturado {
+            cst: item
+                .csosn
+                .clone()
+                .filter(|c| c.len() == 3)
+                .unwrap_or_else(|| "102".to_owned()),
+            cfop: digitos(&item.cfop),
+            aliquota: None,
+            base: Dinheiro::ZERO,
+            icms: Dinheiro::ZERO,
+            base_st: item.base_st,
+            aliquota_st: item.aliquota_st,
+            st: item.st,
+        };
+    }
     Escriturado {
         cst: cst_do_item(item),
         cfop: digitos(&item.cfop),
         aliquota: item.aliquota_icms.filter(|_| item.icms.e_positivo()),
         base: item.base_icms,
         icms: item.icms,
+        base_st: item.base_st,
+        aliquota_st: item.aliquota_st,
+        st: item.st,
     }
 }
 
 /// O que o bloco C acumula para o bloco 0 e o E.
 #[derive(Default)]
 struct Acumulado {
+    /// A empresa é do Simples (CSOSN nas saídas, sem crédito nas entradas).
+    simples: bool,
     participantes: BTreeMap<String, ParticipanteXml>,
     itens: BTreeMap<String, ItemDoCadastro>,
     debitos: Dinheiro,
@@ -617,9 +694,9 @@ fn c170(item: &ItemXml, cadastro: &ItemDoCadastro, e: &Escriturado) -> Vec<Strin
         valor(e.base),
         aliquota(e.aliquota),
         valor(e.icms),
-        valor(item.base_st),
-        aliquota(item.aliquota_st),
-        valor(item.st),
+        valor(e.base_st),
+        aliquota(e.aliquota_st),
+        valor(e.st),
         ipi("0".into()),
         ipi("49".into()),
         String::new(),
@@ -715,7 +792,11 @@ fn propria(nota: &NotaPropria, acc: &mut Acumulado) -> Vec<Vec<String>> {
         .unwrap_or_default();
     let mut analiticos = Analiticos::new();
     for item in &doc.itens {
-        somar(&mut analiticos, item, &escriturar_propria(item));
+        somar(
+            &mut analiticos,
+            item,
+            &escriturar_propria(item, acc.simples),
+        );
     }
     let mut filhos = Vec::new();
     let t = acc.analiticos(&analiticos, &mut filhos);
@@ -789,7 +870,7 @@ fn compra(
     let mut filhos = Vec::new();
     for (i, item) in doc.itens.iter().enumerate() {
         let cadastro = cadastro_do_item(e, i, item, &participante, &rotulo, acc);
-        let esc = escriturar_entrada(item, industrial);
+        let esc = escriturar_entrada(item, industrial, acc.simples);
         filhos.push(c170(item, &cadastro, &esc));
         somar(&mut analiticos, item, &esc);
         acc.itens
@@ -833,7 +914,7 @@ fn bloco_c(d: &DadosDaEfd<'_>, acc: &mut Acumulado) -> Vec<Vec<String>> {
 /// Os impedimentos: o que torna o arquivo inválido de saída.
 fn impedimentos(d: &DadosDaEfd<'_>) -> Vec<String> {
     let mut v = Vec::new();
-    if d.emitente.crt != Crt::RegimeNormal {
+    if d.emitente.crt != Crt::RegimeNormal && !d.configuracao.simples_obrigado {
         v.push(EFD_DISPENSADA.to_owned());
     }
     let ie = digitos(&d.emitente.inscricao_estadual);
@@ -854,6 +935,11 @@ fn impedimentos(d: &DadosDaEfd<'_>) -> Vec<String> {
         ));
     }
     v
+}
+
+/// Industrial ou equiparado para o `IND_ATIV`: só no regime normal.
+fn industrial_no_ipi(d: &DadosDaEfd<'_>) -> bool {
+    d.configuracao.industrial && d.emitente.crt == Crt::RegimeNormal
 }
 
 /// A abertura e a identificação: 0000, 0001, 0002 (indústria), 0005 e 0100.
@@ -882,10 +968,11 @@ fn abertura(d: &DadosDaEfd<'_>, arq: &mut Arquivo) {
             .unwrap_or_default(),
         String::new(),
         d.configuracao.perfil.letra().into(),
-        if d.configuracao.industrial { "0" } else { "1" }.into(),
+        // O contribuinte do IPI optante pelo Simples informa "1 – Outras" (Guia, 0000 campo 15).
+        if industrial_no_ipi(d) { "0" } else { "1" }.into(),
     ]);
     arq.l(&["0001", "0"]);
-    if d.configuracao.industrial {
+    if industrial_no_ipi(d) {
         arq.linha(&[
             "0002".into(),
             digitos(&d.configuracao.classificacao_industrial),
@@ -1083,7 +1170,10 @@ pub fn gerar_efd(d: &DadosDaEfd<'_>) -> Result<ArquivoEfd, Vec<String>> {
     if !imp.is_empty() {
         return Err(imp);
     }
-    let mut acc = Acumulado::default();
+    let mut acc = Acumulado {
+        simples: d.emitente.crt != Crt::RegimeNormal,
+        ..Acumulado::default()
+    };
     let c = bloco_c(d, &mut acc);
     let apuracao = apurar(&acc, d.saldo_credor_anterior);
     let mut avisos = std::mem::take(&mut acc.avisos);
@@ -1108,6 +1198,13 @@ pub fn gerar_efd(d: &DadosDaEfd<'_>) -> Result<ArquivoEfd, Vec<String>> {
     a.fechar("1990");
     bloco_9(&mut a);
 
+    if acc.simples && d.configuracao.perfil == PerfilEfd::A {
+        avisos.push(
+            "Empresa do Simples no perfil A: a SEFAZ costuma enquadrar o Simples no perfil B ou C \
+             — confirme o perfil e ajuste em Configurações › Fiscal › SPED."
+                .into(),
+        );
+    }
     if d.competencia.mes() == 2 {
         avisos.push(
             "Fevereiro: o inventário de 31/12 (bloco H) vai nesta EFD e não foi gerado — o \

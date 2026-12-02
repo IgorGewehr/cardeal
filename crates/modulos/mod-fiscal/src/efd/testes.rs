@@ -371,5 +371,134 @@ fn o_arquivo_sai_em_latin1() {
         documentos: 0,
         avisos: Vec::new(),
     };
-    assert_eq!(a.em_latin1(), [b'A', 0xE7, 0xE3, b'o', b' ', b'?']);
+    // O euro não cabe no Latin-1 nem tem equivalente: sai (um "?" sujaria o campo).
+    assert_eq!(a.em_latin1(), [b'A', 0xE7, 0xE3, b'o', b' ']);
+}
+
+const NFE_SIMPLES: &str = r#"<nfeProc versao="4.00"><NFe><infNFe Id="NFe43261011444777000161550010000000071000000071" versao="4.00">
+<ide><cUF>43</cUF><mod>55</mod><serie>1</serie><nNF>7</nNF><dhEmi>2026-10-14T23:10:00-03:00</dhEmi><tpNF>1</tpNF><finNFe>1</finNFe></ide>
+<emit><CNPJ>11444777000161</CNPJ><xNome>Loja Cardeal</xNome><IE>0960012345</IE><CRT>1</CRT></emit>
+<dest><CNPJ>11222333000181</CNPJ><xNome>Cliente Beta</xNome><enderDest><xLgr>Rua B</xLgr><nro>2</nro><xBairro>Centro</xBairro><cMun>4314902</cMun><UF>RS</UF></enderDest><indIEDest>1</indIEDest></dest>
+<det nItem="1"><prod><cProd>P1</cProd><xProd>CREME</xProd><NCM>33049910</NCM><CFOP>5101</CFOP><uCom>UN</uCom><qCom>3.0000</qCom><vProd>149.85</vProd></prod>
+<imposto><ICMS><ICMSSN102><orig>0</orig><CSOSN>102</CSOSN></ICMSSN102></ICMS></imposto></det>
+<total><ICMSTot><vBC>0.00</vBC><vICMS>0.00</vICMS><vProd>149.85</vProd><vDesc>0.00</vDesc><vNF>149.85</vNF></ICMSTot></total>
+<transp><modFrete>9</modFrete></transp></infNFe></NFe><protNFe><infProt><cStat>100</cStat></infProt></protNFe></nfeProc>"#;
+
+/// Simples obrigado pela UF (Guia 3.2.4): a saída com o CSOSN da nota e sem ICMS próprio; a
+/// entrada com o CST da ótica de quem compra (060 com ST retido, 090 no resto) e sem crédito;
+/// `IND_ATIV` 1 mesmo marcado industrial; apuração zerada. Sem a marca, continua dispensado.
+#[test]
+fn simples_obrigado_pela_uf_sai_no_perfil_c_sem_credito() {
+    let dispensado = gerar(Crt::SimplesNacional, Dinheiro::ZERO, &[], &[]).unwrap_err();
+    assert!(dispensado[0].contains("Simples Nacional"));
+
+    let e = emitente(Crt::SimplesNacional);
+    let mut c = configuracao();
+    c.simples_obrigado = true;
+    c.perfil = PerfilEfd::C;
+    c.industrial = true;
+    c.classificacao_industrial = "06".into();
+    let propria = [NotaPropria {
+        situacao: SituacaoPropria::Autorizada,
+        modelo: ModeloFiscal::Nfe,
+        serie: 1,
+        numero: 7,
+        chave: Some("43261011444777000161550010000000071000000071".into()),
+        xml: Some(NFE_SIMPLES.into()),
+    }];
+    let a = gerar_efd(&DadosDaEfd {
+        competencia: outubro(),
+        substituta: false,
+        emitente: &e,
+        email: "loja@cardeal.com.br",
+        configuracao: &c,
+        saldo_credor_anterior: Dinheiro::ZERO,
+        proprias: &propria,
+        entradas: &entradas(),
+    })
+    .unwrap();
+    let ls = linhas(&a);
+    let abertura = &do_registro(&ls, "0000")[0];
+    assert_eq!(abertura[13], "C", "perfil");
+    assert_eq!(abertura[14], "1", "IND_ATIV do Simples é sempre 1");
+    assert!(do_registro(&ls, "0002").is_empty());
+
+    // Emitida às 23h10 de 14/10 (-03:00): o DT_DOC é 14/10, a data de Brasília.
+    let c100_saida = do_registro(&ls, "C100")
+        .into_iter()
+        .find(|l| l[1] == "1")
+        .expect("C100 da saída");
+    assert_eq!(c100_saida[9], "14102026");
+
+    let c190 = do_registro(&ls, "C190");
+    // A saída: CSOSN 102, sem base nem ICMS.
+    let saida = c190.iter().find(|l| l[2] == "5101").expect("C190 da saída");
+    assert_eq!(saida[1], "102");
+    assert_eq!((saida[5].as_str(), saida[6].as_str()), ("0,00", "0,00"));
+    // A entrada: o item com ST vira 060 e o do Simples 090, sem crédito nenhum.
+    let com_st = c190.iter().find(|l| l[2] == "1401").expect("C190 do ST");
+    assert_eq!(com_st[1], "060");
+    assert_eq!(
+        (com_st[5].as_str(), com_st[6].as_str(), com_st[8].as_str()),
+        ("0,00", "0,00", "0,00")
+    );
+    let do_sn = c190
+        .iter()
+        .find(|l| l[2] == "1101")
+        .expect("C190 do Simples");
+    assert_eq!(do_sn[1], "090");
+    assert_eq!(do_sn[6], "0,00");
+    // Nenhum C170 da nota própria; os das entradas sem ICMS.
+    for l in do_registro(&ls, "C170") {
+        assert_eq!(l[15], "0,00", "VL_ICMS do item: {l:?}");
+    }
+    let e110 = &do_registro(&ls, "E110")[0];
+    assert!(e110[1..].iter().all(|v| v == "0,00"), "{e110:?}");
+    assert!(do_registro(&ls, "E116").is_empty());
+}
+
+/// A configuração gravada antes de `simples_obrigado` continua sendo lida.
+#[test]
+fn configuracao_antiga_sem_simples_obrigado_e_lida() {
+    #[derive(serde::Serialize)]
+    struct Antiga {
+        perfil: PerfilEfd,
+        industrial: bool,
+        classificacao_industrial: String,
+        contabilista: Contabilista,
+        codigo_receita: String,
+        dia_vencimento: u32,
+    }
+    let c = configuracao();
+    let bytes = postcard::to_allocvec(&Antiga {
+        perfil: PerfilEfd::B,
+        industrial: false,
+        classificacao_industrial: String::new(),
+        contabilista: c.contabilista.clone(),
+        codigo_receita: c.codigo_receita.clone(),
+        dia_vencimento: 12,
+    })
+    .unwrap();
+    assert!(postcard::from_bytes::<ConfiguracaoEfd>(&bytes).is_err());
+    let lida: ConfiguracaoEfd = postcard::from_bytes::<sqlite::ConfiguracaoEfdAntiga>(&bytes)
+        .map(Into::into)
+        .unwrap();
+    assert_eq!(lida.perfil, PerfilEfd::B);
+    assert!(!lida.simples_obrigado);
+}
+
+/// O arquivo vai em ISO-8859-1: acento fica; aspas curvas, travessão e reticências viram os
+/// equivalentes simples; o que não tem equivalente sai (nunca "?" no meio do nome).
+#[test]
+fn latin1_translitera_o_que_nao_cabe() {
+    let a = ArquivoEfd {
+        nome: String::new(),
+        texto: "Cosméticos “Ecora” — linha Ç… €".into(),
+        apuracao: ApuracaoIcms::default(),
+        documentos: 0,
+        avisos: Vec::new(),
+    };
+    let bytes = a.em_latin1();
+    let volta: String = bytes.iter().map(|b| char::from(*b)).collect();
+    assert_eq!(volta, "Cosméticos \"Ecora\" - linha Ç... ");
 }

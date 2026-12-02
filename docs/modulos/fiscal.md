@@ -646,3 +646,27 @@ mostram a **última emitida** na série (`ultimo_emitido` nas consultas de confi
 número usado no ambiente atual), para conferir antes de continuar a numeração de outro sistema.
 O **código IBGE** do município se preenche pela cidade e pela UF (`cardeal_kernel::municipio`, a
 tabela embutida), sem internet.
+
+
+## SPED (EFD ICMS/IPI) do Simples obrigado pela UF (2026-12-02)
+
+O Simples é em geral dispensado da EFD, mas os estados que o obrigaram até o 1º trimestre de 2014
+seguem obrigando (Guia Prático 3.2.4, cap. I seção 2) — a Ecora (SC) entrega todo mês. Na
+configuração do SPED, "Sou do Simples e a SEFAZ da minha UF me obriga" (`simples_obrigado`)
+libera a geração; sem a marca, o Simples continua dispensado (e o pacote do contador o pula).
+Regras do Guia 3.2.4 seguidas (C170 campo 10; C100 "IMPORTANTE"):
+
+- **Saídas** com o **CSOSN** da nota (Tabela B, 3 dígitos) no `CST_ICMS` e o ICMS próprio zerado; o
+  ST retido pela empresa continua. A nota própria vai só com C100 e C190 (sem C170), como no regime
+  normal.
+- **Entradas** com o CST **da ótica de quem compra** — `x60` com ICMS retido por ST, `x90` nos demais
+  ("o CSOSN não é utilizado no registro das mercadorias nas entradas") — e base, alíquota, ICMS e ST
+  zerados: o Simples não credita.
+- `IND_ATIV` "1 – Outras" mesmo na indústria (e sem o 0002); a apuração (E110) sai zerada e não há
+  E116. Perfil A no Simples gera aviso (a SEFAZ costuma enquadrar no B ou no C).
+
+Comparado ao gerador do gestão-raiz (que a Ecora usa): lá as entradas do Simples levam o CSOSN 400
+e o ICMS do fornecedor, e a nota própria leva C170 — as duas coisas fora do Guia. O que o
+gestão-raiz corrigiu em 13/11 depois do PVA (data de Brasília no DT_DOC, ISO-8859-1, pipe no texto,
+cancelada com COD_SIT 02, COD_MUN do participante) já estava certo aqui; o Latin-1 agora
+translitera aspas curvas, travessão e reticências em vez de pôr "?".
