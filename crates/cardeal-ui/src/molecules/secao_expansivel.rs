@@ -18,6 +18,7 @@ use crate::tokens::{Papel, TemaUi};
 pub struct SecaoExpansivel {
     titulo: String,
     aberta_por_padrao: bool,
+    forcar_aberta: bool,
 }
 
 impl SecaoExpansivel {
@@ -26,6 +27,7 @@ impl SecaoExpansivel {
         Self {
             titulo: titulo.into(),
             aberta_por_padrao: false,
+            forcar_aberta: false,
         }
     }
 
@@ -35,16 +37,42 @@ impl SecaoExpansivel {
         self
     }
 
+    /// Abre a seção neste quadro (e rola até ela), mesmo que o usuário a tenha fechado antes — para quem chega
+    /// por um atalho que leva direto a ela (o "Editar" da linha de uma lista abre o diálogo com
+    /// "Editar esta conta" já aberta). Passe `true` só no primeiro quadro: depois, o usuário
+    /// volta a mandar.
+    pub const fn forcar_aberta(mut self, v: bool) -> Self {
+        self.forcar_aberta = v;
+        self
+    }
+
     /// Desenha a seção; `conteudo` monta os campos de dentro.
     pub fn mostrar(self, ui: &mut Ui, conteudo: impl FnOnce(&mut Ui)) {
         let cores = ui.cores();
-        egui::CollapsingHeader::new(
+        let forcar = self.forcar_aberta;
+        // Rola até a seção enquanto ela abre (a animação cresce em alguns quadros: rolar só no
+        // primeiro para antes, com o corpo ainda fechado). Num diálogo comprido ela pode estar
+        // fora da vista, e quem pediu para abri-la precisa vê-la.
+        let rolar_id = ui.make_persistent_id(("secao-expansivel-rolar", &self.titulo));
+        if forcar {
+            ui.data_mut(|d| d.insert_temp(rolar_id, true));
+        }
+        let r = egui::CollapsingHeader::new(
             egui::RichText::new(self.titulo.clone())
                 .font(Papel::RotuloCampo.font_id())
                 .color(cores.texto_medio),
         )
         .id_salt(("secao-expansivel", self.titulo))
         .default_open(self.aberta_por_padrao)
+        .open(forcar.then_some(true))
         .show(ui, conteudo);
+        if ui.data(|d| d.get_temp::<bool>(rolar_id)).unwrap_or(false) {
+            r.header_response.scroll_to_me(Some(egui::Align::TOP));
+            if r.openness >= 1.0 {
+                ui.data_mut(|d| d.remove::<bool>(rolar_id));
+            } else {
+                ui.ctx().request_repaint();
+            }
+        }
     }
 }

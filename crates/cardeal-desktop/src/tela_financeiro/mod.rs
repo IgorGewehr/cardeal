@@ -875,20 +875,31 @@ impl EstadoTelaFinanceiro {
         if cena == "financeiro-baixa" {
             let da_os = self.parcelas.iter().find(|p| p.origem_modulo == "os");
             if let Some(p) = da_os.or_else(|| self.parcelas.first()) {
-                self.dlg = Dlg::Baixar {
-                    parcela: p.parcela,
-                    valor: p.saldo().formatar(),
-                    data: Data::hoje(Fuso::BRASILIA).to_string(),
-                    pagamento: crate::pagamento::EstadoPagamento::novo(MeioPagamento::Pix),
-                    baixas: Vec::new(),
-                    baixas_carregadas: false,
-                    motivo_estorno: String::new(),
-                    situacao: None,
-                    valor_sugerido: String::new(),
-                    renegociar: FormRenegociar::default(),
-                    ajuste: FormAjuste::default(),
-                };
+                self.dlg = Dlg::da_parcela(p, None);
             }
+        }
+    }
+}
+
+impl Dlg {
+    /// O diálogo de uma parcela (baixa, histórico e ajustes); `secao` abre uma das seções de
+    /// ajuste já expandida — o caminho do "Editar"/"Excluir" da linha da lista.
+    pub(super) fn da_parcela(p: &ItemTituloEmAberto, secao: Option<SecaoAjuste>) -> Self {
+        Self::Baixar {
+            parcela: p.parcela,
+            valor: p.saldo().formatar(),
+            data: Data::hoje(Fuso::BRASILIA).to_string(),
+            pagamento: crate::pagamento::EstadoPagamento::novo(MeioPagamento::Pix),
+            baixas: Vec::new(),
+            baixas_carregadas: false,
+            motivo_estorno: String::new(),
+            situacao: None,
+            valor_sugerido: String::new(),
+            renegociar: FormRenegociar::default(),
+            ajuste: FormAjuste {
+                abrir: secao,
+                ..FormAjuste::default()
+            },
         }
     }
 }

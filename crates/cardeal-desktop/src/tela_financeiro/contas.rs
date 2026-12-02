@@ -2,6 +2,7 @@
 
 use super::*;
 use cardeal_ui::atoms::Caixa;
+use cardeal_ui::molecules::{AcaoRegistro, AcoesRegistro};
 use cardeal_ui::organisms::RespostaGrade;
 
 /// O seletor de período das abas "A receber"/"A pagar" — presets de calendário + uma faixa
@@ -193,9 +194,15 @@ pub(super) fn lista(
         ColunaGrade::nova("Saldo").largura(130.0).numero(),
         ColunaGrade::nova("Estado").largura(120.0),
     ]);
+    // Editar · Excluir no fim da linha, como em toda listagem (OS, produtos, clientes). Some
+    // no modo de seleção: ali o clique marca, não abre.
+    if !selecionando {
+        colunas.push(ColunaGrade::nova("").largura(150.0));
+    }
     let mut marcada_na_caixa = None;
+    let mut acao_clicada: Option<(usize, SecaoAjuste)> = None;
     let resposta = Grade::nova(colunas)
-        .selecionavel(None)
+        .com_acoes()
         .ordenacao(estado.ordenacao.atual().map(|(c, d)| (c + desloc, d)))
         .vazio("Nenhuma parcela para essa busca.")
         .mostrar(ui, indices.len(), |i, row| {
@@ -272,6 +279,22 @@ pub(super) fn lista(
             row.col(|ui| {
                 ui.add(etiqueta_estado_parcela(p.estado, vencida, a_receber));
             });
+            if !selecionando {
+                row.col(|ui| {
+                    let acao = AcoesRegistro::novo()
+                        .editar(aceita_edicao(sessao, p))
+                        .excluir(aceita_exclusao(sessao, p))
+                        .mostrar(ui);
+                    // Só sobrescreve na linha clicada (o closure roda para todas).
+                    if let Some(a) = acao {
+                        let secao = match a {
+                            AcaoRegistro::Editar => SecaoAjuste::Editar,
+                            AcaoRegistro::Excluir => SecaoAjuste::Cancelar,
+                        };
+                        acao_clicada = Some((i, secao));
+                    }
+                });
+            }
         });
 
     if let Some(coluna) = resposta.coluna_clicada {
@@ -308,6 +331,10 @@ pub(super) fn lista(
         }
         return;
     }
+    if let Some((i, secao)) = acao_clicada {
+        estado.dlg = Dlg::da_parcela(&estado.parcelas[indices[i]], Some(secao));
+        return;
+    }
     if let Some(i) = resposta.linha_clicada {
         let p = &estado.parcelas[indices[i]];
         // Em aberto abre para dar baixa; quitada abre para consulta (histórico e estorno).
@@ -316,19 +343,7 @@ pub(super) fn lista(
             p.estado,
             EstadoParcela::Aberta | EstadoParcela::Parcial | EstadoParcela::Quitada
         ) {
-            estado.dlg = Dlg::Baixar {
-                parcela: p.parcela,
-                valor: p.saldo().formatar(),
-                data: Data::hoje(Fuso::BRASILIA).to_string(),
-                pagamento: crate::pagamento::EstadoPagamento::novo(MeioPagamento::Pix),
-                baixas: Vec::new(),
-                baixas_carregadas: false,
-                motivo_estorno: String::new(),
-                situacao: None,
-                valor_sugerido: String::new(),
-                renegociar: FormRenegociar::default(),
-                ajuste: FormAjuste::default(),
-            };
+            estado.dlg = Dlg::da_parcela(p, None);
         }
     }
 }

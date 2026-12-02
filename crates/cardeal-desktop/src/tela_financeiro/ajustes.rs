@@ -25,6 +25,40 @@ pub(super) struct FormAjuste {
     pub(super) confirmar_cancelamento: bool,
     /// `true` = a confirmação da exclusão está aberta.
     pub(super) confirmar_exclusao: bool,
+    /// A seção a abrir no primeiro quadro — quem veio pelo "Editar"/"Excluir" da linha da
+    /// lista cai direto nela. Consumido ao desenhar: depois, o usuário abre e fecha.
+    pub(super) abrir: Option<SecaoAjuste>,
+}
+
+/// As seções do diálogo da parcela que a lista abre direto.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum SecaoAjuste {
+    /// "Editar esta conta".
+    Editar,
+    /// "Cancelar esta conta" (onde também fica o excluir).
+    Cancelar,
+}
+
+/// A linha da lista mostra "Editar": a seção de edição existe para esta parcela.
+pub(super) fn aceita_edicao(sessao: &Sessao, p: &ItemTituloEmAberto) -> bool {
+    p.estado.aceita_baixa() && sessao.concede("financeiro.titulo.editar")
+}
+
+/// A linha da lista mostra "Excluir": a conta veio do financeiro e o usuário pode cancelá-la
+/// (sem baixa) ou excluí-la (com baixa). As que vêm de outro módulo se desfazem na origem.
+pub(super) fn aceita_exclusao(sessao: &Sessao, p: &ItemTituloEmAberto) -> bool {
+    if !ORIGENS_DO_FINANCEIRO.contains(&p.origem_modulo.as_str())
+        || !sessao.concede("financeiro.titulo.cancelar")
+    {
+        return false;
+    }
+    match p.estado {
+        EstadoParcela::Aberta if !p.valor_baixado.e_positivo() => true,
+        EstadoParcela::Aberta | EstadoParcela::Parcial | EstadoParcela::Quitada => {
+            sessao.concede("financeiro.titulo.excluir")
+        }
+        _ => false,
+    }
 }
 
 impl FormAjuste {
@@ -68,44 +102,49 @@ pub(super) fn secoes_ajuste(
     p: &ItemTituloEmAberto,
 ) {
     form.carregar(p);
-    if p.estado.aceita_baixa() && sessao.concede("financeiro.titulo.editar") {
+    let abrir = form.abrir.take();
+    if aceita_edicao(sessao, p) {
         ui.add_space(Espaco::E16);
-        SecaoExpansivel::nova("Editar esta conta").mostrar(ui, |ui| {
-            let valores = edita_valores(p);
-            ui.columns(2, |c| {
-                c[0].add(Campo::novo("Vencimento", &mut form.vencimento).mascara(Mascara::Data));
-                if valores {
-                    c[1].add(Campo::novo("Valor desta parcela", &mut form.valor));
-                } else {
-                    cardeal_ui::molecules::Dado::novo(
-                        "Valor desta parcela",
-                        p.valor_original.formatar_com_simbolo(),
-                    )
-                    .mostrar(&mut c[1]);
-                }
-            });
-            ui.add_space(Espaco::E8);
-            ui.columns(2, |c| {
-                c[0].add(Campo::novo("Descrição", &mut form.descricao));
-                if valores {
-                    let a_receber = p.especie == EspecieTitulo::Receber;
-                    let cats: Vec<(Id, String)> = categorias
-                        .iter()
-                        .filter(|c| {
-                            c.especie
-                                .is_none_or(|e| (e == EspecieTitulo::Receber) == a_receber)
-                        })
-                        .map(|c| (c.id, c.nome.clone()))
-                        .collect();
-                    SeletorOpcao::novo("Categoria", &mut form.categoria)
-                        .opcoes(cats)
-                        .placeholder("Sem categoria")
+        SecaoExpansivel::nova("Editar esta conta")
+            .forcar_aberta(abrir == Some(SecaoAjuste::Editar))
+            .mostrar(ui, |ui| {
+                let valores = edita_valores(p);
+                ui.columns(2, |c| {
+                    c[0].add(
+                        Campo::novo("Vencimento", &mut form.vencimento).mascara(Mascara::Data),
+                    );
+                    if valores {
+                        c[1].add(Campo::novo("Valor desta parcela", &mut form.valor));
+                    } else {
+                        cardeal_ui::molecules::Dado::novo(
+                            "Valor desta parcela",
+                            p.valor_original.formatar_com_simbolo(),
+                        )
                         .mostrar(&mut c[1]);
-                }
-            });
-            if !valores {
+                    }
+                });
                 ui.add_space(Espaco::E8);
-                ui.add(
+                ui.columns(2, |c| {
+                    c[0].add(Campo::novo("Descrição", &mut form.descricao));
+                    if valores {
+                        let a_receber = p.especie == EspecieTitulo::Receber;
+                        let cats: Vec<(Id, String)> = categorias
+                            .iter()
+                            .filter(|c| {
+                                c.especie
+                                    .is_none_or(|e| (e == EspecieTitulo::Receber) == a_receber)
+                            })
+                            .map(|c| (c.id, c.nome.clone()))
+                            .collect();
+                        SeletorOpcao::novo("Categoria", &mut form.categoria)
+                            .opcoes(cats)
+                            .placeholder("Sem categoria")
+                            .mostrar(&mut c[1]);
+                    }
+                });
+                if !valores {
+                    ui.add_space(Espaco::E8);
+                    ui.add(
                     Rotulo::apoio(
                         if ORIGENS_DO_FINANCEIRO.contains(&p.origem_modulo.as_str()) {
                             "O valor e a categoria só mudam enquanto a conta não tem pagamento nem \
@@ -120,12 +159,12 @@ pub(super) fn secoes_ajuste(
                     )
                     .quebravel(),
                 );
-            }
-            ui.add_space(Espaco::E8);
-            if ui.add(Botao::secundario("Salvar alterações")).clicked() {
-                form.confirmar_edicao = true;
-            }
-        });
+                }
+                ui.add_space(Espaco::E8);
+                if ui.add(Botao::secundario("Salvar alterações")).clicked() {
+                    form.confirmar_edicao = true;
+                }
+            });
     }
     if !sessao.concede("financeiro.titulo.cancelar")
         || matches!(
@@ -136,22 +175,24 @@ pub(super) fn secoes_ajuste(
         return;
     }
     ui.add_space(Espaco::E16);
-    SecaoExpansivel::nova("Cancelar esta conta").mostrar(ui, |ui| {
-        if !ORIGENS_DO_FINANCEIRO.contains(&p.origem_modulo.as_str()) {
-            ui.add(
-                Rotulo::interface(format!(
-                    "Esta conta veio {}: cancelá-la só no financeiro deixaria o estoque e a \
-                     contabilidade desencontrados.",
-                    origem_por_extenso(&p.origem_modulo)
-                ))
-                .quebravel()
-                .cor(ui.cores().texto_medio),
-            );
-            return;
-        }
-        if p.estado != EstadoParcela::Aberta || p.valor_baixado.e_positivo() {
-            if !sessao.concede("financeiro.titulo.excluir") {
+    SecaoExpansivel::nova("Cancelar esta conta")
+        .forcar_aberta(abrir == Some(SecaoAjuste::Cancelar))
+        .mostrar(ui, |ui| {
+            if !ORIGENS_DO_FINANCEIRO.contains(&p.origem_modulo.as_str()) {
                 ui.add(
+                    Rotulo::interface(format!(
+                        "Esta conta veio {}: cancelá-la só no financeiro deixaria o estoque e a \
+                     contabilidade desencontrados.",
+                        origem_por_extenso(&p.origem_modulo)
+                    ))
+                    .quebravel()
+                    .cor(ui.cores().texto_medio),
+                );
+                return;
+            }
+            if p.estado != EstadoParcela::Aberta || p.valor_baixado.e_positivo() {
+                if !sessao.concede("financeiro.titulo.excluir") {
+                    ui.add(
                     Rotulo::interface(
                         "Esta conta já tem baixa. Estorne as baixas no histórico abaixo antes de \
                          cancelar — um recebimento ou pagamento de verdade não se desfaz sozinho.",
@@ -159,36 +200,36 @@ pub(super) fn secoes_ajuste(
                     .quebravel()
                     .cor(ui.cores().texto_medio),
                 );
+                    return;
+                }
+                ui.add(
+                    Rotulo::interface(
+                        "Esta conta já tem pagamento ou recebimento. Excluir estorna as baixas (o \
+                     dinheiro volta para a conta de onde saiu ou sai da que entrou) e cancela a \
+                     conta inteira. Nada é apagado: fica no histórico como cancelada.",
+                    )
+                    .quebravel(),
+                );
+                ui.add_space(Espaco::E8);
+                if ui.add(Botao::destrutivo("Excluir conta")).clicked() {
+                    form.confirmar_exclusao = true;
+                }
                 return;
             }
             ui.add(
-                Rotulo::interface(
-                    "Esta conta já tem pagamento ou recebimento. Excluir estorna as baixas (o \
-                     dinheiro volta para a conta de onde saiu ou sai da que entrou) e cancela a \
-                     conta inteira. Nada é apagado: fica no histórico como cancelada.",
-                )
-                .quebravel(),
-            );
-            ui.add_space(Espaco::E8);
-            if ui.add(Botao::destrutivo("Excluir conta")).clicked() {
-                form.confirmar_exclusao = true;
-            }
-            return;
-        }
-        ui.add(
             Rotulo::interface(
                 "Cancela a conta inteira (todas as parcelas): o lançamento é estornado e nada é \
                  apagado — fica no histórico como cancelada.",
             )
             .quebravel(),
         );
-        ui.add_space(Espaco::E8);
-        ui.add(Campo::novo("Motivo", &mut form.motivo).marcador("Lançada em duplicidade"));
-        ui.add_space(Espaco::E8);
-        if ui.add(Botao::destrutivo("Cancelar conta")).clicked() {
-            form.confirmar_cancelamento = true;
-        }
-    });
+            ui.add_space(Espaco::E8);
+            ui.add(Campo::novo("Motivo", &mut form.motivo).marcador("Lançada em duplicidade"));
+            ui.add_space(Espaco::E8);
+            if ui.add(Botao::destrutivo("Cancelar conta")).clicked() {
+                form.confirmar_cancelamento = true;
+            }
+        });
 }
 
 /// As confirmações e a execução — chamada depois do diálogo da parcela, para desenhar por cima.

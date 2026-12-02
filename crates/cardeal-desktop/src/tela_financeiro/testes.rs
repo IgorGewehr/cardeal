@@ -2430,3 +2430,59 @@ fn conciliacao_lembra_a_categoria_da_mesma_descricao_do_banco() {
         .expect("lançar");
     assert_eq!(sugerida(segunda), Some(tarifas));
 }
+
+/// A linha da lista tem Editar · Excluir (como a OS): cada um abre o diálogo da parcela com a
+/// seção certa já aberta, uma vez só — depois quem manda é o usuário.
+#[test]
+fn acoes_da_linha_abrem_a_secao_do_dialogo() {
+    let t = motor_de_teste();
+    let parcela = lancar_a_receber(&t.motor, &t.sessao, 80);
+    let mut estado = EstadoTelaFinanceiro {
+        aba: Aba::Receber,
+        ..Default::default()
+    };
+    estado.carregar(&t.motor, &t.sessao);
+    let p = estado
+        .parcelas
+        .iter()
+        .find(|p| p.parcela == parcela)
+        .cloned()
+        .expect("parcela");
+    assert!(aceita_edicao(&t.sessao, &p), "conta em aberto edita");
+    assert!(
+        aceita_exclusao(&t.sessao, &p),
+        "conta avulsa sem baixa cancela"
+    );
+    let de_outro_modulo = ItemTituloEmAberto {
+        origem_modulo: "os".to_owned(),
+        ..p.clone()
+    };
+    assert!(
+        !aceita_exclusao(&t.sessao, &de_outro_modulo),
+        "conta da OS se desfaz na OS"
+    );
+
+    let ctx = egui::Context::default();
+    cardeal_ui::tokens::instalar_fontes(&ctx);
+    cardeal_ui::tokens::instalar_estilo(&ctx, cardeal_ui::tokens::Tema::Claro);
+    // A lista desenha com a coluna de ações.
+    let _ = ctx.run(egui::RawInput::default(), |ctx| {
+        egui::CentralPanel::default().show(ctx, |ui| {
+            super::contas::lista(ui, &t.motor, &t.sessao, &mut estado);
+        });
+    });
+    for secao in [SecaoAjuste::Editar, SecaoAjuste::Cancelar] {
+        estado.dlg = Dlg::da_parcela(&p, Some(secao));
+        let Dlg::Baixar { ajuste, .. } = &estado.dlg else {
+            panic!("abre o diálogo da parcela");
+        };
+        assert_eq!(ajuste.abrir, Some(secao));
+        let _ = ctx.run(egui::RawInput::default(), |ctx| {
+            dialogo_baixar(ctx, &t.motor, &t.sessao, &mut estado);
+        });
+        let Dlg::Baixar { ajuste, .. } = &estado.dlg else {
+            panic!("o diálogo continua aberto");
+        };
+        assert_eq!(ajuste.abrir, None, "abre a seção uma vez só");
+    }
+}

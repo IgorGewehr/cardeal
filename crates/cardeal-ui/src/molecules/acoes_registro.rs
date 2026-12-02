@@ -24,6 +24,7 @@ pub enum AcaoRegistro {
 /// Os botões de ação de uma linha.
 #[must_use]
 pub struct AcoesRegistro {
+    pode_editar: bool,
     pode_excluir: bool,
 }
 
@@ -36,7 +37,16 @@ impl Default for AcoesRegistro {
 impl AcoesRegistro {
     /// Editar e Excluir.
     pub const fn novo() -> Self {
-        Self { pode_excluir: true }
+        Self {
+            pode_editar: true,
+            pode_excluir: true,
+        }
+    }
+
+    /// Esconde "Editar" quando o registro não aceita mais mudança (ex.: uma conta já paga).
+    pub const fn editar(mut self, pode: bool) -> Self {
+        self.pode_editar = pode;
+        self
     }
 
     /// Esconde "Excluir" quando o registro não aceita exclusão no estado atual (ex.: uma OS
@@ -51,9 +61,10 @@ impl AcoesRegistro {
         let rubro = ui.cores().rubro;
         let mut acao = None;
         ui.horizontal(|ui| {
-            if ui
-                .add(Botao::fantasma("Editar").pequeno().cor(rubro))
-                .clicked()
+            if self.pode_editar
+                && ui
+                    .add(Botao::fantasma("Editar").pequeno().cor(rubro))
+                    .clicked()
             {
                 acao = Some(AcaoRegistro::Editar);
             }
