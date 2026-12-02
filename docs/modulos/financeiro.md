@@ -725,7 +725,12 @@ na Visão geral, com o atalho para a aba.
 ## 6.1 Plano de contas: modelos, contas novas e categoria → conta (2026-10-09)
 
 O **plano padrão** (≈ 50 contas, `cardeal_ledger::plano_padrao`) continua sendo semeado em toda
-empresa. Em cima dele:
+empresa. **Desde 2026-12-02 a empresa nasce também com a gestão financeira** (o modelo abaixo,
+com uma categoria por conta, já ligada): `Modulo::semeadura_da_empresa` do financeiro chama
+`semear_plano_gerencial` na transação que cria a empresa, e a empresa antiga sem nenhuma
+categoria recebe o mesmo na primeira abertura do Financeiro (quem tem `financeiro.plano.editar`).
+Quem não entende de plano de contas lança em "Aluguel", "Energia elétrica"… sem montar nada.
+Em cima dele:
 
 - **Modelos por segmento** (`AplicarModeloDePlano`, `financeiro.plano.editar`): Comércio, Prestação de
   serviços e Assistência técnica/oficina acrescentam contas (aluguel, energia, água, internet,

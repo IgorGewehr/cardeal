@@ -35,6 +35,11 @@ impl Modulo for ModuloFinanceiro {
         migracoes::conjunto()
     }
 
+    /// Toda empresa nasce com o plano gerencial (gestão financeira) e as categorias dele.
+    fn semeadura_da_empresa(&self) -> Option<cardeal_modkit::SemeaduraDaEmpresa> {
+        Some(|uow, empresa| crate::plano::semear_plano_gerencial(uow, empresa).map(|_| ()))
+    }
+
     // A lista de registro cresce com o módulo: uma linha por comando, consulta ou tarefa.
     #[allow(clippy::too_many_lines)]
     fn registrar(&self, registro: &mut Registro) -> Resultado<()> {

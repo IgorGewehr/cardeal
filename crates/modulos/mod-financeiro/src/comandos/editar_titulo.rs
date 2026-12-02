@@ -105,7 +105,9 @@ impl Comando for EditarTitulo {
         if mexe_no_razao {
             titulo.contraparte = self.contraparte;
             // Só a categoria trocada por outra aponta conta nova; tirar a categoria mantém a conta.
-            let nova_categoria = self.categoria.filter(|_| self.categoria != titulo.categoria);
+            let nova_categoria = self
+                .categoria
+                .filter(|_| self.categoria != titulo.categoria);
             titulo.categoria = self.categoria;
             relancar(
                 &mut titulo,

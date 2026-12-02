@@ -95,3 +95,46 @@ fn admin_recem_criado_acessa_financeiro_estoque_e_os() {
     );
     consultar(&motor, &sessao, "os.ordens_em_aberto.v1", &OrdensEmAberto);
 }
+
+/// A empresa nasce com o plano gerencial (gestão financeira) e uma categoria por conta, já
+/// ligada: quem não entende de plano de contas lança em "Aluguel" sem montar nada.
+#[test]
+fn empresa_nova_nasce_com_as_categorias_da_gestao_financeira() {
+    let arquivo = tempfile::NamedTempFile::new().expect("criar arquivo temporário");
+    let modulos = modulos();
+    let motor =
+        MotorLocal::abrir(arquivo.path(), &modulos, &pedido_ativacao()).expect("abrir motor");
+    motor
+        .configurar_inicial(
+            "Loja Teste Ltda",
+            "11.222.333/0001-81",
+            "igor",
+            "Igor",
+            "senha-forte-123",
+        )
+        .expect("configurar");
+    let sessao = motor.autenticar("igor", "senha-forte-123").expect("login");
+    let categorias: Vec<mod_financeiro::CategoriaFinanceira> = motor
+        .consultar(
+            &sessao,
+            "financeiro.categorias.v1",
+            &mod_financeiro::Categorias,
+        )
+        .expect("categorias");
+    assert!(categorias.len() > 50, "{} categorias", categorias.len());
+    let aluguel = categorias
+        .iter()
+        .find(|c| c.nome == "Aluguel")
+        .expect("categoria Aluguel");
+    let ligadas: Vec<(cardeal_kernel::Id, cardeal_kernel::Id)> = motor
+        .consultar(
+            &sessao,
+            "financeiro.categorias_por_conta.v1",
+            &mod_financeiro::CategoriasPorConta,
+        )
+        .expect("categorias por conta");
+    assert!(
+        ligadas.iter().any(|(_, c)| *c == aluguel.id),
+        "Aluguel lança na conta do plano"
+    );
+}

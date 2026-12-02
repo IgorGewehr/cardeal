@@ -22,6 +22,9 @@ pub struct Plano {
     /// Hash das migrações e do catálogo de permissões: igual ao gravado na base = nada a
     /// verificar na abertura.
     pub(crate) impressao: [u8; 32],
+    /// O que cada módulo grava numa empresa nova ([`Modulo::semeadura_da_empresa`]), na
+    /// ordem dos módulos.
+    pub(crate) semeaduras: Vec<cardeal_modkit::SemeaduraDaEmpresa>,
 }
 
 impl Plano {
@@ -45,11 +48,16 @@ impl Plano {
         migracoes.extend(modulos.iter().map(|m| m.migracoes()));
 
         let impressao = impressao(&migracoes, &conjunto);
+        let semeaduras = modulos
+            .iter()
+            .filter_map(|m| m.semeadura_da_empresa())
+            .collect();
         Ok(Arc::new(Self {
             despachante,
             conjunto: Arc::new(conjunto),
             migracoes,
             impressao,
+            semeaduras,
         }))
     }
 }

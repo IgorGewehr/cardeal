@@ -201,6 +201,7 @@ impl MotorLocal {
         let admin_nome = admin_nome.to_string();
         let admin_senha = admin_senha.to_string();
 
+        let semeaduras = self.plano.semeaduras.clone();
         let ctx = ContextoEscrita::novo(empresa, Id::novo(), self.dispositivo, Id::novo());
         let admin = self.arm
             .escritor()
@@ -214,6 +215,9 @@ impl MotorLocal {
                     )
                     .map_err(|e| ErroArmazenamento::Sqlite(e.to_string()))?;
                 semear_plano_padrao(uow, empresa).map_err(|e| como_erro_armazenamento(&e))?;
+                for semear in &semeaduras {
+                    semear(uow, empresa).map_err(ErroArmazenamento::Dominio)?;
+                }
 
                 let agora = uow.agora();
                 let mut papel = Papel::novo(empresa, "Administrador");

@@ -311,14 +311,44 @@ impl Comando for AplicarModeloDePlano {
 
     #[cfg(feature = "sqlite")]
     fn executar(self, ctx: &Ctx, uow: &mut UnidadeDeTrabalho) -> Resultado<Self::Saida> {
+        aplicar_modelo_comum(ctx.empresa, self.modelo, uow)
+    }
+}
+
+/// O plano com que toda empresa nasce: o base mais a **gestão financeira** (o controle por
+/// categoria, em linguagem de quem não é contador), com uma categoria por conta. Chamado na
+/// criação da empresa, logo depois de `cardeal_ledger::semear_plano_padrao`, e ao abrir o
+/// financeiro de uma empresa antiga ainda sem nenhuma categoria. Idempotente.
+///
+/// # Errors
+/// Os de [`aplicar_modelo_comum`].
+#[cfg(feature = "sqlite")]
+pub fn semear_plano_gerencial(
+    uow: &mut UnidadeDeTrabalho,
+    empresa: Id,
+) -> Resultado<ModeloAplicado> {
+    aplicar_modelo_comum(empresa, ModeloDePlano::GestaoFinanceira, uow)
+}
+
+/// O corpo de [`AplicarModeloDePlano`]: cria as contas que faltam e liga as categorias.
+///
+/// # Errors
+/// Plano base ausente (conta pai do modelo) e falha do SQLite.
+#[cfg(feature = "sqlite")]
+pub fn aplicar_modelo_comum(
+    empresa: Id,
+    modelo: ModeloDePlano,
+    uow: &mut UnidadeDeTrabalho,
+) -> Resultado<ModeloAplicado> {
+    {
         use cardeal_ledger::{contas_do_modelo, CodigoConta, Conta, PortaRazao, RepositorioRazao};
 
         let mut criadas = Vec::new();
         {
             let mut repo = RepositorioRazao::novo(uow);
-            for c in contas_do_modelo(self.modelo) {
+            for c in contas_do_modelo(modelo) {
                 if repo
-                    .conta_por_codigo(ctx.empresa, c.codigo)
+                    .conta_por_codigo(empresa, c.codigo)
                     .map_err(|e| Erro::de_dominio(&e))?
                     .is_some()
                 {
@@ -326,7 +356,7 @@ impl Comando for AplicarModeloDePlano {
                 }
                 let pai_codigo = CodigoConta::novo(&c.codigo[..c.codigo.rfind('.').unwrap_or(0)]);
                 let pai_id = repo
-                    .conta_por_codigo(ctx.empresa, pai_codigo.como_str())
+                    .conta_por_codigo(empresa, pai_codigo.como_str())
                     .map_err(|e| Erro::de_dominio(&e))?
                     .ok_or_else(|| {
                         Erro::nao_encontrado("conta pai do modelo no plano (plano base ausente?)")
@@ -368,15 +398,15 @@ impl Comando for AplicarModeloDePlano {
         }
         // A gestão financeira é o controle por categoria: uma categoria por conta, com o mesmo
         // nome (as que já existem ficam), para lançar já na conta certa.
-        let gestao = self.modelo == ModeloDePlano::GestaoFinanceira;
+        let gestao = modelo == ModeloDePlano::GestaoFinanceira;
         let categorias_criadas = if gestao {
-            criar_categorias_da_gestao(ctx, uow)?
+            criar_categorias_da_gestao(empresa, uow)?
         } else {
             0
         };
-        let mut categorias_vinculadas = vincular_categorias_por_nome(uow.conexao(), ctx.empresa)?;
+        let mut categorias_vinculadas = vincular_categorias_por_nome(uow.conexao(), empresa)?;
         if gestao {
-            categorias_vinculadas += vincular_receitas_da_base(uow.conexao(), ctx.empresa)?;
+            categorias_vinculadas += vincular_receitas_da_base(uow.conexao(), empresa)?;
         }
         Ok(ModeloAplicado {
             criadas,
@@ -389,14 +419,14 @@ impl Comando for AplicarModeloDePlano {
 /// Uma categoria por conta analítica da gestão financeira, mais as receitas que o plano base já
 /// tem com outro nome — pulando as que já existem (pelo nome, sem caixa nem espaços).
 #[cfg(feature = "sqlite")]
-fn criar_categorias_da_gestao(ctx: &Ctx, uow: &mut UnidadeDeTrabalho) -> Resultado<u32> {
+fn criar_categorias_da_gestao(empresa: Id, uow: &mut UnidadeDeTrabalho) -> Resultado<u32> {
     use crate::categoria::CategoriaFinanceira;
     use crate::repositorio::RepositorioFinanceiro;
     use crate::titulo::EspecieTitulo;
 
     let normalizar = |s: &str| s.trim().to_lowercase();
     let existentes: Vec<String> = RepositorioFinanceiro::novo(uow)
-        .categorias_ativas(ctx.empresa)?
+        .categorias_ativas(empresa)?
         .iter()
         .map(|c| normalizar(&c.nome))
         .collect();
@@ -419,7 +449,7 @@ fn criar_categorias_da_gestao(ctx: &Ctx, uow: &mut UnidadeDeTrabalho) -> Resulta
         if existentes.contains(&normalizar(nome)) {
             continue;
         }
-        let cat = CategoriaFinanceira::nova(ctx.empresa, nome, Some(especie))
+        let cat = CategoriaFinanceira::nova(empresa, nome, Some(especie))
             .map_err(|e| Erro::de_dominio(&e))?;
         RepositorioFinanceiro::novo(uow).inserir_categoria(&cat)?;
         criadas += 1;

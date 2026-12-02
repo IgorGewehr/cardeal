@@ -468,6 +468,26 @@ impl EstadoTelaFinanceiro {
             Ok(v) => self.categorias = v,
             Err(e) => self.erro = Some(e.mensagem),
         }
+        // Empresa criada antes do plano gerencial de fábrica: nenhuma categoria ainda. Quem pode
+        // mexer no plano recebe a gestão financeira (o mesmo que uma empresa nova já traz).
+        if self.categorias.is_empty() && sessao.concede("financeiro.plano.editar") {
+            let r: Result<mod_financeiro::ModeloAplicado, _> = motor.executar(
+                sessao,
+                "financeiro.aplicar_modelo_de_plano.v1",
+                &mod_financeiro::AplicarModeloDePlano {
+                    modelo: cardeal_ledger::ModeloDePlano::GestaoFinanceira,
+                },
+            );
+            match r {
+                Ok(_) => {
+                    if let Ok(v) = motor.consultar(sessao, "financeiro.categorias.v1", &Categorias)
+                    {
+                        self.categorias = v;
+                    }
+                }
+                Err(e) => tracing::warn!("plano gerencial não aplicado: {}", e.mensagem),
+            }
+        }
     }
 
     /// Índices de `parcelas` cujo nome de contraparte bate com `busca` — filtro client-side,

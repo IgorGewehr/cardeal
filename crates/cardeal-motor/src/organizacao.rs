@@ -192,6 +192,7 @@ impl MotorLocal {
             .iter()
             .map(|p| (*p).to_string())
             .collect();
+        let semeaduras = self.plano.semeaduras.clone();
         let ctx = ContextoEscrita::novo(empresa, admin, self.dispositivo, Id::novo());
         self.arm
             .escritor()
@@ -211,6 +212,9 @@ impl MotorLocal {
                     )
                     .map_err(|e| sqlite(&e))?;
                 semear_plano_padrao(uow, empresa).map_err(|e| como_erro_armazenamento(&e))?;
+                for semear in &semeaduras {
+                    semear(uow, empresa).map_err(ErroArmazenamento::Dominio)?;
+                }
                 let mut papel = Papel::novo(empresa, "Administrador");
                 for p in permissoes {
                     papel = papel.com_permissao(p);

@@ -452,8 +452,12 @@ pub trait Modulo: Send + Sync + 'static {
     fn manifesto(&self) -> &'static Manifesto;
     fn migracoes(&self) -> ConjuntoMigracoes;         // de cardeal-storage
     fn registrar(&self, r: &mut Registro) -> Resultado<()>;
+    /// O que o módulo grava numa empresa nova, na transação que cria a empresa, depois do
+    /// plano base (2026-12-02: o financeiro semeia o plano gerencial e as categorias).
+    fn semeadura_da_empresa(&self) -> Option<SemeaduraDaEmpresa> { None }
     // ao_ativar / diagnostico: adiados (ContextoAtivacao/Checagem ainda não existem).
 }
+pub type SemeaduraDaEmpresa = fn(&mut UnidadeDeTrabalho<'_>, Id) -> Resultado<()>;
 
 /// Contexto passado a comandos e consultas. Sem lifetime — os dados de módulo ativo e
 /// autorizações são `Arc` internos.

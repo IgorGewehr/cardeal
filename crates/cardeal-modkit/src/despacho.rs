@@ -153,7 +153,18 @@ pub trait Modulo: Send + Sync + 'static {
     /// # Errors
     /// Um erro de configuração do módulo (raro; a maioria dos módulos devolve `Ok`).
     fn registrar(&self, registro: &mut Registro) -> Resultado<()>;
+
+    /// O que o módulo grava numa empresa recém-criada, na mesma transação que cria a empresa
+    /// (depois do plano de contas base) — por exemplo, o plano gerencial e as categorias do
+    /// financeiro. `None` (o padrão) = nada a semear.
+    fn semeadura_da_empresa(&self) -> Option<SemeaduraDaEmpresa> {
+        None
+    }
 }
+
+/// Semeia os dados iniciais de um módulo numa empresa nova ([`Modulo::semeadura_da_empresa`]).
+/// Ponteiro de função (não closure): o motor guarda e chama de dentro da transação de criação.
+pub type SemeaduraDaEmpresa = fn(&mut UnidadeDeTrabalho<'_>, Id) -> Resultado<()>;
 
 type ExecutorComando = Arc<
     dyn Fn(&Ctx, &mut UnidadeDeTrabalho, &[u8]) -> Result<Vec<u8>, ErroArmazenamento> + Send + Sync,
