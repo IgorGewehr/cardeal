@@ -68,7 +68,10 @@ pub(super) fn dialogo_editar_servico(
         return;
     }
     let Ok(valor) = f.valor.trim().parse::<Dinheiro>() else {
-        notificar(ctx, Notificacao::aviso("Valor inválido — use o formato 80,00"));
+        notificar(
+            ctx,
+            Notificacao::aviso("Valor inválido — use o formato 80,00"),
+        );
         return;
     };
     let horas = match f.horas.trim() {
@@ -78,7 +81,9 @@ pub(super) fn dialogo_editar_servico(
             _ => {
                 notificar(
                     ctx,
-                    Notificacao::aviso("Horas inválidas — use, por exemplo, 1,5 ou deixe em branco"),
+                    Notificacao::aviso(
+                        "Horas inválidas — use, por exemplo, 1,5 ou deixe em branco",
+                    ),
                 );
                 return;
             }

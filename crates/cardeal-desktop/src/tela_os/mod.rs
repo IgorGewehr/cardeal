@@ -21,6 +21,7 @@ mod lista;
 mod nfce_pecas;
 mod nfse;
 pub(crate) use nfse::pdf_da_nfse;
+mod editar_servico;
 mod nova;
 mod orcamento;
 mod pdf;
@@ -30,7 +31,6 @@ mod resumo;
 #[cfg(test)]
 mod testes;
 mod valores_peca;
-mod editar_servico;
 
 use andamento::*;
 use apontamento::*;
@@ -51,6 +51,7 @@ use cardeal_ui::tokens::{Espaco, TemaUi};
 use confirmacoes::*;
 use detalhe::*;
 use documento::*;
+use editar_servico::*;
 use eframe::egui;
 use encomenda::*;
 use faturar::*;
@@ -80,7 +81,6 @@ use pdf::*;
 use resultado::*;
 use resumo::*;
 use valores_peca::*;
-use editar_servico::*;
 
 /// Qual dialog está aberto.
 #[derive(Default)]

@@ -94,12 +94,11 @@ pub use comandos::{
     AbrirOrdemComClienteNovo, AbrirOrdemServico, AjustarApontamento, AplicarPeca, AplicarPecas,
     ApontamentoIniciado, AprovarOrcamentoOs, CancelarOrdemServico, ConcluirExecucao,
     DefinirPrecoDaPeca, DesfaturarOrdemServico, EditarDadosDaOrdem, EditarItemMaoDeObra,
-    EncerrarApontamento,
-    EnviarParaAprovacao, FaturarOrdemServico, IniciarApontamento, IniciarExecucao,
-    IniciarServicoNoBalcao, ItemOrcamentoNovo, MontarOrcamentoOs, OrdemComClienteNovoAberta,
-    OrdemServicoAberta, OrdemServicoCancelada, OrdemServicoDesfaturada, OrdemServicoFaturada,
-    PagamentoNoAto, PecaFoiAplicada, ReabrirOrdemServico, RegistrarLaudo, RegistrarMaoDeObra,
-    RemoverItemOrcamento, ReprovarOrcamentoOs, TipoItemOrcamento,
+    EncerrarApontamento, EnviarParaAprovacao, FaturarOrdemServico, IniciarApontamento,
+    IniciarExecucao, IniciarServicoNoBalcao, ItemOrcamentoNovo, MontarOrcamentoOs,
+    OrdemComClienteNovoAberta, OrdemServicoAberta, OrdemServicoCancelada, OrdemServicoDesfaturada,
+    OrdemServicoFaturada, PagamentoNoAto, PecaFoiAplicada, ReabrirOrdemServico, RegistrarLaudo,
+    RegistrarMaoDeObra, RemoverItemOrcamento, ReprovarOrcamentoOs, TipoItemOrcamento,
 };
 pub use comandos::{ChegadaRegistrada, EncomendarPeca, PagamentoDaPeca, RegistrarChegadaDaPeca};
 pub use consultas::CustosHora;
