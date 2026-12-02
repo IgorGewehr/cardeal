@@ -12,12 +12,16 @@ mod nfe;
 use std::collections::HashMap;
 
 use cardeal_cliente::{Motor, Sessao};
-use cardeal_kernel::{Id, Percentual};
+use cardeal_kernel::{Data, Dinheiro, Fuso, Id, Percentual};
 use cardeal_modkit::Icone;
-use cardeal_ui::atoms::{Botao, Divisor, Etiqueta, Rotulo, ValorDinheiro, ATALHO_NOVO};
-use cardeal_ui::molecules::{dado, Campo, EstadoVazio, SeletorOpcao};
+use cardeal_ui::atoms::{Botao, Divisor, Etiqueta, Rotulo, Tom, ValorDinheiro, ATALHO_NOVO};
+use cardeal_ui::molecules::{
+    dado, Abas, AcaoRegistro, AcoesRegistro, BarraFiltros, Campo, CartaoKpi, EstadoVazio,
+    SeletorOpcao,
+};
 use cardeal_ui::organisms::{
-    notificar, ColunaGrade, Dialogo, Grade, LayoutTela, Notificacao, PainelMargem,
+    notificar, ColunaGrade, Dialogo, Direcao, FaixaKpi, Grade, LayoutTela, Notificacao, Ordenacao,
+    PainelMargem,
 };
 use cardeal_ui::tokens::{Espaco, TemaUi};
 use eframe::egui;
@@ -40,10 +44,52 @@ enum Dlg {
     Comissoes,
 }
 
+/// As visões da lista (as abas de cima), como na OS.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum VisaoPedidos {
+    /// Rascunho e confirmado: o que ainda anda.
+    #[default]
+    EmAberto,
+    /// Faturado, em entrega e concluído.
+    Faturados,
+    Cancelados,
+    Todos,
+}
+
+impl VisaoPedidos {
+    const fn mostra(self, e: EstadoPedido) -> bool {
+        match self {
+            Self::EmAberto => matches!(e, EstadoPedido::Rascunho | EstadoPedido::Confirmado),
+            Self::Faturados => matches!(
+                e,
+                EstadoPedido::Faturado | EstadoPedido::EmEntrega | EstadoPedido::Concluido
+            ),
+            Self::Cancelados => matches!(e, EstadoPedido::Cancelado),
+            Self::Todos => true,
+        }
+    }
+}
+
+/// O rótulo e a cor do estado do pedido (a mesma linguagem da OS: o que pede ação em âmbar).
+pub(crate) const fn estado_etiqueta(e: EstadoPedido) -> (&'static str, Tom) {
+    match e {
+        EstadoPedido::Rascunho => ("Rascunho", Tom::Neutro),
+        EstadoPedido::Confirmado => ("A faturar", Tom::Atencao),
+        EstadoPedido::Faturado => ("Faturado", Tom::Positivo),
+        EstadoPedido::EmEntrega => ("Em entrega", Tom::Info),
+        EstadoPedido::Concluido => ("Concluído", Tom::Positivo),
+        EstadoPedido::Cancelado => ("Cancelado", Tom::Negativo),
+    }
+}
+
 /// Estado local da tela.
 #[derive(Default)]
 pub struct EstadoTelaVendas {
     pedidos: Vec<ItemPedido>,
+    /// A aba (em aberto, faturados…), a busca por cliente e a ordenação da grade.
+    visao: VisaoPedidos,
+    busca: String,
+    ordenacao: Ordenacao,
     nomes: HashMap<Id, String>,
     clientes: Vec<ItemPessoa>,
     produtos: Vec<ItemProdutoComSaldo>,
@@ -186,10 +232,7 @@ pub fn mostrar(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut E
                 .add(Botao::primario("+ Novo pedido").tecla(ATALHO_NOVO))
                 .clicked()
             {
-                estado.novo_cliente = None;
-                estado.novo_tabela = estado.tabelas.first().map(|t| t.id);
-                estado.novo_local = estado.locais.first().map(|l| l.id);
-                estado.dlg = Dlg::Novo;
+                abrir_novo(estado);
             }
         },
         |ui, estado| {
@@ -240,44 +283,152 @@ pub fn mostrar(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut E
     }
 }
 
+/// A listagem no padrão da OS: abas de visão, indicadores, busca e a grade com o estado em cor
+/// e as ações da linha.
 fn lista(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut EstadoTelaVendas) {
+    if let Some(v) = Abas::nova(&[
+        (VisaoPedidos::EmAberto, "Em aberto"),
+        (VisaoPedidos::Faturados, "Faturados"),
+        (VisaoPedidos::Cancelados, "Cancelados"),
+        (VisaoPedidos::Todos, "Todos"),
+    ])
+    .selecionada(estado.visao)
+    .id_salt("vendas-visao")
+    .mostrar(ui)
+    {
+        estado.visao = v;
+    }
+    ui.add_space(Espaco::E8);
+
     if estado.pedidos.is_empty() {
-        if estado.erro.is_none() {
-            EstadoVazio::novo(Icone::Carrinho, "Nenhum pedido ainda.").mostrar(ui);
+        if estado.erro.is_none()
+            && EstadoVazio::novo(Icone::Carrinho, "Nenhum pedido ainda.")
+                .acao("Criar o primeiro pedido")
+                .mostrar(ui)
+        {
+            abrir_novo(estado);
         }
         return;
     }
+
+    // Os indicadores olham todos os pedidos, não só a aba.
+    let hoje = Data::hoje(Fuso::BRASILIA);
+    let somar = |f: &dyn Fn(&ItemPedido) -> bool| {
+        estado
+            .pedidos
+            .iter()
+            .filter(|p| f(p))
+            .fold((0usize, Dinheiro::ZERO), |(n, t), p| (n + 1, t + p.total))
+    };
+    let (abertos, valor_aberto) = somar(&|p| VisaoPedidos::EmAberto.mostra(p.estado));
+    let (a_faturar, valor_a_faturar) = somar(&|p| p.estado == EstadoPedido::Confirmado);
+    let (_, faturado_mes) = somar(&|p| {
+        VisaoPedidos::Faturados.mostra(p.estado) && p.data.competencia() == hoje.competencia()
+    });
+    FaixaKpi::nova(vec![
+        CartaoKpi::contagem("Pedidos em aberto", abertos)
+            .variacao(valor_aberto.formatar_com_simbolo()),
+        CartaoKpi::contagem("A faturar", a_faturar).variacao(format!(
+            "{} confirmados",
+            valor_a_faturar.formatar_com_simbolo()
+        )),
+        CartaoKpi::novo("Faturado no mês", faturado_mes),
+    ])
+    .mostrar(ui);
+
+    BarraFiltros::nova(&mut estado.busca)
+        .marcador("Buscar pelo cliente")
+        .mostrar(ui);
+    let termo = cardeal_kernel::texto::chave_busca(&estado.busca);
+    let indices: Vec<usize> = (0..estado.pedidos.len())
+        .filter(|&i| {
+            let p = &estado.pedidos[i];
+            estado.visao.mostra(p.estado)
+                && (termo.is_empty()
+                    || cardeal_kernel::texto::chave_busca(&estado.nome(p.cliente)).contains(&termo))
+        })
+        .collect();
+
     let colunas = vec![
         ColunaGrade::nova("Cliente"),
-        ColunaGrade::nova("Data").largura(120.0),
+        ColunaGrade::nova("Data").largura(110.0),
         ColunaGrade::nova("Itens").largura(70.0).numero(),
         ColunaGrade::nova("Total").largura(130.0).numero(),
-        ColunaGrade::nova("Estado").largura(120.0),
+        ColunaGrade::nova("Estado").largura(140.0),
+        ColunaGrade::nova("Ações").largura(190.0),
     ];
-    let resposta =
-        Grade::nova(colunas)
-            .selecionavel(None)
-            .mostrar(ui, estado.pedidos.len(), |i, row| {
-                let p = &estado.pedidos[i];
-                row.col(|ui| {
-                    ui.add(Rotulo::interface(estado.nome(p.cliente)));
-                });
-                row.col(|ui| {
-                    ui.add(Rotulo::interface(p.data.to_string()));
-                });
-                row.col(|ui| {
-                    ui.add(Rotulo::interface(p.itens.to_string()));
-                });
-                row.col(|ui| {
-                    ui.add(ValorDinheiro::novo(p.total));
-                });
-                row.col(|ui| {
-                    ui.add(Rotulo::campo(p.estado.rotulo()));
-                });
+    let mut acao = None;
+    let resposta = Grade::nova(colunas)
+        .com_acoes()
+        .ordenacao(estado.ordenacao.atual())
+        .vazio("Nenhum pedido nesta aba para essa busca.")
+        .mostrar(ui, indices.len(), |i, row| {
+            let p = &estado.pedidos[indices[i]];
+            row.col(|ui| {
+                ui.add(Rotulo::interface(estado.nome(p.cliente)));
             });
-    if let Some(i) = resposta.linha_clicada {
-        estado.abrir_pedido(motor, sessao, i);
+            row.col(|ui| {
+                ui.add(Rotulo::interface(p.data.formatar()));
+            });
+            row.col(|ui| {
+                ui.add(Rotulo::interface(p.itens.to_string()));
+            });
+            row.col(|ui| {
+                ui.add(ValorDinheiro::novo(p.total));
+            });
+            row.col(|ui| {
+                let (rotulo, tom) = estado_etiqueta(p.estado);
+                ui.add(Etiqueta::nova(rotulo, tom));
+            });
+            row.col(|ui| {
+                let cancelavel =
+                    matches!(p.estado, EstadoPedido::Rascunho | EstadoPedido::Confirmado);
+                if let Some(a) = AcoesRegistro::novo().excluir(cancelavel).mostrar(ui) {
+                    acao = Some((a, indices[i], p.pedido));
+                }
+            });
+        });
+    if let Some((coluna, direcao)) = estado.ordenacao.clicar(&resposta) {
+        ordenar_pedidos(estado, coluna, direcao);
+        return;
     }
+    match acao {
+        Some((AcaoRegistro::Editar, i, _)) => estado.abrir_pedido(motor, sessao, i),
+        Some((AcaoRegistro::Excluir, _, id)) => estado.confirmar_cancelar = Some(id),
+        None => {
+            if let Some(i) = resposta.linha_clicada {
+                estado.abrir_pedido(motor, sessao, indices[i]);
+            }
+        }
+    }
+}
+
+/// Ordena os pedidos pela coluna clicada (cliente, data, itens, total, estado).
+fn ordenar_pedidos(estado: &mut EstadoTelaVendas, coluna: usize, direcao: Direcao) {
+    let nomes = estado.nomes.clone();
+    let nome = |id: &Id| nomes.get(id).cloned().unwrap_or_default();
+    estado.pedidos.sort_by(|a, b| {
+        let ordem = match coluna {
+            0 => nome(&a.cliente).cmp(&nome(&b.cliente)),
+            1 => a.data.cmp(&b.data),
+            2 => a.itens.cmp(&b.itens),
+            3 => a.total.cmp(&b.total),
+            4 => estado_etiqueta(a.estado).0.cmp(estado_etiqueta(b.estado).0),
+            _ => std::cmp::Ordering::Equal,
+        };
+        match direcao {
+            Direcao::Ascendente => ordem,
+            Direcao::Descendente => ordem.reverse(),
+        }
+    });
+}
+
+/// Abre o diálogo de pedido novo com a primeira tabela e o primeiro local já escolhidos.
+fn abrir_novo(estado: &mut EstadoTelaVendas) {
+    estado.novo_cliente = None;
+    estado.novo_tabela = estado.tabelas.first().map(|t| t.id);
+    estado.novo_local = estado.locais.first().map(|l| l.id);
+    estado.dlg = Dlg::Novo;
 }
 
 fn dialogo_novo(
@@ -955,6 +1106,49 @@ mod testes {
             .expect("item");
 
         (ped.pedido, p.produto)
+    }
+
+    fn desenhar(m: &Motor, s: &Sessao, estado: &mut EstadoTelaVendas) {
+        let ctx = egui::Context::default();
+        cardeal_ui::tokens::instalar_fontes(&ctx);
+        cardeal_ui::tokens::instalar_estilo(&ctx, cardeal_ui::tokens::Tema::Claro);
+        for _ in 0..2 {
+            let _ = ctx.run(egui::RawInput::default(), |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| mostrar(ui, m, s, estado));
+            });
+        }
+    }
+
+    /// A lista no padrão da OS: o rascunho aparece em "Em aberto" e não em "Faturados"; a busca
+    /// filtra pelo cliente; cada aba desenha.
+    #[test]
+    fn lista_de_pedidos_separa_por_aba_e_busca_pelo_cliente() {
+        let t = motor_de_teste();
+        let (m, s) = (&t.motor, &t.sessao);
+        let mut estado = EstadoTelaVendas::default();
+        estado.carregar(m, s);
+        desenhar(m, s, &mut estado);
+        pedido_com_item(m, s);
+        estado.carregar(m, s);
+        let p = estado.pedidos[0].clone();
+        assert!(VisaoPedidos::EmAberto.mostra(p.estado));
+        assert!(!VisaoPedidos::Faturados.mostra(p.estado));
+        assert_eq!(estado_etiqueta(EstadoPedido::Confirmado).1, Tom::Atencao);
+        for visao in [
+            VisaoPedidos::EmAberto,
+            VisaoPedidos::Faturados,
+            VisaoPedidos::Cancelados,
+            VisaoPedidos::Todos,
+        ] {
+            estado.visao = visao;
+            desenhar(m, s, &mut estado);
+        }
+        estado.visao = VisaoPedidos::EmAberto;
+        estado.busca = "client".into();
+        desenhar(m, s, &mut estado);
+        estado.busca = "ninguem".into();
+        desenhar(m, s, &mut estado);
+        assert!(matches!(estado.dlg, Dlg::Fechado));
     }
 
     #[test]
