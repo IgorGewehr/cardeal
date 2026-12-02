@@ -210,6 +210,27 @@ impl ItemMaoDeObra {
             horas,
         })
     }
+
+    /// Corrige a descrição, o valor e as horas previstas de um serviço já lançado. O técnico
+    /// e a OS ficam.
+    ///
+    /// # Errors
+    /// [`ErroOs::DescricaoDeServicoVazia`].
+    pub fn corrigir(
+        &mut self,
+        descricao: impl Into<String>,
+        valor: Dinheiro,
+        horas: Option<Quantidade>,
+    ) -> Result<(), ErroOs> {
+        let descricao = descricao.into().trim().to_string();
+        if descricao.is_empty() {
+            return Err(ErroOs::DescricaoDeServicoVazia);
+        }
+        self.descricao = descricao;
+        self.valor = valor;
+        self.horas = horas;
+        Ok(())
+    }
 }
 
 #[cfg(test)]

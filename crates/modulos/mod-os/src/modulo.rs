@@ -62,6 +62,7 @@ impl Modulo for ModuloOs {
             .comando::<MontarOrcamentoOs>("os.montar_orcamento.v1")
             .comando::<RemoverItemOrcamento>("os.remover_item_orcamento.v1")
             .comando::<crate::DefinirPrecoDaPeca>("os.definir_preco_da_peca.v1")
+            .comando::<crate::EditarItemMaoDeObra>("os.editar_item_mao_de_obra.v1")
             .comando::<crate::IniciarServicoNoBalcao>("os.iniciar_servico_no_balcao.v1")
             .comando::<EnviarParaAprovacao>("os.enviar_para_aprovacao.v1")
             .comando::<AprovarOrcamentoOs>("os.aprovar_orcamento.v1")

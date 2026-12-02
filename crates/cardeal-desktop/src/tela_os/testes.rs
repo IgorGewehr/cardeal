@@ -1090,3 +1090,122 @@ fn rendimento_mostra_a_os_faturada_com_as_somas() {
         "300,00".parse::<Dinheiro>().expect("valor")
     );
 }
+
+/// Pedido do usuário (2026-12-02): com a OS em execução, o serviço lançado se edita e se
+/// remove, e o total acompanha. A peça já aplicada continua sem sair.
+#[test]
+fn servico_em_execucao_se_edita_e_se_remove() {
+    let mut c = cenario();
+    let servico: Id = c
+        .motor
+        .executar(
+            &c.sessao,
+            "os.montar_orcamento.v1",
+            &MontarOrcamentoOs {
+                ordem_servico: c.os,
+                item: ItemOrcamentoNovo::MaoDeObra {
+                    descricao: "Troca de subplaca".to_owned(),
+                    valor: "85,00".parse().expect("valor"),
+                    tecnico: c.sessao.usuario(),
+                    horas: None,
+                },
+            },
+        )
+        .expect("mão de obra");
+    let peca: Id = c
+        .motor
+        .executar(
+            &c.sessao,
+            "os.montar_orcamento.v1",
+            &MontarOrcamentoOs {
+                ordem_servico: c.os,
+                item: ItemOrcamentoNovo::Peca {
+                    produto: c.produto,
+                    quantidade: Quantidade::unidades(1),
+                    preco_unitario: Preco::reais(45),
+                },
+            },
+        )
+        .expect("peça");
+    c.estado.abrir_detalhe(&c.motor, &c.sessao, c.os);
+    executar_proximo(
+        &c.ctx,
+        &c.motor,
+        &c.sessao,
+        &mut c.estado,
+        c.os,
+        ProximoPasso::IniciarServico,
+    );
+    assert_eq!(
+        c.estado.detalhe.as_ref().expect("detalhe").ordem.estado,
+        EstadoOs::EmExecucao
+    );
+
+    aplicar_e_recarregar(
+        &c.ctx,
+        &c.motor,
+        &c.sessao,
+        &mut c.estado,
+        c.os,
+        "os.editar_item_mao_de_obra.v1",
+        &mod_os::EditarItemMaoDeObra {
+            ordem_servico: c.os,
+            item: servico,
+            descricao: "  Troca de subplaca e conector ".to_owned(),
+            valor: "120,00".parse().expect("valor"),
+            horas: Some(Quantidade::unidades(1)),
+        },
+        "editado",
+    );
+    let d = c.estado.detalhe.as_ref().expect("detalhe");
+    let item = &d.itens_mao_de_obra[0];
+    assert_eq!(item.descricao, "Troca de subplaca e conector");
+    assert_eq!(item.valor, "120,00".parse().expect("valor"));
+    assert_eq!(item.horas, Some(Quantidade::unidades(1)));
+    assert_eq!(d.ordem.valor_total, "165,00".parse().expect("valor"));
+
+    // Descrição vazia não passa.
+    let vazio: Result<(), _> = c.motor.executar(
+        &c.sessao,
+        "os.editar_item_mao_de_obra.v1",
+        &mod_os::EditarItemMaoDeObra {
+            ordem_servico: c.os,
+            item: servico,
+            descricao: "   ".to_owned(),
+            valor: "1,00".parse().expect("valor"),
+            horas: None,
+        },
+    );
+    assert!(vazio.is_err());
+
+    aplicar_e_recarregar(
+        &c.ctx,
+        &c.motor,
+        &c.sessao,
+        &mut c.estado,
+        c.os,
+        "os.remover_item_orcamento.v1",
+        &RemoverItemOrcamento {
+            ordem_servico: c.os,
+            item: servico,
+            tipo: TipoItemOrcamento::MaoDeObra,
+        },
+        "removido",
+    );
+    let d = c.estado.detalhe.as_ref().expect("detalhe");
+    assert!(d.itens_mao_de_obra.is_empty());
+    assert_eq!(d.ordem.valor_total, "45,00".parse().expect("valor"));
+
+    // A peça aplicada já baixou o estoque: não sai da OS.
+    aplicar_pecas(&c.ctx, &c.motor, &c.sessao, &mut c.estado, c.os, &[peca]);
+    let r: Result<(), _> = c.motor.executar(
+        &c.sessao,
+        "os.remover_item_orcamento.v1",
+        &RemoverItemOrcamento {
+            ordem_servico: c.os,
+            item: peca,
+            tipo: TipoItemOrcamento::Peca,
+        },
+    );
+    assert!(r.is_err(), "peça aplicada não deveria sair da OS");
+}

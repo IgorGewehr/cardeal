@@ -11,6 +11,7 @@ mod definir_custo_hora;
 mod definir_preco_da_peca;
 mod desfaturar_ordem_servico;
 mod editar_dados_da_ordem;
+mod editar_item_mao_de_obra;
 mod encerrar_apontamento;
 mod encomenda_de_peca;
 mod enviar_para_aprovacao;
@@ -39,6 +40,7 @@ pub use definir_preco_da_peca::DefinirPrecoDaPeca;
 pub use desfaturar_ordem_servico::{lancamentos_do_faturamento, NotasFiscaisDaOs};
 pub use desfaturar_ordem_servico::{DesfaturarOrdemServico, OrdemServicoDesfaturada};
 pub use editar_dados_da_ordem::EditarDadosDaOrdem;
+pub use editar_item_mao_de_obra::EditarItemMaoDeObra;
 pub use encerrar_apontamento::EncerrarApontamento;
 #[cfg(feature = "sqlite")]
 pub use encomenda_de_peca::{

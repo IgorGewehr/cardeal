@@ -100,7 +100,8 @@ pub(super) fn secao_servicos(
     detalhe: &DetalheOrdem,
 ) {
     let os = &detalhe.ordem;
-    let pode_ajustar = os.estado.aceita_ajuste_de_itens();
+    // Em execução também: um serviço lançado errado se corrige ali mesmo.
+    let pode_ajustar = os.estado.aceita_ajuste_de_itens() || os.estado == EstadoOs::EmExecucao;
     let total = detalhe
         .itens_mao_de_obra
         .iter()
@@ -125,11 +126,19 @@ pub(super) fn secao_servicos(
                         ui.add(Etiqueta::neutra(format!("{} h previstas", h.formatar(1))));
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if pode_ajustar && ui.add(Botao::fantasma("Remover").pequeno()).clicked() {
+                        ui.add(ValorDinheiro::novo(item.valor));
+                        if !pode_ajustar {
+                            return;
+                        }
+                        if ui.add(Botao::fantasma("Remover").pequeno()).clicked() {
                             pedido =
                                 Some(PedidoItem::Remover(item.id, TipoItemOrcamento::MaoDeObra));
                         }
-                        ui.add(ValorDinheiro::novo(item.valor));
+                        if ui.add(Botao::fantasma("Editar").pequeno()).clicked() {
+                            pedido = Some(PedidoItem::Abrir(Box::new(Dlg::EditarServico(
+                                Box::new(FormEditarServico::de_item(item)),
+                            ))));
+                        }
                     });
                 });
             }

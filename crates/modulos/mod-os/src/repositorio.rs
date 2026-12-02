@@ -406,6 +406,27 @@ impl<'a, 'b> RepositorioOs<'a, 'b> {
         Ok(())
     }
 
+    /// Regrava a descrição, o valor e as horas de um item de mão de obra
+    /// ([`crate::EditarItemMaoDeObra`]).
+    ///
+    /// # Errors
+    /// [`CodigoErro::FALHA_INTERNA`] em erro do SQLite.
+    pub fn atualizar_item_mao_de_obra(&mut self, item: &ItemMaoDeObra) -> Resultado<()> {
+        self.conn()
+            .execute(
+                "UPDATE os_item_mao_de_obra SET descricao = ?2, valor = ?3, horas = ?4
+                 WHERE id = ?1",
+                params![
+                    blob(item.id),
+                    item.descricao,
+                    item.valor.em_centavos(),
+                    item.horas.map(Quantidade::unidades_internas),
+                ],
+            )
+            .map_err(persist)?;
+        Ok(())
+    }
+
     /// Grava um item de mão de obra.
     ///
     /// # Errors

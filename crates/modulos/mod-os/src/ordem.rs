@@ -356,18 +356,20 @@ impl OrdemServico {
     }
 
     /// Remove um item do orçamento — corrige um item digitado errado sem precisar cancelar
-    /// a OS inteira. Aceita `Aberta`/`EmDiagnostico` (antes de enviar para aprovação) e
-    /// também `Concluida` (correção pós-execução, inclusive numa OS desfaturada de volta a
-    /// este estado — ver [`OrdemServico::desfaturar`]); fora disso a correção é uma nova
-    /// negociação com o cliente, não uma edição silenciosa.
+    /// a OS inteira. Aceita os mesmos estados de incluir item: `Aberta`/`EmDiagnostico`,
+    /// `EmExecucao` (pedido do usuário, 2026-12-02: um serviço lançado errado durante a
+    /// execução se corrige ali mesmo) e `Concluida` (inclusive numa OS desfaturada de volta a
+    /// este estado — ver [`OrdemServico::desfaturar`]). Aguardando aprovação, aprovada ou
+    /// terminada, a correção é uma nova negociação com o cliente, não uma edição silenciosa.
+    /// Peça já aplicada não sai por aqui (o estoque já foi baixado) — quem chama confere.
     ///
     /// # Errors
     /// [`ErroOs::EstadoInvalido`] se o estado não aceita mais editar o orçamento.
     pub fn remover_do_orcamento(&mut self, total_do_item: Dinheiro) -> Result<(), ErroOs> {
-        if !self.estado.aceita_ajuste_de_itens() {
+        if !self.estado.aceita_ajuste_de_itens() && self.estado != EstadoOs::EmExecucao {
             return Err(ErroOs::EstadoInvalido {
                 atual: self.estado.rotulo(),
-                esperado: "Aberta, EmDiagnostico ou Concluida",
+                esperado: "Aberta, EmDiagnostico, EmExecucao ou Concluida",
             });
         }
         self.valor_total = (self.valor_total - total_do_item).nao_negativo();

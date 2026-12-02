@@ -30,6 +30,7 @@ mod resumo;
 #[cfg(test)]
 mod testes;
 mod valores_peca;
+mod editar_servico;
 
 use andamento::*;
 use apontamento::*;
@@ -79,6 +80,7 @@ use pdf::*;
 use resultado::*;
 use resumo::*;
 use valores_peca::*;
+use editar_servico::*;
 
 /// Qual dialog está aberto.
 #[derive(Default)]
@@ -123,6 +125,8 @@ enum Dlg {
     Documento(Box<FormDocumento>),
     /// Custo previsto e preço ao cliente de uma peça da OS.
     ValoresPeca(Box<FormValoresPeca>),
+    /// Corrigir um serviço já lançado (`os.editar_item_mao_de_obra.v1`).
+    EditarServico(Box<FormEditarServico>),
     /// O custo-hora da equipe técnica (`os.definir_custo_hora.v1`).
     CustoHora,
 }
@@ -615,6 +619,7 @@ pub fn mostrar(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut E
             Dlg::Chegou(_) => dialogo_chegada(ui.ctx(), motor, sessao, estado),
             Dlg::Documento(_) => dialogo_documento(ui.ctx(), estado),
             Dlg::ValoresPeca(_) => dialogo_valores_peca(ui.ctx(), motor, sessao, estado),
+            Dlg::EditarServico(_) => dialogo_editar_servico(ui.ctx(), motor, sessao, estado),
             Dlg::CustoHora => custo_hora::dialogo(ui.ctx(), motor, sessao, estado),
         },
         AbaOs::Orcamentos => {

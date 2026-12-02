@@ -93,7 +93,8 @@ pub use comandos::{lancamentos_do_faturamento, NotasFiscaisDaOs};
 pub use comandos::{
     AbrirOrdemComClienteNovo, AbrirOrdemServico, AjustarApontamento, AplicarPeca, AplicarPecas,
     ApontamentoIniciado, AprovarOrcamentoOs, CancelarOrdemServico, ConcluirExecucao,
-    DefinirPrecoDaPeca, DesfaturarOrdemServico, EditarDadosDaOrdem, EncerrarApontamento,
+    DefinirPrecoDaPeca, DesfaturarOrdemServico, EditarDadosDaOrdem, EditarItemMaoDeObra,
+    EncerrarApontamento,
     EnviarParaAprovacao, FaturarOrdemServico, IniciarApontamento, IniciarExecucao,
     IniciarServicoNoBalcao, ItemOrcamentoNovo, MontarOrcamentoOs, OrdemComClienteNovoAberta,
     OrdemServicoAberta, OrdemServicoCancelada, OrdemServicoDesfaturada, OrdemServicoFaturada,

@@ -1,4 +1,5 @@
-//! Remove um item (peça ou mão de obra) do orçamento antes de enviar para aprovação.
+//! Remove um item (peça ou mão de obra) da OS — antes da aprovação, durante a execução ou
+//! com a OS concluída (ver [`crate::OrdemServico::remover_do_orcamento`]).
 //!
 //! `docs/modulos/os.md` §5 — não estava no spec original: sem isto, um item digitado errado
 //! só se corrige cancelando a OS inteira e recomeçando do zero.
@@ -18,6 +19,8 @@ use serde::{Deserialize, Serialize};
 use crate::comandos::carregar_ordem;
 #[cfg(feature = "sqlite")]
 use crate::repositorio::RepositorioOs;
+#[cfg(feature = "sqlite")]
+use crate::ErroOs;
 
 /// O tipo do item a remover.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -52,18 +55,24 @@ impl Comando for RemoverItemOrcamento {
             TipoItemOrcamento::Peca => {
                 let item = RepositorioOs::novo(uow)
                     .buscar_item_peca(self.item)?
+                    .filter(|i| i.ordem_servico == os.id)
                     .ok_or_else(|| Erro::nao_encontrado("item de peça"))?;
+                // A peça aplicada já baixou o estoque: tirá-la daqui deixaria a baixa órfã.
+                if item.aplicada {
+                    return Err(Erro::de_dominio(&ErroOs::PecaJaAplicada));
+                }
                 item.total_cobrado()
             }
             TipoItemOrcamento::MaoDeObra => {
                 let item = RepositorioOs::novo(uow)
                     .buscar_item_mao_de_obra(self.item)?
+                    .filter(|i| i.ordem_servico == os.id)
                     .ok_or_else(|| Erro::nao_encontrado("item de mão de obra"))?;
                 item.valor
             }
         };
 
-        // 2. Validar (domínio puro): só antes da aprovação.
+        // 2. Validar (domínio puro): fora do trâmite de aprovação e do histórico fechado.
         os.remover_do_orcamento(total_do_item)
             .map_err(|e| Erro::de_dominio(&e))?;
 
