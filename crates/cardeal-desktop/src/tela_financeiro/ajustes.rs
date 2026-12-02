@@ -1,6 +1,8 @@
-//! Corrigir uma conta no diálogo da parcela: **alterar o vencimento** (qualquer origem) e
-//! **cancelar o título** lançado errado (só o lançado no financeiro, sem baixa) —
-//! `financeiro.alterar_vencimento.v1` e `financeiro.cancelar_titulo.v1`.
+//! Corrigir uma conta no diálogo da parcela: **editar** (vencimento e descrição em qualquer
+//! origem; valor e categoria só na conta lançada pelo financeiro e sem baixa), **cancelar** a
+//! conta lançada errado (sem baixa) e **excluir** a que já tem baixa (estorna e cancela) —
+//! `financeiro.editar_titulo.v1`, `financeiro.cancelar_titulo.v1` e
+//! `financeiro.excluir_titulo.v1`. Nada some do histórico: o Razão estorna.
 
 use super::*;
 
@@ -10,12 +12,39 @@ const ORIGENS_DO_FINANCEIRO: &[&str] = &["avulso", "financeiro_recorrencia"];
 /// Os campos, como o usuário digita.
 #[derive(Debug, Clone, Default)]
 pub(super) struct FormAjuste {
+    /// `true` depois de copiar os valores da parcela para o formulário.
+    pub(super) carregado: bool,
     pub(super) vencimento: String,
+    pub(super) valor: String,
+    pub(super) descricao: String,
+    pub(super) categoria: Option<Id>,
     pub(super) motivo: String,
-    /// `true` = a confirmação do novo vencimento está aberta.
-    pub(super) confirmar_vencimento: bool,
+    /// `true` = a confirmação da edição está aberta.
+    pub(super) confirmar_edicao: bool,
     /// `true` = a confirmação do cancelamento está aberta.
     pub(super) confirmar_cancelamento: bool,
+    /// `true` = a confirmação da exclusão está aberta.
+    pub(super) confirmar_exclusao: bool,
+}
+
+impl FormAjuste {
+    fn carregar(&mut self, p: &ItemTituloEmAberto) {
+        if self.carregado {
+            return;
+        }
+        self.carregado = true;
+        self.vencimento = p.vencimento.to_string();
+        self.valor = p.valor_original.formatar();
+        self.descricao = p.descricao.clone().unwrap_or_default();
+        self.categoria = p.categoria;
+    }
+}
+
+/// O valor e a categoria mexem no Razão: só na conta do financeiro, sem nenhuma baixa.
+fn edita_valores(p: &ItemTituloEmAberto) -> bool {
+    ORIGENS_DO_FINANCEIRO.contains(&p.origem_modulo.as_str())
+        && p.estado == EstadoParcela::Aberta
+        && !p.valor_baixado.e_positivo()
 }
 
 /// De onde veio a conta, para dizer onde desfazê-la.
@@ -35,22 +64,66 @@ pub(super) fn secoes_ajuste(
     ui: &mut egui::Ui,
     sessao: &Sessao,
     form: &mut FormAjuste,
+    categorias: &[CategoriaFinanceira],
     p: &ItemTituloEmAberto,
 ) {
+    form.carregar(p);
     if p.estado.aceita_baixa() && sessao.concede("financeiro.titulo.editar") {
         ui.add_space(Espaco::E16);
-        SecaoExpansivel::nova("Alterar vencimento").mostrar(ui, |ui| {
-            if form.vencimento.is_empty() {
-                form.vencimento = p.vencimento.to_string();
-            }
+        SecaoExpansivel::nova("Editar esta conta").mostrar(ui, |ui| {
+            let valores = edita_valores(p);
             ui.columns(2, |c| {
-                c[0].add(
-                    Campo::novo("Novo vencimento", &mut form.vencimento).mascara(Mascara::Data),
-                );
+                c[0].add(Campo::novo("Vencimento", &mut form.vencimento).mascara(Mascara::Data));
+                if valores {
+                    c[1].add(Campo::novo("Valor desta parcela", &mut form.valor));
+                } else {
+                    cardeal_ui::molecules::Dado::novo(
+                        "Valor desta parcela",
+                        p.valor_original.formatar_com_simbolo(),
+                    )
+                    .mostrar(&mut c[1]);
+                }
             });
             ui.add_space(Espaco::E8);
-            if ui.add(Botao::secundario("Alterar vencimento")).clicked() {
-                form.confirmar_vencimento = true;
+            ui.columns(2, |c| {
+                c[0].add(Campo::novo("Descrição", &mut form.descricao));
+                if valores {
+                    let a_receber = p.especie == EspecieTitulo::Receber;
+                    let cats: Vec<(Id, String)> = categorias
+                        .iter()
+                        .filter(|c| {
+                            c.especie
+                                .is_none_or(|e| (e == EspecieTitulo::Receber) == a_receber)
+                        })
+                        .map(|c| (c.id, c.nome.clone()))
+                        .collect();
+                    SeletorOpcao::novo("Categoria", &mut form.categoria)
+                        .opcoes(cats)
+                        .placeholder("Sem categoria")
+                        .mostrar(&mut c[1]);
+                }
+            });
+            if !valores {
+                ui.add_space(Espaco::E8);
+                ui.add(
+                    Rotulo::apoio(
+                        if ORIGENS_DO_FINANCEIRO.contains(&p.origem_modulo.as_str()) {
+                            "O valor e a categoria só mudam enquanto a conta não tem pagamento nem \
+                         recebimento — estorne a baixa no histórico abaixo para mudá-los."
+                                .to_owned()
+                        } else {
+                            format!(
+                                "Esta conta veio {}: aqui mudam o vencimento e a descrição.",
+                                origem_por_extenso(&p.origem_modulo)
+                            )
+                        },
+                    )
+                    .quebravel(),
+                );
+            }
+            ui.add_space(Espaco::E8);
+            if ui.add(Botao::secundario("Salvar alterações")).clicked() {
+                form.confirmar_edicao = true;
             }
         });
     }
@@ -77,14 +150,29 @@ pub(super) fn secoes_ajuste(
             return;
         }
         if p.estado != EstadoParcela::Aberta || p.valor_baixado.e_positivo() {
+            if !sessao.concede("financeiro.titulo.excluir") {
+                ui.add(
+                    Rotulo::interface(
+                        "Esta conta já tem baixa. Estorne as baixas no histórico abaixo antes de \
+                         cancelar — um recebimento ou pagamento de verdade não se desfaz sozinho.",
+                    )
+                    .quebravel()
+                    .cor(ui.cores().texto_medio),
+                );
+                return;
+            }
             ui.add(
                 Rotulo::interface(
-                    "Esta conta já tem baixa. Estorne as baixas no histórico abaixo antes de \
-                     cancelar — um recebimento ou pagamento de verdade não se desfaz sozinho.",
+                    "Esta conta já tem pagamento ou recebimento. Excluir estorna as baixas (o \
+                     dinheiro volta para a conta de onde saiu ou sai da que entrou) e cancela a \
+                     conta inteira. Nada é apagado: fica no histórico como cancelada.",
                 )
-                .quebravel()
-                .cor(ui.cores().texto_medio),
+                .quebravel(),
             );
+            ui.add_space(Espaco::E8);
+            if ui.add(Botao::destrutivo("Excluir conta")).clicked() {
+                form.confirmar_exclusao = true;
+            }
             return;
         }
         ui.add(
@@ -114,56 +202,12 @@ pub(super) fn confirmar_ajustes(
     let Dlg::Baixar { ajuste, .. } = &mut estado.dlg else {
         return;
     };
-    if ajuste.confirmar_vencimento {
-        let Ok(vencimento) = ajuste.vencimento.parse::<Data>() else {
-            notificar(
-                ctx,
-                Notificacao::aviso("Informe o vencimento (dd/mm/aaaa)."),
-            );
-            ajuste.confirmar_vencimento = false;
-            return;
-        };
-        let resposta = cardeal_ui::organisms::dialogo_confirmacao(
-            ctx,
-            "Alterar vencimento",
-            &format!(
-                "A parcela {} passa a vencer em {} (era {}).",
-                p.numero,
-                vencimento.formatar(),
-                p.vencimento.formatar()
-            ),
-            "Alterar",
-        );
-        if resposta.confirmado {
-            let r: Result<(), _> = motor.executar(
-                sessao,
-                "financeiro.alterar_vencimento.v1",
-                &mod_financeiro::AlterarVencimento {
-                    parcela: p.parcela,
-                    vencimento,
-                },
-            );
-            match r {
-                Ok(()) => {
-                    estado.dlg = Dlg::Fechado;
-                    estado.carregar(motor, sessao);
-                    notificar(
-                        ctx,
-                        Notificacao::sucesso(format!(
-                            "Vencimento alterado para {}",
-                            vencimento.formatar()
-                        )),
-                    );
-                    return;
-                }
-                Err(e) => notificar(ctx, Notificacao::erro(e.mensagem)),
-            }
-        }
-        if resposta.fechar || resposta.confirmado {
-            if let Dlg::Baixar { ajuste, .. } = &mut estado.dlg {
-                ajuste.confirmar_vencimento = false;
-            }
-        }
+    if ajuste.confirmar_edicao {
+        confirmar_edicao(ctx, motor, sessao, estado, p);
+        return;
+    }
+    if ajuste.confirmar_exclusao {
+        confirmar_exclusao(ctx, motor, sessao, estado, p);
         return;
     }
     if !ajuste.confirmar_cancelamento {
@@ -214,6 +258,104 @@ pub(super) fn confirmar_ajustes(
     if resposta.fechar || resposta.confirmado {
         if let Dlg::Baixar { ajuste, .. } = &mut estado.dlg {
             ajuste.confirmar_cancelamento = false;
+        }
+    }
+}
+
+/// Confere o que foi digitado e manda a edição.
+fn confirmar_edicao(
+    ctx: &egui::Context,
+    motor: &Motor,
+    sessao: &Sessao,
+    estado: &mut EstadoTelaFinanceiro,
+    p: &ItemTituloEmAberto,
+) {
+    let Dlg::Baixar { ajuste, .. } = &mut estado.dlg else {
+        return;
+    };
+    ajuste.confirmar_edicao = false;
+    let Ok(vencimento) = ajuste.vencimento.parse::<Data>() else {
+        notificar(
+            ctx,
+            Notificacao::aviso("Informe o vencimento (dd/mm/aaaa)."),
+        );
+        return;
+    };
+    let (valor, categoria) = if edita_valores(p) {
+        let Ok(valor) = ajuste.valor.trim().parse::<Dinheiro>() else {
+            notificar(
+                ctx,
+                Notificacao::aviso("Valor inválido — use o formato 150,00"),
+            );
+            return;
+        };
+        (valor, ajuste.categoria)
+    } else {
+        (p.valor_original, p.categoria)
+    };
+    let r: Result<(), _> = motor.executar(
+        sessao,
+        "financeiro.editar_titulo.v1",
+        &mod_financeiro::EditarTitulo {
+            parcela: p.parcela,
+            vencimento,
+            valor,
+            contraparte: p.contraparte,
+            categoria,
+            observacao: Some(ajuste.descricao.clone()),
+        },
+    );
+    match r {
+        Ok(()) => {
+            estado.dlg = Dlg::Fechado;
+            estado.carregar(motor, sessao);
+            notificar(ctx, Notificacao::sucesso("Conta atualizada"));
+        }
+        Err(e) => notificar(ctx, Notificacao::erro(e.mensagem)),
+    }
+}
+
+/// Pede confirmação e exclui a conta (estorna as baixas e cancela).
+fn confirmar_exclusao(
+    ctx: &egui::Context,
+    motor: &Motor,
+    sessao: &Sessao,
+    estado: &mut EstadoTelaFinanceiro,
+    p: &ItemTituloEmAberto,
+) {
+    let resposta = cardeal_ui::organisms::dialogo_confirmacao(
+        ctx,
+        "Excluir conta",
+        "Os pagamentos e recebimentos desta conta são estornados e a conta inteira (todas as \
+         parcelas) é cancelada. Não dá para desfazer: se precisar, lance de novo.",
+        "Excluir conta",
+    );
+    if resposta.confirmado {
+        let r: Result<mod_financeiro::TituloExcluido, _> = motor.executar(
+            sessao,
+            "financeiro.excluir_titulo.v1",
+            &mod_financeiro::ExcluirTitulo { titulo: p.titulo },
+        );
+        match r {
+            Ok(x) => {
+                estado.dlg = Dlg::Fechado;
+                estado.carregar(motor, sessao);
+                notificar(
+                    ctx,
+                    Notificacao::sucesso(format!(
+                        "Conta excluída ({} baixa(s) estornada(s), {})",
+                        x.baixas_estornadas,
+                        x.valor_estornado.formatar_com_simbolo()
+                    )),
+                );
+                return;
+            }
+            Err(e) => notificar(ctx, Notificacao::erro(e.mensagem)),
+        }
+    }
+    if resposta.fechar || resposta.confirmado {
+        if let Dlg::Baixar { ajuste, .. } = &mut estado.dlg {
+            ajuste.confirmar_exclusao = false;
         }
     }
 }

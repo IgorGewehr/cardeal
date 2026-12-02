@@ -193,8 +193,14 @@ const PERMISSOES: &[Permissao] = &[
     ),
     perm(
         "financeiro.titulo.editar",
-        "Alterar o vencimento de uma parcela em aberto",
+        "Editar uma conta em aberto: vencimento, valor, com quem, categoria e descrição",
         Risco::Medio,
+        None,
+    ),
+    perm(
+        "financeiro.titulo.excluir",
+        "Excluir uma conta do financeiro (estorna as baixas e cancela; fica no histórico)",
+        Risco::Alto,
         None,
     ),
     // ── pagar ────────────────────────────────────────────────────────────────

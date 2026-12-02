@@ -538,6 +538,53 @@ impl<'a, 'b> RepositorioFinanceiro<'a, 'b> {
         Ok(())
     }
 
+    /// Regrava os dados editáveis do título (`EditarTitulo`): com quem, categoria, observação e
+    /// o total (a soma das parcelas depois da edição).
+    ///
+    /// # Errors
+    /// [`CodigoErro::FALHA_INTERNA`] em erro do SQLite.
+    pub fn atualizar_dados_do_titulo(&mut self, t: &Titulo) -> Resultado<()> {
+        let (cp_tipo, cp_id) = contraparte_split_opt(t.contraparte);
+        self.conn()
+            .execute(
+                "UPDATE financeiro_titulo
+                 SET contraparte_tipo = ?2, contraparte_id = ?3, categoria = ?4, observacao = ?5,
+                     valor_original = ?6, versao = ?7
+                 WHERE id = ?1",
+                params![
+                    blob(t.id),
+                    cp_tipo,
+                    cp_id,
+                    blob_opt(t.categoria),
+                    t.observacao,
+                    t.valor_original.em_centavos(),
+                    versao_i64(t.versao),
+                ],
+            )
+            .map_err(persist)?;
+        Ok(())
+    }
+
+    /// Regrava o valor e o lançamento de uma parcela sem baixa (`EditarTitulo`).
+    ///
+    /// # Errors
+    /// [`CodigoErro::FALHA_INTERNA`] em erro do SQLite.
+    pub fn atualizar_valor_da_parcela(&mut self, p: &Parcela) -> Resultado<()> {
+        self.conn()
+            .execute(
+                "UPDATE financeiro_parcela SET valor = ?2, lancamento = ?3, versao = ?4
+                 WHERE id = ?1",
+                params![
+                    blob(p.id),
+                    p.valor.em_centavos(),
+                    blob_opt(p.lancamento),
+                    versao_i64(p.versao),
+                ],
+            )
+            .map_err(persist)?;
+        Ok(())
+    }
+
     /// Regrava um título já cancelado (`Titulo::cancelar`) — nunca apaga a linha
     /// (`Titulo::esta_cancelado`).
     ///

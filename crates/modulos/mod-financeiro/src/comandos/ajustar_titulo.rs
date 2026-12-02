@@ -38,9 +38,15 @@ const ORIGENS_DO_FINANCEIRO: &[&str] = &[
     crate::importacao::ORIGEM_IMPORTACAO,
 ];
 
+/// O título foi lançado pelo próprio financeiro (o único que ele cancela, edita e exclui).
+#[cfg(feature = "sqlite")]
+pub(super) fn e_do_financeiro(origem: &str) -> bool {
+    ORIGENS_DO_FINANCEIRO.contains(&origem)
+}
+
 /// De onde veio o título, para a mensagem de recusa.
 #[cfg(feature = "sqlite")]
-fn origem_por_extenso(origem: &str) -> &'static str {
+pub(super) fn origem_por_extenso(origem: &str) -> &'static str {
     match origem {
         "compras" => "da entrada de uma nota de compra (estorne a entrada em Compras)",
         "vendas" => "de uma venda",
@@ -202,12 +208,27 @@ pub fn desfazer_titulo_da_origem_comum(
     ctx: &Ctx,
     uow: &mut UnidadeDeTrabalho,
 ) -> Resultado<Option<TituloDesfeito>> {
-    let Some(mut titulo) =
+    let Some(titulo) =
         crate::consultas::titulo_da_origem(uow.conexao(), ctx.empresa, origem_modulo, origem_id)?
             .filter(|t| !t.esta_cancelado())
     else {
         return Ok(None);
     };
+    desfazer_titulo_comum(titulo, historico, ctx, uow).map(Some)
+}
+
+/// Estorna as baixas do título, estorna o lançamento de cada parcela e cancela parcelas e
+/// título. O corpo de [`desfazer_titulo_da_origem_comum`] e da exclusão pela lista.
+///
+/// # Errors
+/// Os de [`desfazer_titulo_da_origem_comum`].
+#[cfg(feature = "sqlite")]
+pub(super) fn desfazer_titulo_comum(
+    mut titulo: crate::titulo::Titulo,
+    historico: &str,
+    ctx: &Ctx,
+    uow: &mut UnidadeDeTrabalho,
+) -> Resultado<TituloDesfeito> {
     let parcelas = RepositorioFinanceiro::novo(uow).parcelas_do_titulo(titulo.id)?;
     if parcelas
         .iter()
@@ -235,11 +256,11 @@ pub fn desfazer_titulo_da_origem_comum(
         ctx,
         uow,
     )?;
-    Ok(Some(TituloDesfeito {
+    Ok(TituloDesfeito {
         titulo: titulo.id,
         baixas_estornadas,
         valor_estornado,
-    }))
+    })
 }
 
 /// Muda o vencimento de uma parcela em aberto (ou com baixa parcial) — o fornecedor que
@@ -261,9 +282,24 @@ impl Comando for AlterarVencimento {
 
     #[cfg(feature = "sqlite")]
     fn executar(self, _ctx: &Ctx, uow: &mut UnidadeDeTrabalho) -> Resultado<()> {
+        alterar_vencimento_comum(self.parcela, self.vencimento, uow)
+    }
+}
+
+/// O corpo de [`AlterarVencimento`] (também usado por `EditarTitulo`).
+///
+/// # Errors
+/// Parcela que não aceita baixa, título cancelado ou vencimento antes da emissão.
+#[cfg(feature = "sqlite")]
+pub(super) fn alterar_vencimento_comum(
+    parcela: Id,
+    vencimento: Data,
+    uow: &mut UnidadeDeTrabalho,
+) -> Resultado<()> {
+    {
         // 1. Carregar.
         let mut parcela = RepositorioFinanceiro::novo(uow)
-            .buscar_parcela(self.parcela)?
+            .buscar_parcela(parcela)?
             .ok_or_else(|| Erro::nao_encontrado("parcela"))?;
         let titulo = RepositorioFinanceiro::novo(uow)
             .buscar_titulo(parcela.titulo)?
@@ -275,16 +311,16 @@ impl Comando for AlterarVencimento {
                 parcela.estado,
             )));
         }
-        if self.vencimento < titulo.emissao {
+        if vencimento < titulo.emissao {
             return Err(Erro::de_dominio(&ErroFinanceiro::VencimentoAntesDaEmissao(
                 titulo.emissao,
             )));
         }
-        if self.vencimento == parcela.vencimento {
+        if vencimento == parcela.vencimento {
             return Ok(());
         }
         let anterior = parcela.vencimento;
-        parcela.vencimento = self.vencimento;
+        parcela.vencimento = vencimento;
         parcela.versao = parcela.versao.proxima();
 
         // 4. Persistir.

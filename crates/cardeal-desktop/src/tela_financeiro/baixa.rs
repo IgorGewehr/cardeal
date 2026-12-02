@@ -152,7 +152,7 @@ pub(super) fn dialogo_baixar(
                     }
                 }
                 if let Dlg::Baixar { ajuste, .. } = &mut estado.dlg {
-                    secoes_ajuste(ui, sessao, ajuste, &p);
+                    secoes_ajuste(ui, sessao, ajuste, &estado.categorias, &p);
                 }
 
                 let Dlg::Baixar { baixas, .. } = &estado.dlg else {

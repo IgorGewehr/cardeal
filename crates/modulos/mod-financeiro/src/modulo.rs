@@ -61,6 +61,8 @@ impl Modulo for ModuloFinanceiro {
             .comando::<crate::DesativarContaDisponivel>("financeiro.desativar_conta.v1")
             .consulta::<crate::Transferencias>("financeiro.transferencias.v1")
             .comando::<AlterarVencimento>("financeiro.alterar_vencimento.v1")
+            .comando::<crate::EditarTitulo>("financeiro.editar_titulo.v1")
+            .comando::<crate::ExcluirTitulo>("financeiro.excluir_titulo.v1")
             .comando::<CriarContaBancaria>("financeiro.criar_conta_bancaria.v1")
             .comando::<CriarCategoria>("financeiro.criar_categoria.v1")
             .comando::<crate::comandos::CriarCategoriasSugeridas>(

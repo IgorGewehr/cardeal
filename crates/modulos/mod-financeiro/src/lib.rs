@@ -147,6 +147,7 @@ pub use comandos::{
 pub use comandos::{ContasImportadas, ImportarContasEmAberto, PreviaDaImportacaoDeContas};
 pub use comandos::{CriarCategoriasSugeridas, CATEGORIAS_SUGERIDAS};
 pub use comandos::{DadosContaAvulsa, PagamentoAvulso};
+pub use comandos::{EditarTitulo, ExcluirTitulo, TituloExcluido};
 pub use conciliacao::{
     ConciliarItem, EstadoItem, ExtratoImportado, IgnorarItemDoExtrato, ImportarExtrato,
     ItemDoExtrato, ItensDoExtrato, LancarItemDoExtrato,

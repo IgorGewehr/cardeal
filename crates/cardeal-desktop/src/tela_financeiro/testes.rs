@@ -2185,3 +2185,126 @@ fn portal_do_contador_o_de_para_vai_no_csv_do_pacote_e_o_apontamento_avisa_a_vis
         });
     });
 }
+
+/// Editar pela tela muda valor, vencimento e descrição; com a conta já recebida, o valor não
+/// muda mais, e "Excluir" estorna o recebimento e cancela a conta.
+#[test]
+fn editar_e_excluir_conta_pelo_dialogo_da_parcela() {
+    let t = motor_de_teste();
+    let parcela = lancar_a_receber(&t.motor, &t.sessao, 120);
+    let mut estado = EstadoTelaFinanceiro {
+        aba: Aba::Receber,
+        ..Default::default()
+    };
+    estado.carregar(&t.motor, &t.sessao);
+    let p = estado
+        .parcelas
+        .iter()
+        .find(|p| p.parcela == parcela)
+        .cloned()
+        .expect("parcela");
+    let vencimento = p.vencimento.mais_meses(1);
+    let dialogo = |ajuste: FormAjuste| Dlg::Baixar {
+        parcela,
+        valor: String::new(),
+        data: Data::hoje(Fuso::BRASILIA).to_string(),
+        pagamento: crate::pagamento::EstadoPagamento::novo(MeioPagamento::Dinheiro),
+        baixas: Vec::new(),
+        baixas_carregadas: true,
+        motivo_estorno: String::new(),
+        situacao: None,
+        valor_sugerido: String::new(),
+        renegociar: FormRenegociar::default(),
+        ajuste,
+    };
+    let ctx = egui::Context::default();
+    cardeal_ui::tokens::instalar_fontes(&ctx);
+    cardeal_ui::tokens::instalar_estilo(&ctx, cardeal_ui::tokens::Tema::Claro);
+    let quadros = |estado: &mut EstadoTelaFinanceiro| {
+        for _ in 0..2 {
+            let _ = ctx.run(egui::RawInput::default(), |ctx| {
+                dialogo_baixar(ctx, &t.motor, &t.sessao, estado);
+            });
+        }
+    };
+
+    // 1. Editar: valor, vencimento e descrição.
+    estado.dlg = dialogo(FormAjuste {
+        carregado: true,
+        vencimento: vencimento.to_string(),
+        valor: "150,00".to_owned(),
+        descricao: "Conserto do notebook".to_owned(),
+        confirmar_edicao: true,
+        ..FormAjuste::default()
+    });
+    quadros(&mut estado);
+    assert!(
+        matches!(estado.dlg, Dlg::Fechado),
+        "a edição fecha o diálogo"
+    );
+    let em_aberto = || -> Vec<ItemTituloEmAberto> {
+        t.motor
+            .consultar(
+                &t.sessao,
+                "financeiro.titulos_a_receber_em_aberto.v1",
+                &TitulosAReceberEmAberto,
+            )
+            .expect("em aberto")
+    };
+    let p = em_aberto()
+        .into_iter()
+        .find(|p| p.parcela == parcela)
+        .expect("parcela editada continua em aberto");
+    assert_eq!(p.valor_original, Dinheiro::reais(150));
+    assert_eq!(p.vencimento, vencimento);
+    assert_eq!(p.descricao.as_deref(), Some("Conserto do notebook"));
+
+    // 2. Recebe a conta inteira.
+    estado.dlg = dialogo(FormAjuste::default());
+    if let Dlg::Baixar { valor, .. } = &mut estado.dlg {
+        *valor = p.saldo().formatar();
+    }
+    baixar(
+        &egui::Context::default(),
+        &t.motor,
+        &t.sessao,
+        &mut estado,
+        &p,
+    );
+
+    // 3. Com a baixa, o valor não muda mais.
+    let r: Result<(), _> = t.motor.executar(
+        &t.sessao,
+        "financeiro.editar_titulo.v1",
+        &mod_financeiro::EditarTitulo {
+            parcela,
+            vencimento,
+            valor: Dinheiro::reais(90),
+            contraparte: None,
+            categoria: None,
+            observacao: None,
+        },
+    );
+    assert!(r.is_err(), "conta recebida não muda de valor");
+
+    // 4. Excluir estorna o recebimento e cancela.
+    let x: mod_financeiro::TituloExcluido = t
+        .motor
+        .executar(
+            &t.sessao,
+            "financeiro.excluir_titulo.v1",
+            &mod_financeiro::ExcluirTitulo { titulo: p.titulo },
+        )
+        .expect("excluir");
+    assert_eq!(x.baixas_estornadas, 1);
+    assert_eq!(x.valor_estornado, Dinheiro::reais(150));
+    let abertas: Vec<ItemTituloEmAberto> = t
+        .motor
+        .consultar(
+            &t.sessao,
+            "financeiro.titulos_a_receber_em_aberto.v1",
+            &TitulosAReceberEmAberto,
+        )
+        .expect("em aberto");
+    assert!(abertas.iter().all(|a| a.titulo != p.titulo));
+}
