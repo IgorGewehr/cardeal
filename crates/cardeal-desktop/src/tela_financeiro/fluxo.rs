@@ -49,30 +49,28 @@ pub(super) fn painel_fluxo(
         .map(|c| c.saldo)
         .fold(Dinheiro::ZERO, |a, b| a + b);
 
-    ui.columns(2, |col| {
+    let tom_saldo = |s: Dinheiro| {
+        if s.e_negativo() {
+            Tom::Negativo
+        } else {
+            Tom::Neutro
+        }
+    };
+    FaixaKpi::nova(vec![
         kpi(
-            &mut col[0],
             "Saldo em caixa",
             saldo_caixa,
-            if saldo_caixa.e_negativo() {
-                Tom::Negativo
-            } else {
-                Tom::Neutro
-            },
+            tom_saldo(saldo_caixa),
             Some("confira contra o caixa físico"),
-        );
+        ),
         kpi(
-            &mut col[1],
             "Saldo em conta bancária",
             saldo_bancos,
-            if saldo_bancos.e_negativo() {
-                Tom::Negativo
-            } else {
-                Tom::Neutro
-            },
+            tom_saldo(saldo_bancos),
             None,
-        );
-    });
+        ),
+    ])
+    .mostrar(ui);
     ui.add_space(Espaco::E16);
 
     // Só o que já aconteceu: o extrato vem das baixas realizadas até hoje — título em aberto

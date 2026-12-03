@@ -82,13 +82,13 @@ pub(super) fn dialogo_analise(
 }
 
 /// Um cartão de indicador da Visão Geral: o `CartaoKpi` do design system no tamanho compacto
-/// (a contagem do valor e a faixa de acento vêm dele).
-pub(super) fn kpi(ui: &mut egui::Ui, rotulo: &str, valor: Dinheiro, tom: Tom, apoio: Option<&str>) {
-    let mut cartao = CartaoKpi::novo(rotulo, valor).compacto().tom(tom);
-    if let Some(a) = apoio {
-        cartao = cartao.variacao(a);
+/// (a contagem do valor e o acento vêm dele). Vai numa `FaixaKpi`, que iguala as alturas.
+pub(super) fn kpi(rotulo: &str, valor: Dinheiro, tom: Tom, apoio: Option<&str>) -> CartaoKpi {
+    let cartao = CartaoKpi::novo(rotulo, valor).compacto().tom(tom);
+    match apoio {
+        Some(a) => cartao.variacao(a),
+        None => cartao,
     }
-    ui.add(cartao);
 }
 
 /// Largura abaixo da qual o gráfico principal e o recorte "por categoria" empilham em vez
@@ -114,54 +114,16 @@ pub(super) fn painel_visao(
     // Faixa de KPIs — três cartões esticados pra ocupar a largura toda, em vez de flutuar
     // colados à esquerda com um vão morto do lado (pedido explícito do usuário: a Visão
     // Geral estava "horrível", essa era a maior causa numa janela larga).
-    let colunas = if estado.dash_margem_os.is_some() {
-        4
-    } else {
-        3
-    };
-    ui.columns(colunas, |col| {
-        if let Some(m) = estado.dash_margem_os {
-            let margem = m.margem();
-            kpi(
-                &mut col[3],
-                "Margem das OS no mês",
-                margem,
-                if margem.e_negativo() {
-                    Tom::Negativo
-                } else {
-                    Tom::Positivo
-                },
-                Some(&format!(
-                    "{} OS · receita {} · peças {} · mão de obra {}{}",
-                    m.ordens,
-                    m.receita.formatar_com_simbolo(),
-                    m.custo_pecas.formatar_com_simbolo(),
-                    m.custo_mao_de_obra.formatar_com_simbolo(),
-                    if m.mao_de_obra_sem_custo {
-                        " (há horas sem custo-hora)"
-                    } else {
-                        ""
-                    }
-                )),
-            );
-        }
+    let saldo = estado.dash_recebido_mes - estado.dash_pago_mes;
+    let mut cartoes = vec![
         kpi(
-            &mut col[0],
             "A receber em aberto",
             estado.dash_receber,
             Tom::Positivo,
             None,
-        );
+        ),
+        kpi("A pagar em aberto", estado.dash_pagar, Tom::Negativo, None),
         kpi(
-            &mut col[1],
-            "A pagar em aberto",
-            estado.dash_pagar,
-            Tom::Negativo,
-            None,
-        );
-        let saldo = estado.dash_recebido_mes - estado.dash_pago_mes;
-        kpi(
-            &mut col[2],
             "Saldo do mês",
             saldo,
             if saldo.e_negativo() {
@@ -174,8 +136,33 @@ pub(super) fn painel_visao(
                 estado.dash_recebido_mes.formatar_com_simbolo(),
                 estado.dash_pago_mes.formatar_com_simbolo()
             )),
-        );
-    });
+        ),
+    ];
+    if let Some(m) = estado.dash_margem_os {
+        let margem = m.margem();
+        cartoes.push(kpi(
+            "Margem das OS no mês",
+            margem,
+            if margem.e_negativo() {
+                Tom::Negativo
+            } else {
+                Tom::Positivo
+            },
+            Some(&format!(
+                "{} OS · receita {} · peças {} · mão de obra {}{}",
+                m.ordens,
+                m.receita.formatar_com_simbolo(),
+                m.custo_pecas.formatar_com_simbolo(),
+                m.custo_mao_de_obra.formatar_com_simbolo(),
+                if m.mao_de_obra_sem_custo {
+                    " (há horas sem custo-hora)"
+                } else {
+                    ""
+                }
+            )),
+        ));
+    }
+    FaixaKpi::nova(cartoes).mostrar(ui);
     ui.add_space(Espaco::E12);
 
     // Faixa "vence em 7 dias".

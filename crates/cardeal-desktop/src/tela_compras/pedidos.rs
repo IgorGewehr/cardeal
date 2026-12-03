@@ -329,7 +329,11 @@ pub fn corpo(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut Est
         CartaoKpi::contagem("Aguardando entrega", aguardando.len())
             .variacao(a_receber.formatar_com_simbolo())
             .compacto()
-            .tom(Tom::Info),
+            .tom(if aguardando.is_empty() {
+                Tom::Neutro
+            } else {
+                Tom::Info
+            }),
         CartaoKpi::contagem("Atrasados", atrasados)
             .variacao("passaram da entrega combinada")
             .compacto()

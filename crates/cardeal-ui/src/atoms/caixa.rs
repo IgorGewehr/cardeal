@@ -33,11 +33,17 @@ impl<'a> Caixa<'a> {
 impl Widget for Caixa<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let cores = ui.cores();
-        let galley = ui.painter().layout_no_wrap(
-            self.rotulo,
-            Papel::Interface.font_id(),
-            Color32::PLACEHOLDER,
-        );
+        // O rótulo quebra na largura que sobra: uma frase longa não estica o cartão em volta.
+        let largura_texto = (ui.available_width() - LADO - RESPIRO).max(120.0_f32);
+        let galley = ui.fonts(|f| {
+            f.layout(
+                self.rotulo,
+                Papel::Interface.font_id(),
+                Color32::PLACEHOLDER,
+                largura_texto,
+            )
+        });
+        let varias_linhas = galley.rows.len() > 1;
         let tamanho = Vec2::new(
             LADO + RESPIRO + galley.size().x,
             LADO.max(galley.size().y) + 8.0,
@@ -53,8 +59,15 @@ impl Widget for Caixa<'_> {
             let th = ativar(ui, resp.id.with("hover"), resp.hovered(), Mov::RAPIDO);
             let tf = ativar(ui, resp.id.with("foco"), resp.has_focus(), Mov::PADRAO);
 
+            // Em várias linhas, a caixa fica na altura da primeira.
+            let centro_caixa = if varias_linhas {
+                let primeira = galley.rows.first().map_or(LADO, |r| r.rect.height());
+                rect.top() + 4.0 + primeira / 2.0
+            } else {
+                rect.center().y
+            };
             let caixa = egui::Rect::from_min_size(
-                egui::pos2(rect.left(), rect.center().y - LADO / 2.0),
+                egui::pos2(rect.left(), centro_caixa - LADO / 2.0),
                 Vec2::splat(LADO),
             );
             let painter = ui.painter();
@@ -98,7 +111,11 @@ impl Widget for Caixa<'_> {
             painter.galley(
                 egui::pos2(
                     caixa.right() + RESPIRO,
-                    rect.center().y - galley.size().y / 2.0,
+                    if varias_linhas {
+                        rect.top() + 4.0
+                    } else {
+                        rect.center().y - galley.size().y / 2.0
+                    },
                 ),
                 galley,
                 cores.texto,

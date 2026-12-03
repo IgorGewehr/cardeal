@@ -366,8 +366,6 @@ pub fn mostrar(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut E
         ui.add(cardeal_ui::molecules::MensagemErro::nova(e.clone()));
         ui.add_space(Espaco::E12);
     }
-    secao_situacao(ui, estado);
-    ui.add_space(Espaco::E16);
     let atual = estado.secao.unwrap_or_else(|| primeira_pendente(estado));
     ui.horizontal_top(|ui| {
         ui.vertical(|ui| {
@@ -387,22 +385,36 @@ pub fn mostrar(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut E
             }
         });
         ui.add_space(Espaco::E24);
-        ui.vertical(|ui| match atual {
-            SecaoFiscal::Certificado => {
-                secao_certificado(ui, motor, sessao, estado, pode_configurar)
-            }
-            SecaoFiscal::Dados => secao_dados(ui, motor, sessao, estado, pode_configurar),
-            SecaoFiscal::Conexao => secao_conexao(ui, motor, sessao, estado, pode_configurar),
-            SecaoFiscal::Nfce => {
-                secao_nfce(ui, motor, sessao, estado, pode_configurar);
-                ui.add_space(Espaco::E16);
-                caixa::secao(ui, motor, sessao, &mut estado.caixa, pode_configurar);
-            }
-            SecaoFiscal::Nfe => nfe::secao(ui, motor, sessao, &mut estado.nfe, pode_configurar),
-            SecaoFiscal::Nfse => nfse::secao(ui, motor, sessao, &mut estado.nfse, pode_configurar),
-            SecaoFiscal::Sped => sped::secao(ui, motor, sessao, &mut estado.sped, pode_configurar),
+        // O aviso do que falta fica em cima do cartão do passo, na mesma coluna (e largura).
+        ui.vertical(|ui| {
+            secao_situacao(ui, estado);
+            ui.add_space(Espaco::E16);
+            secao_atual(ui, motor, sessao, estado, atual, pode_configurar);
         });
     });
+}
+
+fn secao_atual(
+    ui: &mut egui::Ui,
+    motor: &Motor,
+    sessao: &Sessao,
+    estado: &mut EstadoFiscal,
+    atual: SecaoFiscal,
+    pode_configurar: bool,
+) {
+    match atual {
+        SecaoFiscal::Certificado => secao_certificado(ui, motor, sessao, estado, pode_configurar),
+        SecaoFiscal::Dados => secao_dados(ui, motor, sessao, estado, pode_configurar),
+        SecaoFiscal::Conexao => secao_conexao(ui, motor, sessao, estado, pode_configurar),
+        SecaoFiscal::Nfce => {
+            secao_nfce(ui, motor, sessao, estado, pode_configurar);
+            ui.add_space(Espaco::E16);
+            caixa::secao(ui, motor, sessao, &mut estado.caixa, pode_configurar);
+        }
+        SecaoFiscal::Nfe => nfe::secao(ui, motor, sessao, &mut estado.nfe, pode_configurar),
+        SecaoFiscal::Nfse => nfse::secao(ui, motor, sessao, &mut estado.nfse, pode_configurar),
+        SecaoFiscal::Sped => sped::secao(ui, motor, sessao, &mut estado.sped, pode_configurar),
+    }
 }
 
 /// O primeiro passo que ainda falta (certificado, dados, conexão, CSC); tudo pronto = NFC-e.
@@ -495,14 +507,18 @@ fn secao_situacao(ui: &mut egui::Ui, estado: &EstadoFiscal) {
     } else {
         Tom::Negativo
     };
-    Painel::novo().realce(tom).largura(680.0).mostrar(ui, |ui| {
-        ui.add(Rotulo::titulo_secao("Antes de emitir notas"));
-        ui.add_space(Espaco::E8);
-        for p in &s.pendencias {
-            ui.add(Rotulo::interface(format!("• {}", p.mensagem())).quebravel());
-            ui.add_space(Espaco::E4);
-        }
-    });
+    Painel::novo()
+        .amplo()
+        .realce(tom)
+        .largura(680.0)
+        .mostrar(ui, |ui| {
+            ui.add(Rotulo::titulo_secao("Antes de emitir notas"));
+            ui.add_space(Espaco::E8);
+            for p in &s.pendencias {
+                ui.add(Rotulo::interface(format!("• {}", p.mensagem())).quebravel());
+                ui.add_space(Espaco::E4);
+            }
+        });
 }
 
 const fn rotulo_ambiente(a: AmbienteFiscal) -> &'static str {
