@@ -89,6 +89,7 @@ impl Dialogo {
     /// Desenha o dialog. `corpo` monta os campos; `rodape` monta os botões (já alinhado da
     /// direita para a esquerda). Devolve `true` quando o dialog deve fechar (Esc, clique
     /// fora, ✕) — o chamador zera o seu `Option<EstadoDialogo>`.
+    #[allow(clippy::too_many_lines)]
     pub fn mostrar<T>(
         self,
         ctx: &Context,
@@ -149,6 +150,10 @@ impl Dialogo {
                                 ui.set_width(ui.available_width().max(0.0));
                                 ui.horizontal(|ui| {
                                     ui.vertical(|ui| {
+                                        // O × fica no topo e é mais alto que o texto; o
+                                        // título desce o que falta para os dois ficarem
+                                        // na mesma linha.
+                                        ui.add_space(Espaco::E8);
                                         // Sem selo, o título fica direto na coluna: um
                                         // `horizontal` a mais muda os ids do dialog inteiro
                                         // (e o foco de campos, como o valor no Pagamento).
@@ -175,7 +180,11 @@ impl Dialogo {
                                         egui::Layout::right_to_left(egui::Align::Min),
                                         |ui| {
                                             if ui
-                                                .add(Botao::fantasma("\u{00D7}").pequeno())
+                                                .add(
+                                                    Botao::fantasma("\u{00D7}")
+                                                        .pequeno()
+                                                        .cor(cores.texto_medio),
+                                                )
                                                 .clicked()
                                             {
                                                 fechar = true;

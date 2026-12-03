@@ -5,7 +5,7 @@
 
 use egui::{Response, Sense, Ui, Vec2};
 
-use crate::atoms::{moldura_foco_campo, Rotulo};
+use crate::atoms::{altura_campo, moldura_foco_campo, pintar_chevron, Rotulo};
 use crate::tokens::{Espaco, Papel, Raio, TemaUi};
 
 /// A caixa clicável de um seletor com painel.
@@ -46,8 +46,8 @@ impl CampoSelecao {
                 ui.add(Rotulo::campo(r));
                 ui.add_space(Espaco::E4);
             }
-            let altura = 36.0_f32;
-            let largura = (ui.available_width() - Espaco::E8).max(120.0_f32);
+            let altura = altura_campo(ui);
+            let largura = ui.available_width().max(120.0_f32);
             let (rect, resp) = ui.allocate_exact_size(Vec2::new(largura, altura), Sense::click());
             let p = ui.painter();
             p.rect(
@@ -68,17 +68,12 @@ impl CampoSelecao {
             let galeria = p.layout_no_wrap(texto, Papel::Interface.font_id(), cor);
             let pos = egui::pos2(area.left(), rect.center().y - galeria.size().y / 2.0);
             p.with_clip_rect(area).galley(pos, galeria, cor);
-            // Chevron para baixo.
-            let c = rect.right_center() - Vec2::new(16.0_f32, 0.0);
-            p.add(egui::Shape::convex_polygon(
-                vec![
-                    c + Vec2::new(-4.0_f32, -2.0_f32),
-                    c + Vec2::new(4.0_f32, -2.0_f32),
-                    c + Vec2::new(0.0_f32, 3.0_f32),
-                ],
+            pintar_chevron(
+                p,
+                rect.right_center() - Vec2::new(18.0_f32, 0.0),
                 cores.texto_medio,
-                egui::Stroke::NONE,
-            ));
+                false,
+            );
             moldura_foco_campo(ui, &resp, Vec2::ZERO, None);
             resp
         })

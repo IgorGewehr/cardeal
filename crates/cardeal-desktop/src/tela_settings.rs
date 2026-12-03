@@ -194,6 +194,7 @@ fn abas(ui: &mut egui::Ui, estado: &mut EstadoTelaSettings) {
         (Aba::Acesso, "Usuários e acesso"),
         (Aba::Backup, "Cópia de segurança"),
     ])
+    .navegacao()
     .selecionada(estado.aba)
     .mostrar(ui)
     {

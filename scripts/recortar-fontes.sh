@@ -15,7 +15,11 @@ PYFTSUBSET="${PYFTSUBSET:-pyftsubset}"
 UNICODES="U+0020-007E,U+00A0-00FF,U+0100-017F,U+0192,U+02C6,U+02DA,U+02DC,\
 U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+25A0-25FF,U+2700-27BF,U+FFFD"
 
-for f in Inter-Regular Inter-Medium Inter-SemiBold JetBrainsMono-Regular JetBrainsMono-Medium; do
+# A Inter Medium com os algarismos tabulares fixados (a família dos números das tabelas):
+#   /tmp/ft/bin/pip install opentype-feature-freezer
+#   pyftfeatfreeze -f tnum -S -U Tab originais/Inter-Medium.ttf originais/Inter-Medium-Tabular.ttf
+# (o egui não aplica recursos OpenType, então o `tnum` precisa estar congelado no arquivo).
+for f in Inter-Regular Inter-Medium Inter-SemiBold JetBrainsMono-Regular JetBrainsMono-Medium Inter-Medium-Tabular; do
   "$PYFTSUBSET" "originais/$f.ttf" \
     --unicodes="$UNICODES" \
     --layout-features='kern' \

@@ -221,18 +221,19 @@ pub fn mostrar(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut E
         ui,
         estado,
         |ui, estado| {
-            if ui.add(Botao::secundario("Comissões")).clicked() {
-                estado.comissoes.carregar(motor, sessao);
-                estado.dlg = Dlg::Comissoes;
-            }
-            if ui.add(Botao::secundario("Tabelas de preço")).clicked() {
-                estado.dlg = Dlg::Tabelas;
-            }
+            // Da direita para a esquerda: a ação principal fica na ponta, como nas outras telas.
             if ui
                 .add(Botao::primario("+ Novo pedido").tecla(ATALHO_NOVO))
                 .clicked()
             {
                 abrir_novo(estado);
+            }
+            if ui.add(Botao::secundario("Tabelas de preço")).clicked() {
+                estado.dlg = Dlg::Tabelas;
+            }
+            if ui.add(Botao::secundario("Comissões")).clicked() {
+                estado.comissoes.carregar(motor, sessao);
+                estado.dlg = Dlg::Comissoes;
             }
         },
         |ui, estado| {

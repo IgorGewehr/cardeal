@@ -38,7 +38,7 @@ pub use gaveta::Gaveta;
 pub use grade::{ColunaGrade, Direcao, Grade, LinhaGrade, Ordenacao, RespostaGrade};
 pub use grafico::{GraficoBarras, GraficoBarrasHorizontais, ItemBarraHorizontal, SerieBarras};
 pub use janela::Janela;
-pub use layout_tela::LayoutTela;
+pub use layout_tela::{colunas_com_pesos, LayoutTela};
 pub use notificacoes::{notificar, Notificacao, Notificacoes, Tom};
 pub use painel::Painel;
 pub use painel_margem::PainelMargem;

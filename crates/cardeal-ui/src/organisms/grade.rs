@@ -159,6 +159,9 @@ pub struct LinhaGrade<'t, 'r, 'c> {
     linha: egui_extras::TableRow<'t, 'r>,
     colunas: &'c [ColunaGrade],
     indice_coluna: usize,
+    /// Pinta o fio sob a linha (todas menos a última, que fecha na moldura).
+    com_fio: bool,
+    cor_fio: egui::Color32,
 }
 
 impl LinhaGrade<'_, '_, '_> {
@@ -169,14 +172,34 @@ impl LinhaGrade<'_, '_, '_> {
             .get(self.indice_coluna)
             .map_or(Alinhamento::Esquerda, |c| c.alinhamento);
         self.indice_coluna += 1;
-        match alinhamento {
-            Alinhamento::Esquerda => self.linha.col(conteudo),
-            Alinhamento::Direita => self.linha.col(|ui| {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        let (fio_ligado, fio_cor) = (self.com_fio, self.cor_fio);
+        self.linha.col(|ui| {
+            if fio_ligado {
+                // O fio da célula cobre também meio espaçamento de cada lado: as células
+                // vizinhas emendam e a linha corre de borda a borda.
+                let r = ui.max_rect();
+                let meio = ui.spacing().item_spacing / 2.0;
+                ui.painter().hline(
+                    (r.left() - meio.x)..=(r.right() + meio.x),
+                    r.bottom() + meio.y,
+                    Stroke::new(1.0_f32, fio_cor),
+                );
+            }
+            // O mesmo recuo do rótulo do cabeçalho: o texto não encosta na moldura e fica na
+            // mesma vertical do título da coluna.
+            match alinhamento {
+                Alinhamento::Esquerda => {
+                    ui.add_space(Espaco::E4);
                     conteudo(ui);
-                });
-            }),
-        }
+                }
+                Alinhamento::Direita => {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.add_space(Espaco::E4);
+                        conteudo(ui);
+                    });
+                }
+            }
+        })
     }
 
     /// Marca a linha inteira como selecionada (repassa ao `TableRow` cru).
@@ -375,6 +398,10 @@ impl Grade {
                 // conta própria, então antes ele saía com o mesmo peso visual do corpo — a
                 // outra queixa grave das capturas ("cabeçalho quase igual ao corpo").
                 pintar_faixa_do_cabecalho(ui, &cores);
+                // O realce de linha do `egui_extras` sai meio espaçamento para cada lado: sem o
+                // recorte, as linhas vazavam alguns pixels para fora da moldura.
+                let moldura = ui.max_rect().shrink(1.0);
+                ui.set_clip_rect(ui.clip_rect().intersect(moldura));
 
                 // `TableBuilder` usa `Id::new("__table_state")` como padrão — a MESMA
                 // memória persistida (posição da janela e tudo mais sobrevive entre
@@ -398,7 +425,9 @@ impl Grade {
                     None => builder.id_salt(salto_padrao),
                 };
                 builder = builder
-                    .striped(true)
+                    // Linhas separadas por um fio (não zebra): a primeira linha cinza colava no
+                    // cabeçalho cinza e a lista parecia um bloco só.
+                    .striped(false)
                     .resizable(true)
                     .sense(if self.selecionavel {
                         egui::Sense::click()
@@ -464,6 +493,8 @@ impl Grade {
                                 linha: row,
                                 colunas,
                                 indice_coluna: 0,
+                                com_fio: indice + 1 < n,
+                                cor_fio: cores.borda.gamma_multiply(0.6_f32),
                             };
                             linha(indice, &mut linha_grade);
                             if self.selecionavel && linha_grade.response().clicked() {

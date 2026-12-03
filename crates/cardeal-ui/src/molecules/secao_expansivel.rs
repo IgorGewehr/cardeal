@@ -60,8 +60,9 @@ impl SecaoExpansivel {
         let r = egui::CollapsingHeader::new(
             egui::RichText::new(self.titulo.clone())
                 .font(Papel::RotuloCampo.font_id())
-                .color(cores.texto_medio),
+                .color(cores.texto),
         )
+        .icon(chevron)
         .id_salt(("secao-expansivel", self.titulo))
         .default_open(self.aberta_por_padrao)
         .open(forcar.then_some(true))
@@ -75,4 +76,22 @@ impl SecaoExpansivel {
             }
         }
     }
+}
+
+/// A seta da seção: um chevron de traço (o mesmo desenho do `BotaoChevron`) que gira de `›`
+/// para `⌄` ao abrir — no lugar do triângulo cheio do egui, que destoava do resto.
+fn chevron(ui: &mut Ui, abertura: f32, resposta: &egui::Response) {
+    let cor = if resposta.hovered() {
+        ui.cores().rubro
+    } else {
+        ui.cores().texto_medio
+    };
+    let c = resposta.rect.center();
+    let angulo = abertura * std::f32::consts::FRAC_PI_2;
+    let (sen, cos) = angulo.sin_cos();
+    let girar = |x: f32, y: f32| egui::pos2(c.x + x * cos - y * sen, c.y + x * sen + y * cos);
+    // Um `›` de 3,5 × 7 px, girado 90° quando aberta.
+    let pontos = vec![girar(-1.75, -3.5), girar(1.75, 0.0), girar(-1.75, 3.5)];
+    ui.painter()
+        .add(egui::Shape::line(pontos, egui::Stroke::new(1.75_f32, cor)));
 }

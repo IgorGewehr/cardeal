@@ -9,7 +9,7 @@
 
 use egui::Ui;
 
-use crate::atoms::Botao;
+use crate::atoms::{Botao, Tom};
 use crate::tokens::TemaUi;
 
 /// O que o usuário pediu para o registro da linha.
@@ -68,7 +68,13 @@ impl AcoesRegistro {
             {
                 acao = Some(AcaoRegistro::Editar);
             }
-            if self.pode_excluir && ui.add(Botao::destrutivo("Excluir").pequeno()).clicked() {
+            // Os dois de texto, sem contorno: a coluna de ações de uma lista longa não vira
+            // uma fileira de pílulas vermelhas. O vermelho do texto basta (e a tela confirma).
+            if self.pode_excluir
+                && ui
+                    .add(Botao::fantasma("Excluir").pequeno().tom(Tom::Negativo))
+                    .clicked()
+            {
                 acao = Some(AcaoRegistro::Excluir);
             }
         });

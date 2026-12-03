@@ -58,9 +58,10 @@ impl FormFicha {
             );
         });
         ui.horizontal(|ui| {
+            ui.add(Rotulo::apoio("Prazo rápido:"));
             let hoje = Data::hoje(Fuso::BRASILIA);
             for (rotulo, dias) in [("Amanhã", 1), ("+3 dias", 3), ("+1 semana", 7)] {
-                if ui.add(Botao::fantasma(rotulo).pequeno()).clicked() {
+                if ui.add(Botao::secundario(rotulo).pequeno()).clicked() {
                     self.previsao = hoje.mais_dias(dias).to_string();
                 }
             }

@@ -298,6 +298,7 @@ fn corpo(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut EstadoN
         (TipoDeNota::Mercadoria, "NFC-e e NF-e"),
         (TipoDeNota::Servico, "NFS-e (serviços)"),
     ])
+    .navegacao()
     .selecionada(estado.tipo)
     .id_salt("notas-tipo")
     .mostrar(ui)

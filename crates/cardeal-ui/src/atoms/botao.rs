@@ -227,16 +227,9 @@ impl Botao {
                 )
             }
             VarianteBotao::Fantasma => {
-                let texto_rep = if self.tom.is_some() {
-                    acento
-                } else {
-                    cores.texto
-                };
-                (
-                    Some(suave.gamma_multiply(realce)),
-                    None,
-                    lerp_cor(texto_rep, acento, realce),
-                )
+                // Sem contorno, mas na cor da marca (ou do tom) já em repouso: um botão de
+                // texto que se lê como clicável, não como um rótulo solto ao lado dos campos.
+                (Some(suave.gamma_multiply(realce)), None, acento)
             }
             VarianteBotao::Destrutivo => {
                 let fundo = cores.negativo_suave.gamma_multiply(realce);

@@ -174,7 +174,11 @@ impl Widget for Campo<'_> {
                         .text_color(cores.texto)
                         .desired_width(f32::INFINITY)
                         .margin(egui::Margin::symmetric(MARGEM_CAMPO.x, MARGEM_CAMPO.y));
-                    if let Some(m) = &self.marcador {
+                    // Campo de data sem exemplo próprio mostra o formato que ele aceita.
+                    let marcador = self.marcador.clone().or_else(|| {
+                        (self.mascara == Mascara::Data).then(|| "dd/mm/aaaa".to_owned())
+                    });
+                    if let Some(m) = &marcador {
                         // Exemplo em cinza (ver `atoms::CampoTexto`): na cor do texto parece valor.
                         edicao = edicao
                             .hint_text(egui::RichText::new(m.clone()).color(cores.texto_fraco));

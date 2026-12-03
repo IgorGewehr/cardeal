@@ -116,20 +116,21 @@ pub(crate) fn corpo(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &
     ])
     .mostrar(ui);
     ui.add_space(Espaco::E12);
-    if let Some(f) = Abas::nova(&[(false, "Todas"), (true, "Precisam de atenção")])
-        .selecionada(estado.nfse_so_atencao)
-        .id_salt("notas-nfse-filtro")
-        .mostrar(ui)
-    {
-        estado.nfse_so_atencao = f;
-    }
-    ui.add(
-        Rotulo::apoio(
-            "Para emitir, reenviar a rejeitada ou cancelar, abra a OS (Ordens de serviço › a OS \
-             faturada › NFS-e).",
-        )
-        .quebravel(),
-    );
+    // O filtro e, ao lado, onde se emite: a NFS-e nasce na OS faturada.
+    ui.horizontal(|ui| {
+        if let Some(f) = Abas::nova(&[(false, "Todas"), (true, "Precisam de atenção")])
+            .selecionada(estado.nfse_so_atencao)
+            .id_salt("notas-nfse-filtro")
+            .mostrar(ui)
+        {
+            estado.nfse_so_atencao = f;
+        }
+        ui.add_space(Espaco::E12);
+        ui.add(Rotulo::apoio(
+            "Emitir, reenviar ou cancelar: na própria OS (Ordens de serviço › a OS faturada › \
+             NFS-e).",
+        ));
+    });
     ui.add_space(Espaco::E8);
     let linhas: Vec<&NfseNaLista> = estado
         .nfses
@@ -204,7 +205,7 @@ pub(crate) fn corpo(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &
                     if ui.add(Botao::secundario("PDF").pequeno()).clicked() {
                         pdf = Some(r.id);
                     }
-                    if ui.add(Botao::fantasma("XML").pequeno()).clicked() {
+                    if ui.add(Botao::secundario("XML").pequeno()).clicked() {
                         xml = Some(i);
                     }
                 });

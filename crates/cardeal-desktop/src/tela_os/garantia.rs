@@ -329,9 +329,10 @@ fn formulario_acionar(
 fn campo_previsao(ui: &mut egui::Ui, previsao: &mut String) {
     ui.add(Campo::novo("Nova previsão de entrega (opcional)", previsao).mascara(Mascara::Data));
     ui.horizontal(|ui| {
+        ui.add(Rotulo::apoio("Prazo rápido:"));
         let hoje = Data::hoje(Fuso::BRASILIA);
         for (rotulo, dias) in [("Amanhã", 1), ("+3 dias", 3), ("+1 semana", 7)] {
-            if ui.add(Botao::fantasma(rotulo).pequeno()).clicked() {
+            if ui.add(Botao::secundario(rotulo).pequeno()).clicked() {
                 *previsao = hoje.mais_dias(dias).to_string();
             }
         }

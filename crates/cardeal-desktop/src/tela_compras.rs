@@ -34,8 +34,8 @@ use cardeal_ui::molecules::{
     SeletorBusca, SeletorOpcao,
 };
 use cardeal_ui::organisms::{
-    notificar, ColunaGrade, Dialogo, Direcao, EstadoSeletorArvore, Grade, LayoutTela, NoArvore,
-    Notificacao, Ordenacao, Painel, SeletorEmArvore,
+    colunas_com_pesos, notificar, ColunaGrade, Dialogo, Direcao, EstadoSeletorArvore, Grade,
+    LayoutTela, NoArvore, Notificacao, Ordenacao, Painel, SeletorEmArvore,
 };
 use cardeal_ui::tokens::{Espaco, TemaUi};
 use eframe::egui;
@@ -986,13 +986,12 @@ fn dialogo_nova(
                 // pra lançar nota sem saber de quem). Número/série/NCM/código do fornecedor
                 // são só texto livre no domínio (`ItemNotaManual`/`LancarNotaManual`) — a
                 // cascata de casamento usa o NCM quando ele existe, mas não exige.
-                ui.columns(3, |c| {
+                ui.columns(4, |c| {
                     c[0].add(Campo::novo("Número (opcional)", &mut f.numero));
                     c[1].add(Campo::novo("Série (opcional)", &mut f.serie));
                     c[2].add(Campo::novo("Emissão", &mut f.data).mascara(Mascara::Data));
+                    c[3].add(Campo::novo("Frete (opcional)", &mut f.frete).marcador("0,00"));
                 });
-                ui.add_space(Espaco::E8);
-                ui.add(Campo::novo("Frete (opcional)", &mut f.frete).marcador("0,00"));
 
                 ui.add_space(Espaco::E12);
                 ui.add(Rotulo::titulo_secao("Itens"));
@@ -1000,14 +999,29 @@ fn dialogo_nova(
                 let mut remover = None;
                 let n_itens = f.itens.len();
                 for (idx, it) in f.itens.iter_mut().enumerate() {
-                    ui.columns(5, |c| {
+                    // A descrição larga; quantidade e valor estreitos (cinco colunas iguais
+                    // deixavam a descrição sem espaço e o "Qtd" sobrando).
+                    colunas_com_pesos(ui, &[1.4, 3.0, 1.3, 1.0, 1.2], |c| {
                         c[0].add(Campo::novo("Código (opcional)", &mut it.codigo));
-                        c[1].add(Campo::novo("Descrição", &mut it.descricao));
+                        c[1].add(
+                            Campo::novo("Descrição", &mut it.descricao)
+                                .marcador("como está na nota"),
+                        );
                         c[2].add(Campo::novo("NCM (opcional)", &mut it.ncm));
-                        c[3].add(Campo::novo("Qtd", &mut it.quantidade));
-                        c[4].add(Campo::novo("Vlr unit.", &mut it.valor_unitario));
+                        c[3].add(Campo::novo("Qtd", &mut it.quantidade).marcador("1"));
+                        c[4].add(
+                            Campo::novo("Valor unit.", &mut it.valor_unitario).marcador("0,00"),
+                        );
                     });
-                    if n_itens > 1 && ui.add(Botao::fantasma("remover linha")).clicked() {
+                    if n_itens > 1
+                        && ui
+                            .add(
+                                Botao::fantasma("Remover este item")
+                                    .pequeno()
+                                    .tom(Tom::Negativo),
+                            )
+                            .clicked()
+                    {
                         remover = Some(idx);
                     }
                     ui.add_space(Espaco::E8);
@@ -1015,7 +1029,7 @@ fn dialogo_nova(
                 if let Some(idx) = remover {
                     f.itens.remove(idx);
                 }
-                if ui.add(Botao::secundario("+ Linha")).clicked() {
+                if ui.add(Botao::secundario("+ Adicionar item")).clicked() {
                     f.itens.push(LinhaItem::default());
                 }
             },

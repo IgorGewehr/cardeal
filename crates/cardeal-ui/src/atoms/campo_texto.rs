@@ -14,6 +14,31 @@ use crate::tokens::{ativar, lerp_cor, Mov, Papel, Raio, TemaUi};
 /// junto da escala tipográfica — campo e dropdown ganham a mesma altura de toque confortável.
 pub(crate) const MARGEM_CAMPO: Vec2 = Vec2::new(12.0, 10.0);
 
+/// A altura de um campo de uma linha (o `TextEdit` com [`MARGEM_CAMPO`]). Os seletores usam a
+/// mesma, para um seletor ao lado de um campo de texto não sair mais alto ou mais baixo.
+pub(crate) fn altura_campo(ui: &Ui) -> f32 {
+    ui.fonts(|f| f.row_height(&Papel::Interface.font_id())) + MARGEM_CAMPO.y * 2.0
+}
+
+/// O chevron de traço dos seletores (`⌄`, ou `⌃` quando o painel abre para cima), centrado em
+/// `centro` — o mesmo em todo seletor do sistema.
+pub(crate) fn pintar_chevron(
+    pintor: &egui::Painter,
+    centro: egui::Pos2,
+    cor: Color32,
+    para_cima: bool,
+) {
+    let (dx, dy) = (4.0_f32, if para_cima { -2.0_f32 } else { 2.0_f32 });
+    pintor.add(egui::Shape::line(
+        vec![
+            centro + Vec2::new(-dx, -dy),
+            centro + Vec2::new(0.0, dy),
+            centro + Vec2::new(dx, -dy),
+        ],
+        egui::Stroke::new(1.5_f32, cor),
+    ));
+}
+
 /// A margem do campo [`compacto`](CampoTexto::compacto): cabe numa linha de grade
 /// (`AlturaLinha::Toque`) com folga para o anel de foco.
 const MARGEM_COMPACTA: Vec2 = Vec2::new(8.0, 5.0);

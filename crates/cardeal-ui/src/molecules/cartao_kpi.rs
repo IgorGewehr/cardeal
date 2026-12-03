@@ -26,6 +26,7 @@ pub struct CartaoKpi {
     tom: Option<Tom>,
     icone: Option<Icone>,
     compacto: bool,
+    altura_minima: f32,
 }
 
 impl CartaoKpi {
@@ -38,6 +39,7 @@ impl CartaoKpi {
             tom: None,
             icone: None,
             compacto: false,
+            altura_minima: 0.0,
         }
     }
 
@@ -50,6 +52,7 @@ impl CartaoKpi {
             tom: None,
             icone: None,
             compacto: false,
+            altura_minima: 0.0,
         }
     }
 
@@ -64,6 +67,18 @@ impl CartaoKpi {
     /// lado em janelas médias, onde "R$ 1.234.567,89" não cabe em destaque.
     pub const fn compacto(mut self) -> Self {
         self.compacto = true;
+        self
+    }
+
+    /// O rótulo (a faixa usa para identificar a fileira).
+    pub(crate) fn rotulo(&self) -> &str {
+        &self.rotulo
+    }
+
+    /// Altura mínima do cartão inteiro — a [`FaixaKpi`](crate::organisms::FaixaKpi) iguala os
+    /// cartões da fileira (um com variação e outro sem não ficam em alturas diferentes).
+    pub const fn altura_minima(mut self, altura: f32) -> Self {
+        self.altura_minima = altura;
         self
     }
 
@@ -137,9 +152,10 @@ impl Widget for CartaoKpi {
             .inner_margin(Espaco::E16)
             .show(ui, |ui| {
                 ui.set_min_width(ui.available_width().max(0.0));
+                ui.set_min_height((self.altura_minima - Espaco::E16 * 2.0 - 2.0).max(0.0));
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
-                        ui.add(Rotulo::sobrelinha(self.rotulo));
+                        rotulo_com_acento(ui, self.rotulo, self.tom, &cores);
                         ui.add_space(Espaco::E4);
                         let papel = if self.compacto {
                             Papel::TituloTela
@@ -166,16 +182,20 @@ impl Widget for CartaoKpi {
             })
             .response;
 
-        if let Some(tom) = self.tom {
-            // Faixa de acento no topo, recuada pelo raio para não vazar pelos cantos.
-            let (fg, _) = tom.cores(&cores);
-            let r = resp.rect;
-            let faixa = egui::Rect::from_min_size(
-                egui::pos2(r.left() + Raio::CARTAO, r.top()),
-                egui::vec2((r.width() - Raio::CARTAO * 2.0).max(0.0), 3.0),
-            );
-            ui.painter().rect_filled(faixa, Raio::PILULA, fg);
-        }
         resp
     }
+}
+
+/// O rótulo do cartão; com tom (positivo, atenção…), um ponto da cor antes — o "clima" do
+/// indicador antes de o olho ler o número. O neutro fica sem ponto (cinza não diz nada).
+fn rotulo_com_acento(ui: &mut Ui, rotulo: String, tom: Option<Tom>, cores: &Cores) {
+    ui.horizontal(|ui| {
+        if let Some(t) = tom.filter(|t| *t != Tom::Neutro) {
+            let (fg, _) = t.cores(cores);
+            let (r, _) = ui.allocate_exact_size(egui::vec2(8.0, 8.0), egui::Sense::hover());
+            ui.painter().circle_filled(r.center(), 3.5, fg);
+            ui.add_space(Espaco::E4);
+        }
+        ui.add(Rotulo::sobrelinha(rotulo));
+    });
 }

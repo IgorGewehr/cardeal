@@ -515,7 +515,11 @@ fn lista(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut EstadoT
                 ui.add(Rotulo::interface(p.nome.clone()));
             });
             row.col(|ui| {
-                ui.add(Rotulo::campo(p.ncm.clone()));
+                ui.add(Rotulo::campo(if p.ncm.is_empty() {
+                    "—".to_owned()
+                } else {
+                    p.ncm.clone()
+                }));
             });
             row.col(|ui| {
                 ui.horizontal(|ui| {
@@ -1111,6 +1115,13 @@ fn corpo_novo(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut Es
     let grupo_pronto = !estado.grupos.is_empty();
     let unidade_pronta = !estado.unidades.is_empty();
 
+    // O nome primeiro (é o que a pessoa tem na cabeça), depois onde ele mora e como se conta,
+    // e por fim os códigos — os dois opcionais lado a lado.
+    ui.add(
+        Campo::novo("Nome do produto", &mut estado.produto_nome)
+            .marcador("ex.: Tela Samsung A52 original"),
+    );
+    ui.add_space(Espaco::E12);
     if grupo_pronto && unidade_pronta {
         ui.columns(2, |c| {
             bloco_grupo(&mut c[0], motor, sessao, estado);
@@ -1122,24 +1133,21 @@ fn corpo_novo(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut Es
         bloco_unidade(ui, motor, sessao, estado);
     }
     ui.add_space(Espaco::E12);
-
     ui.columns(2, |c| {
-        c[0].add(Campo::novo("Nome do produto", &mut estado.produto_nome));
         // Opcional: só a nota fiscal precisa dele, e a primeira nota de compra casada com
         // o produto preenche sozinha.
-        c[1].add(
+        c[0].add(
             Campo::novo("NCM (opcional)", &mut estado.produto_ncm)
                 .marcador("8 dígitos — só para nota fiscal"),
         );
+        c[1].add(
+            Campo::novo(
+                "Código de barras (opcional)",
+                &mut estado.produto_codigo_barras,
+            )
+            .marcador("GTIN / EAN"),
+        );
     });
-    ui.add_space(Espaco::E8);
-    ui.add(
-        Campo::novo(
-            "Código de barras (opcional)",
-            &mut estado.produto_codigo_barras,
-        )
-        .marcador("GTIN / EAN"),
-    );
 
     // Estoque inicial e detalhes técnicos são os dois blocos opcionais/secundários do
     // formulário — cadastrar um produto rápido (nome + NCM + grupo/unidade) não deveria

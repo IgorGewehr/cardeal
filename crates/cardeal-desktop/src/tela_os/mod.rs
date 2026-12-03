@@ -569,6 +569,7 @@ pub fn mostrar(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut E
                 (AbaOs::Compras, rotulo_compras.as_str()),
                 (AbaOs::Rendimento, "Rendimento"),
             ])
+            .navegacao()
             .selecionada(estado.aba)
             .mostrar(ui)
             {

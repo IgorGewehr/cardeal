@@ -16,11 +16,11 @@
 //! (mesmos `WidgetVisuals`, padding e triângulo), então os seletores curtos não mudam.
 
 use egui::{
-    AboveOrBelow, Align2, Id, Key, PopupCloseBehavior, Rect, Response, ScrollArea, Sense, Shape,
-    Stroke, TextWrapMode, Ui, Vec2,
+    AboveOrBelow, Align2, Id, Key, PopupCloseBehavior, Rect, Response, ScrollArea, Sense,
+    TextWrapMode, Ui, Vec2,
 };
 
-use crate::atoms::{moldura_foco_campo, CampoTexto, Rotulo};
+use crate::atoms::{altura_campo, moldura_foco_campo, pintar_chevron, CampoTexto, Rotulo};
 use crate::tokens::{Espaco, Papel, TemaUi};
 
 /// A partir de quantas opções o painel ganha a caixa de busca.
@@ -140,11 +140,9 @@ impl<'a, T: PartialEq + Copy> SeletorOpcao<'a, T> {
             let aberto = ui.memory(|m| m.is_popup_open(id_popup));
             let com_busca = opcoes.len() > LIMIAR_BUSCA;
             let altura_lista = altura_da_lista(opcoes.len());
-            let largura = (ui.available_width() - Espaco::E8).max(60.0_f32);
-            let (rect, _) = ui.allocate_exact_size(
-                Vec2::new(largura, ui.spacing().interact_size.y),
-                Sense::hover(),
-            );
+            let largura = ui.available_width().max(60.0_f32);
+            let (rect, _) =
+                ui.allocate_exact_size(Vec2::new(largura, altura_campo(ui)), Sense::hover());
             let mut resp = ui.interact(rect, id, Sense::click());
             // Abre para cima quando não cabe embaixo (como o combo do egui), e o lado fica o
             // mesmo enquanto está aberto: decidido pela altura do painel, que não muda ao filtrar.
@@ -229,19 +227,12 @@ fn pintar_botao(
         let miolo = rect.shrink2(margem);
         let lado_icone = ui.spacing().icon_width;
         let icone = Align2::RIGHT_CENTER.align_size_within_rect(Vec2::splat(lado_icone), miolo);
-        let t = Rect::from_center_size(
-            icone.center(),
-            Vec2::new(icone.width() * 0.7, icone.height() * 0.45),
+        pintar_chevron(
+            pintor,
+            egui::pos2(rect.right() - 18.0_f32, rect.center().y),
+            ui.cores().texto_medio,
+            lado == AboveOrBelow::Above,
         );
-        let pontos = match lado {
-            AboveOrBelow::Above => vec![t.left_bottom(), t.right_bottom(), t.center_top()],
-            AboveOrBelow::Below => vec![t.left_top(), t.right_top(), t.center_bottom()],
-        };
-        pintor.add(Shape::convex_polygon(
-            pontos,
-            visuais.fg_stroke.color,
-            Stroke::NONE,
-        ));
         let area_texto = Rect::from_min_max(
             miolo.min,
             egui::pos2(icone.left() - ui.spacing().icon_spacing, miolo.max.y),

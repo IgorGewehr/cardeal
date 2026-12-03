@@ -21,7 +21,9 @@ use super::cores::Cores;
 const FAMILIA_FORTE: &str = "cardeal-forte";
 /// A família de peso médio (rótulos, botões, abas) — Inter Medium.
 const FAMILIA_MEDIA: &str = "cardeal-medio";
-/// A família tabular (números, dinheiro) — monoespaçada.
+/// A família tabular (números, dinheiro): a Inter Medium com os algarismos tabulares fixados
+/// (`tnum` congelado — todo dígito com a mesma largura, então a vírgula alinha na coluna). Antes
+/// era a `JetBrains Mono`, que deixava os valores com cara de código no meio da tabela.
 const FAMILIA_NUM: &str = "cardeal-num";
 
 /// Um papel tipográfico — tamanho, peso e família. `docs/12-ui-ux.md` §3.
@@ -99,7 +101,7 @@ impl Papel {
     fn familia(self) -> FontFamily {
         match self {
             Self::Codigo => FontFamily::Monospace,
-            // Só as colunas de tabela usam a monoespaçada (alinham a vírgula). O valor de
+            // As colunas de tabela usam algarismos tabulares (alinham a vírgula). O valor de
             // destaque é grande e único — proporcional, com peso.
             Self::Numero => FontFamily::Name(FAMILIA_NUM.into()),
             Self::TituloTela | Self::TituloSecao | Self::ValorDestaque | Self::Sobrelinha => {
@@ -144,6 +146,7 @@ pub fn instalar_fontes(ctx: &egui::Context) {
     const INTER_SEMIBOLD: &[u8] = include_bytes!("../../assets/fontes/Inter-SemiBold.ttf");
     const MONO_REGULAR: &[u8] = include_bytes!("../../assets/fontes/JetBrainsMono-Regular.ttf");
     const MONO_MEDIUM: &[u8] = include_bytes!("../../assets/fontes/JetBrainsMono-Medium.ttf");
+    const INTER_TABULAR: &[u8] = include_bytes!("../../assets/fontes/Inter-Medium-Tabular.ttf");
 
     let mut defs = FontDefinitions::default();
     for (nome, bytes) in [
@@ -152,6 +155,7 @@ pub fn instalar_fontes(ctx: &egui::Context) {
         ("inter-semibold", INTER_SEMIBOLD),
         ("mono-regular", MONO_REGULAR),
         ("mono-medium", MONO_MEDIUM),
+        ("inter-tabular", INTER_TABULAR),
     ] {
         defs.font_data
             .insert(nome.to_owned(), FontData::from_static(bytes));
@@ -191,7 +195,7 @@ pub fn instalar_fontes(ctx: &egui::Context) {
     );
     defs.families.insert(
         FontFamily::Name(FAMILIA_NUM.into()),
-        com_reserva("mono-medium", &reserva_mono),
+        com_reserva("inter-tabular", &reserva_prop),
     );
     ctx.set_fonts(defs);
 }

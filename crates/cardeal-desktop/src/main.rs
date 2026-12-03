@@ -500,6 +500,33 @@ impl EstadoAutenticado {
             self.notas.carregar(motor, s);
             return;
         }
+        if cena == "notas-nfse" {
+            self.area = Area::Fiscal;
+            self.notas.tipo = tela_notas::TipoDeNota::Servico;
+            self.notas.carregar(motor, s);
+            return;
+        }
+        // `pdv-venda`, `pdv-pagamento-troco`…: os cenários fictícios de `tela_pdv::demo`.
+        if let Some(e) = cena.strip_prefix("pdv-").and_then(tela_pdv::demo::estado) {
+            self.area = Area::Pdv;
+            self.pdv = e;
+            return;
+        }
+        if cena == "pdv" {
+            self.area = Area::Pdv;
+            self.pdv.carregar(motor, s);
+            return;
+        }
+        if cena == "agenda" {
+            self.area = Area::Agenda;
+            self.agenda.carregar(motor, s);
+            return;
+        }
+        if cena == "configuracoes" {
+            self.area = Area::Configuracoes;
+            self.settings.carregar(motor, s);
+            return;
+        }
         if cena == "config-fiscal" {
             self.area = Area::Configuracoes;
             self.settings.abrir_fiscal(motor, s);

@@ -120,11 +120,39 @@ impl LayoutTela {
 /// (pedido explícito do usuário). O parâmetro fica para uso futuro (título de janela por
 /// aba, telemetria) — cada tela continua passando `LayoutTela::nova("Financeiro")` etc., só
 /// não aparece mais desenhado.
+///
+/// Tela sem ações no cabeçalho (ex.: Notas fiscais): nada de faixa vazia com uma linha embaixo
+/// — o conteúdo começa no topo. As ações rodam num filho que não ocupa espaço; o quadro em que
+/// elas aparecem (ou somem) troca o modo e repinta.
 fn cabecalho(ui: &mut Ui, _titulo: &str, acoes: impl FnOnce(&mut Ui)) {
     let cores = ui.cores();
-    ui.horizontal(|ui| {
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), acoes);
-    });
+    let id_vazio = ui.id().with("cabecalho_vazio");
+    let vazio_antes = ui.data(|d| d.get_temp::<bool>(id_vazio)).unwrap_or(false);
+    if vazio_antes {
+        let mut filho = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(ui.available_rect_before_wrap())
+                .layout(egui::Layout::right_to_left(egui::Align::Center)),
+        );
+        acoes(&mut filho);
+        if filho.min_rect().width() >= 1.0 {
+            ui.data_mut(|d| d.insert_temp(id_vazio, false));
+            ui.ctx().request_repaint();
+        }
+        return;
+    }
+    let dentro = ui
+        .horizontal(|ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), acoes)
+                .response
+                .rect
+                .width()
+        })
+        .inner;
+    if dentro < 1.0 {
+        ui.data_mut(|d| d.insert_temp(id_vazio, true));
+        ui.ctx().request_repaint();
+    }
     ui.add_space(Espaco::E8);
     let linha = ui.available_rect_before_wrap();
     ui.painter().hline(
@@ -133,4 +161,50 @@ fn cabecalho(ui: &mut Ui, _titulo: &str, acoes: impl FnOnce(&mut Ui)) {
         egui::Stroke::new(1.0_f32, cores.borda),
     );
     ui.add_space(Espaco::E16);
+}
+
+/// Como o `ui.columns` do egui, mas cada coluna com a sua fração da largura (`pesos`
+/// relativos: `[3.0, 1.0]` = três quartos e um quarto). Para linhas de campos de tamanhos
+/// diferentes — a descrição de um item larga, a quantidade estreita — em vez de cinco colunas
+/// iguais em que a descrição não cabe e o "Qtd" sobra.
+pub fn colunas_com_pesos<R>(
+    ui: &mut Ui,
+    pesos: &[f32],
+    conteudo: impl FnOnce(&mut [Ui]) -> R,
+) -> R {
+    let n = pesos.len().max(1);
+    let espaco = ui.spacing().item_spacing.x;
+    #[allow(clippy::cast_precision_loss)]
+    let util = (ui.available_width() - espaco * (n - 1) as f32).max(0.0);
+    let soma: f32 = pesos.iter().copied().sum::<f32>().max(f32::EPSILON);
+    let topo = ui.cursor().min;
+    let altura = ui.available_height();
+    let mut x = topo.x;
+    let mut colunas: Vec<Ui> = pesos
+        .iter()
+        .map(|p| {
+            let largura = util * p / soma;
+            let rect =
+                egui::Rect::from_min_size(egui::pos2(x, topo.y), egui::vec2(largura, altura));
+            x += largura + espaco;
+            let mut filho = ui.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(rect)
+                    .layout(egui::Layout::top_down_justified(egui::Align::Min)),
+            );
+            filho.set_width(largura);
+            filho
+        })
+        .collect();
+    let r = conteudo(&mut colunas);
+    let fundo = colunas
+        .iter()
+        .map(|c| c.min_rect().bottom())
+        .fold(topo.y, f32::max);
+    let direita = colunas
+        .iter()
+        .map(|c| c.max_rect().right())
+        .fold(topo.x, f32::max);
+    ui.advance_cursor_after_rect(egui::Rect::from_min_max(topo, egui::pos2(direita, fundo)));
+    r
 }

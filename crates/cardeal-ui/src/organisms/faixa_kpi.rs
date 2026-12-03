@@ -31,11 +31,23 @@ impl FaixaKpi {
             return;
         }
         let n = self.cartoes.len();
+        // Todos na altura do mais alto (medida no quadro anterior): um cartão com a linha de
+        // variação e outro sem não ficam desencontrados.
+        let rotulos: Vec<&str> = self.cartoes.iter().map(CartaoKpi::rotulo).collect();
+        let id = ui.id().with(("faixa_kpi_altura", rotulos));
+        let antes = ui.data(|d| d.get_temp::<f32>(id)).unwrap_or(0.0);
+        let mut maior = 0.0_f32;
         ui.columns(n, |colunas| {
             for (coluna, cartao) in colunas.iter_mut().zip(self.cartoes) {
-                coluna.add(cartao);
+                let h = coluna.add(cartao.altura_minima(antes)).rect.height();
+                maior = maior.max(h);
             }
         });
+        // Só cresce (a mínima fica um pouco abaixo da medida, então não oscila).
+        if maior > antes + 0.5 {
+            ui.data_mut(|d| d.insert_temp(id, maior));
+            ui.ctx().request_repaint();
+        }
         ui.add_space(Espaco::E8);
     }
 }
