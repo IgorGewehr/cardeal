@@ -86,9 +86,10 @@ impl LayoutTela {
                     },
                 );
                 ui.add_space(Espaco::E16);
+                // Do corpo para baixo: não corta o cabeçalho, que é da tela inteira.
                 ui.painter().vline(
                     ui.cursor().left(),
-                    ui.clip_rect().y_range(),
+                    ui.cursor().top()..=ui.clip_rect().bottom(),
                     egui::Stroke::new(1.0_f32, cores.borda),
                 );
                 ui.add_space(Espaco::E16);
