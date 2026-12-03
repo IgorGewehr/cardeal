@@ -12,6 +12,7 @@ repository.workspace   = true
 cardeal-kernel.workspace = true
 image.workspace          = true
 qrcodegen.workspace      = true
+hayro.workspace          = true
 thiserror.workspace      = true
 
 [dev-dependencies]

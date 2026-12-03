@@ -326,7 +326,7 @@ pub(super) fn aba(
         ui.add_space(Espaco::E8);
         Grade::nova(vec![
             ColunaGrade::nova("OS").largura(60.0),
-            ColunaGrade::nova("Faturada").largura(80.0),
+            ColunaGrade::nova("Faturada").largura(96.0),
             ColunaGrade::nova("Cliente / aparelho"),
             ColunaGrade::nova("Receita").largura(95.0).numero(),
             ColunaGrade::nova("Custo peças").largura(95.0).numero(),

@@ -772,7 +772,7 @@ pub fn gerar_danfe(d: &DanfePdf) -> Vec<u8> {
 }
 
 #[cfg(test)]
-mod testes {
+pub(crate) mod testes {
     use super::*;
 
     pub(crate) fn exemplo(itens: usize) -> DanfePdf {

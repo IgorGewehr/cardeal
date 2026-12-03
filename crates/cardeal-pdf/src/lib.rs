@@ -43,6 +43,7 @@ mod escpos;
 mod fonte;
 mod imagem;
 mod layout;
+mod previa;
 
 pub use bobina::Bobina;
 pub use comprovante::{gerar_comprovante, ComprovantePdf, ItemComprovante};
@@ -56,6 +57,7 @@ pub use danfse::{
     IssqnDanfse, MarcaDanfse, PessoaDanfse, TotaisNfse,
 };
 pub use escpos::{comprovante_escpos, danfce_escpos, teste_escpos, OpcoesEscPos};
+pub use previa::{renderizar, PaginaRenderizada};
 
 use cardeal_kernel::{Data, Dinheiro, Instante, Percentual, Preco, Quantidade};
 
@@ -68,6 +70,9 @@ pub enum ErroPdf {
     /// O conteúdo não cabe num QR Code.
     #[error("QR Code: {0}")]
     QrCode(String),
+    /// O PDF não abriu para a prévia.
+    #[error("prévia do PDF: {0}")]
+    Previa(String),
 }
 
 /// A identidade da empresa que aparece no cabeçalho e no rodapé do documento.

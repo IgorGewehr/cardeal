@@ -316,7 +316,8 @@ fn corpo(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut EstadoN
         CartaoKpi::contagem("Na fila", r.pendentes).tom(tom_se(r.pendentes, Tom::Atencao)),
         CartaoKpi::contagem("Conferindo", r.incertas).tom(tom_se(r.incertas, Tom::Atencao)),
         CartaoKpi::contagem("Rejeitadas", r.rejeitadas).tom(tom_se(r.rejeitadas, Tom::Negativo)),
-        CartaoKpi::contagem("Autorizadas hoje", r.autorizadas_hoje).tom(Tom::Positivo),
+        CartaoKpi::contagem("Autorizadas hoje", r.autorizadas_hoje)
+            .tom(tom_se(r.autorizadas_hoje, Tom::Positivo)),
     ];
     // A contingência só aparece quando há: a SEFAZ esteve fora e o prazo de 24 h corre.
     if r.em_contingencia > 0 {

@@ -134,7 +134,13 @@ impl Widget for Campo<'_> {
             // respiro embaixo dele — senão o campo fica deslocado para baixo, desalinhado de
             // qualquer vizinho na mesma linha (o filtro ao lado da busca).
             if !self.rotulo.is_empty() {
-                ui.add(Rotulo::campo(self.rotulo));
+                // Lendo (não editando), "(opcional)" não diz nada: só o nome do dado.
+                let rotulo = if self.somente_leitura {
+                    self.rotulo.replace(" (opcional)", "")
+                } else {
+                    self.rotulo
+                };
+                ui.add(Rotulo::campo(rotulo));
                 ui.add_space(Espaco::E4);
             }
 
