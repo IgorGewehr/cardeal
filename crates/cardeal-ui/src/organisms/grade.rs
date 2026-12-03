@@ -634,7 +634,8 @@ fn coluna_que_absorve(colunas: &[ColunaGrade]) -> Option<usize> {
     colunas
         .iter()
         .enumerate()
-        .filter(|(_, c)| c.alinhamento == Alinhamento::Esquerda)
+        // A coluna das ações (sem rótulo) não é texto: esticá-la só afasta os botões.
+        .filter(|(_, c)| c.alinhamento == Alinhamento::Esquerda && !c.rotulo.is_empty())
         .min_by(|(_, a), (_, b)| {
             b.largura_inicial
                 .unwrap_or(0.0)

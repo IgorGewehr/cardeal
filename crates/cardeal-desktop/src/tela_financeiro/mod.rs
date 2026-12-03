@@ -51,7 +51,8 @@ use cardeal_ledger::Contraparte;
 use cardeal_modkit::Icone;
 use cardeal_ui::atoms::{Botao, Divisor, Etiqueta, Rotulo, Tom, ValorDinheiro, ATALHO_NOVO};
 use cardeal_ui::molecules::{
-    dado, Abas, BarraFiltros, Campo, CartaoKpi, EstadoVazio, Mascara, SecaoExpansivel, SeletorOpcao,
+    dado, Abas, BarraFiltros, Campo, CartaoKpi, EstadoVazio, Mascara, MenuAcoes, SecaoExpansivel,
+    SeletorOpcao,
 };
 use cardeal_ui::organisms::{
     notificar, AbasEmGrupos, ColunaGrade, Dialogo, Direcao, FaixaKpi, Grade, GraficoBarras,
@@ -670,36 +671,43 @@ fn acoes_empresa(
         }
     }
     let (rot, papel) = if pagar_primeiro {
-        ("+ Favorecido", Papel::Fornecedor)
+        ("Novo favorecido", Papel::Fornecedor)
     } else {
-        ("+ Cliente", Papel::Cliente)
+        ("Novo cliente", Papel::Cliente)
     };
-    // Cadastros e configurações ficam um degrau abaixo dos lançamentos (fantasma), para o
-    // olho achar primeiro "+ A receber"/"+ A pagar".
-    if ui.add(Botao::fantasma(rot)).clicked() {
-        estado.dlg_rapido = Some(DlgRapido::Pessoa {
-            alvo: AlvoRapido::Nenhum,
-            papel,
-            pessoa: crate::pessoa::EstadoPessoa::cadastro(),
-        });
+    // Os lançamentos ficam à mostra; cadastros rápidos, recorrências e a importação (coisa de
+    // vez em quando) vão para o "Mais…" — uma fileira de links coloridos competia com eles.
+    let importar = sessao.concede("financeiro.titulo.importar");
+    let mut menu = MenuAcoes::novo("Mais…")
+        .id_salt("financeiro-cabecalho")
+        .item(rot)
+        .item("Nova categoria")
+        .item_explicado("Recorrências", "Aluguel, salários, mensalidades…");
+    if importar {
+        menu = menu.item_explicado("Importar contas em aberto…", "Planilha do sistema antigo");
     }
-    if ui.add(Botao::fantasma("+ Categoria")).clicked() {
-        estado.dlg = Dlg::NovaCategoria {
-            nome: String::new(),
-            especie: None,
-        };
-    }
-    if ui.add(Botao::fantasma("Recorrências")).clicked() {
-        estado.carregar_recorrencias(motor, sessao);
-        estado.dlg = Dlg::Recorrencias;
-    }
-    // A implantação: o que já estava em aberto no sistema antigo.
-    if sessao.concede("financeiro.titulo.importar")
-        && ui
-            .add(Botao::fantasma("Importar contas em aberto…"))
-            .clicked()
-    {
-        estado.dlg = Dlg::ImportarContas(importacao::EstadoImportacaoContas::default());
+    match menu.mostrar(ui) {
+        Some(0) => {
+            estado.dlg_rapido = Some(DlgRapido::Pessoa {
+                alvo: AlvoRapido::Nenhum,
+                papel,
+                pessoa: crate::pessoa::EstadoPessoa::cadastro(),
+            });
+        }
+        Some(1) => {
+            estado.dlg = Dlg::NovaCategoria {
+                nome: String::new(),
+                especie: None,
+            };
+        }
+        Some(2) => {
+            estado.carregar_recorrencias(motor, sessao);
+            estado.dlg = Dlg::Recorrencias;
+        }
+        Some(3) if importar => {
+            estado.dlg = Dlg::ImportarContas(importacao::EstadoImportacaoContas::default());
+        }
+        _ => {}
     }
 }
 

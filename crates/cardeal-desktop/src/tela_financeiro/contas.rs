@@ -174,36 +174,55 @@ pub(super) fn lista(
     let selecionando = estado.selecao.is_some();
     // Com a coluna da caixa de seleção na frente, os índices de coluna andam uma casa.
     let desloc = usize::from(selecionando);
-    // "Valor" é o da parcela; o que já entrou/saiu e o que falta ficam em colunas próprias —
-    // antes só existia "Saldo", e uma parcela quitada aparecia como R$ 0,00, apagando o valor
-    // real que ela teve.
-    let rotulo_baixado = if a_receber { "Recebido" } else { "Pago" };
-    let mut colunas = Vec::with_capacity(9);
+    // A grade cabe na tela sem rolar para o lado: só as colunas que dizem algo. Categoria
+    // só aparece se alguma parcela da lista tem uma; "Parc." só se há parcelamento; o que já
+    // entrou fica implícito no estado ("Parcial"/"Recebida") e na coluna "Em aberto". A
+    // origem e a descrição dividem uma coluna (a descrição automática repetia a origem).
+    // Os números das colunas lógicas são os de `ordenar_parcelas`.
+    let filtradas = || indices.iter().map(|&i| &estado.parcelas[i]);
+    let com_categoria = filtradas().any(|p| p.categoria.is_some());
+    let com_parcelas = filtradas().any(|p| p.numero > 1);
+    let mut logicas: Vec<usize> = vec![0];
+    if com_categoria {
+        logicas.push(1);
+    }
+    logicas.push(2);
+    if com_parcelas {
+        logicas.push(4);
+    }
+    logicas.extend([5, 6, 8, 9]);
+    let mut colunas = Vec::with_capacity(logicas.len() + 2);
     if selecionando {
         colunas.push(ColunaGrade::nova("").largura(40.0));
     }
-    colunas.extend([
-        ColunaGrade::nova(if a_receber { "Cliente" } else { "Favorecido" }).largura(170.0),
-        ColunaGrade::nova("Categoria").largura(150.0),
-        ColunaGrade::nova("Origem").largura(170.0),
-        ColunaGrade::nova("Descrição"),
-        ColunaGrade::nova("Parc.").largura(60.0).numero(),
-        ColunaGrade::nova("Vencimento").largura(120.0),
-        ColunaGrade::nova("Valor").largura(130.0).numero(),
-        ColunaGrade::nova(rotulo_baixado).largura(130.0).numero(),
-        ColunaGrade::nova("Saldo").largura(130.0).numero(),
-        ColunaGrade::nova("Estado").largura(120.0),
-    ]);
-    // Editar · Excluir no fim da linha, como em toda listagem (OS, produtos, clientes). Some
-    // no modo de seleção: ali o clique marca, não abre.
-    if !selecionando {
-        colunas.push(ColunaGrade::nova("").largura(150.0));
+    for &l in &logicas {
+        colunas.push(match l {
+            0 => ColunaGrade::nova(if a_receber { "Cliente" } else { "Favorecido" }).largura(170.0),
+            1 => ColunaGrade::nova("Categoria").largura(130.0),
+            2 => ColunaGrade::nova("Referente a").largura(200.0),
+            4 => ColunaGrade::nova("Parc.").largura(52.0).numero(),
+            5 => ColunaGrade::nova("Vencimento").largura(104.0),
+            6 => ColunaGrade::nova("Valor").largura(116.0).numero(),
+            8 => ColunaGrade::nova("Em aberto").largura(116.0).numero(),
+            _ => ColunaGrade::nova("Situação").largura(116.0),
+        });
     }
+    // Receber/Pagar à mão em toda parcela em aberto; Editar · Excluir ao lado, como em toda
+    // listagem. Some no modo de seleção: ali o clique marca, não abre.
+    if !selecionando {
+        colunas.push(ColunaGrade::nova("").largura(240.0));
+    }
+    let rotulo_baixa = if a_receber { "Receber" } else { "Pagar" };
+    let visivel = |logica: usize| logicas.iter().position(|&l| l == logica);
+    let ordem_visivel = estado
+        .ordenacao
+        .atual()
+        .and_then(|(c, d)| visivel(c).map(|v| (v + desloc, d)));
     let mut marcada_na_caixa = None;
-    let mut acao_clicada: Option<(usize, SecaoAjuste)> = None;
+    let mut acao_clicada: Option<(usize, Option<SecaoAjuste>)> = None;
     let resposta = Grade::nova(colunas)
         .com_acoes()
-        .ordenacao(estado.ordenacao.atual().map(|(c, d)| (c + desloc, d)))
+        .ordenacao(ordem_visivel)
         .vazio("Nenhuma parcela para essa busca.")
         .mostrar(ui, indices.len(), |i, row| {
             let p = &estado.parcelas[indices[i]];
@@ -217,90 +236,94 @@ pub(super) fn lista(
                     }
                 });
             }
-            row.col(|ui| {
-                let nome = estado.nome_contraparte(&p.contraparte);
-                if nome == "—" {
-                    ui.add(Rotulo::interface("—").cor(ui.cores().texto_fraco));
-                } else {
-                    // Quem é a parcela é o que o olho procura primeiro na linha.
-                    ui.add(Rotulo::interface(nome).cor(ui.cores().texto_forte));
-                }
-            });
-            row.col(|ui| {
-                if p.categoria.is_some() {
-                    ui.add(Rotulo::interface(estado.nome_categoria(p.categoria)));
-                } else {
-                    ui.add(Rotulo::interface("—").cor(ui.cores().texto_fraco));
-                }
-            });
-            row.col(|ui| {
-                ui.add(estado.etiqueta_origem(p));
-            });
-            row.col(|ui| match p.descricao.as_deref().map(str::trim) {
-                Some(d) if !d.is_empty() => {
-                    ui.add(Rotulo::interface(d.to_owned()).cor(ui.cores().texto_medio));
-                }
-                _ => {
-                    ui.add(Rotulo::interface("—").cor(ui.cores().texto_fraco));
-                }
-            });
-            row.col(|ui| {
-                ui.add(Rotulo::interface(p.numero.to_string()));
-            });
             // Vermelho só para o que está em aberto e passou do prazo: uma parcela já
             // recebida com vencimento antigo não é problema nenhum.
             let vencida = p.estado.aceita_baixa() && p.vencimento < hoje;
-            row.col(|ui| {
-                let r = Rotulo::interface(p.vencimento.to_string());
-                ui.add(if vencida {
-                    r.cor(ui.cores().negativo)
-                } else {
-                    r
+            for &l in &logicas {
+                row.col(|ui| match l {
+                    0 => {
+                        let nome = estado.nome_contraparte(&p.contraparte);
+                        if nome == "—" {
+                            ui.add(Rotulo::interface("—").cor(ui.cores().texto_fraco));
+                        } else {
+                            // Quem é a parcela é o que o olho procura primeiro na linha.
+                            ui.add(Rotulo::interface(nome).cor(ui.cores().texto_forte));
+                        }
+                    }
+                    1 => {
+                        if p.categoria.is_some() {
+                            ui.add(Rotulo::interface(estado.nome_categoria(p.categoria)));
+                        } else {
+                            ui.add(Rotulo::interface("—").cor(ui.cores().texto_fraco));
+                        }
+                    }
+                    2 => referente_a(ui, estado, p),
+                    4 => {
+                        ui.add(Rotulo::interface(p.numero.to_string()));
+                    }
+                    5 => {
+                        let r = Rotulo::interface(p.vencimento.to_string());
+                        ui.add(if vencida {
+                            r.cor(ui.cores().negativo)
+                        } else {
+                            r
+                        });
+                    }
+                    6 => {
+                        ui.add(ValorDinheiro::novo(p.valor_original).neutro());
+                    }
+                    8 => {
+                        // O que falta só faz sentido enquanto a parcela está em aberto.
+                        if p.estado.aceita_baixa() && !p.saldo().e_zero() {
+                            ui.add(ValorDinheiro::novo(p.saldo()).neutro());
+                        } else {
+                            ui.add(Rotulo::interface("—").cor(ui.cores().texto_fraco));
+                        }
+                    }
+                    _ => {
+                        ui.add(etiqueta_estado_parcela(p.estado, vencida, a_receber));
+                    }
                 });
-            });
-            row.col(|ui| {
-                ui.add(ValorDinheiro::novo(p.valor_original).neutro());
-            });
-            row.col(|ui| {
-                if p.valor_baixado.e_zero() {
-                    ui.add(Rotulo::interface("—").cor(ui.cores().texto_fraco));
-                } else {
-                    ui.add(ValorDinheiro::novo(p.valor_baixado));
-                }
-            });
-            row.col(|ui| {
-                // O saldo só faz sentido enquanto a parcela está em aberto.
-                if p.estado.aceita_baixa() && !p.saldo().e_zero() {
-                    ui.add(ValorDinheiro::novo(p.saldo()).neutro());
-                } else {
-                    ui.add(Rotulo::interface("—").cor(ui.cores().texto_fraco));
-                }
-            });
-            row.col(|ui| {
-                ui.add(etiqueta_estado_parcela(p.estado, vencida, a_receber));
-            });
+            }
             if !selecionando {
                 row.col(|ui| {
-                    let acao = AcoesRegistro::novo()
-                        .editar(aceita_edicao(sessao, p))
-                        .excluir(aceita_exclusao(sessao, p))
-                        .mostrar(ui);
-                    // Só sobrescreve na linha clicada (o closure roda para todas).
-                    if let Some(a) = acao {
-                        let secao = match a {
-                            AcaoRegistro::Editar => SecaoAjuste::Editar,
-                            AcaoRegistro::Excluir => SecaoAjuste::Cancelar,
-                        };
-                        acao_clicada = Some((i, secao));
-                    }
+                    ui.horizontal(|ui| {
+                        if p.estado.aceita_baixa()
+                            && ui
+                                .add(
+                                    Botao::secundario(rotulo_baixa)
+                                        .tom(if a_receber {
+                                            Tom::Positivo
+                                        } else {
+                                            Tom::Negativo
+                                        })
+                                        .pequeno(),
+                                )
+                                .clicked()
+                        {
+                            acao_clicada = Some((i, None));
+                        }
+                        let acao = AcoesRegistro::novo()
+                            .editar(aceita_edicao(sessao, p))
+                            .excluir(aceita_exclusao(sessao, p))
+                            .mostrar(ui);
+                        // Só sobrescreve na linha clicada (o closure roda para todas).
+                        if let Some(a) = acao {
+                            let secao = match a {
+                                AcaoRegistro::Editar => SecaoAjuste::Editar,
+                                AcaoRegistro::Excluir => SecaoAjuste::Cancelar,
+                            };
+                            acao_clicada = Some((i, Some(secao)));
+                        }
+                    });
                 });
             }
         });
 
     if let Some(coluna) = resposta.coluna_clicada {
-        if coluna >= desloc {
+        if let Some(&logica) = coluna.checked_sub(desloc).and_then(|v| logicas.get(v)) {
             let resposta = RespostaGrade {
-                coluna_clicada: Some(coluna - desloc),
+                coluna_clicada: Some(logica),
                 ..resposta
             };
             if let Some((coluna, direcao)) = estado.ordenacao.clicar(&resposta) {
@@ -332,7 +355,7 @@ pub(super) fn lista(
         return;
     }
     if let Some((i, secao)) = acao_clicada {
-        estado.dlg = Dlg::da_parcela(&estado.parcelas[indices[i]], Some(secao));
+        estado.dlg = Dlg::da_parcela(&estado.parcelas[indices[i]], secao);
         return;
     }
     if let Some(i) = resposta.linha_clicada {
@@ -345,6 +368,32 @@ pub(super) fn lista(
         ) {
             estado.dlg = Dlg::da_parcela(p, None);
         }
+    }
+}
+
+/// "Referente a": de onde veio a parcela (a OS, a compra, o PDV…) e, quando foi lançada à
+/// mão, a descrição. O nome do cliente sai da etiqueta da OS — já está na primeira coluna —
+/// e a descrição completa fica na dica.
+fn referente_a(ui: &mut egui::Ui, estado: &EstadoTelaFinanceiro, p: &ItemTituloEmAberto) {
+    let descricao = p
+        .descricao
+        .as_deref()
+        .map(str::trim)
+        .filter(|d| !d.is_empty());
+    let (texto, tom) = estado.origem_da_parcela(p);
+    let manual = !matches!(
+        p.origem_modulo.as_str(),
+        "os" | "os_peca" | "compras" | "pdv" | "vendas" | "estoque" | "financeiro_recorrencia"
+    );
+    let resp = match descricao {
+        Some(d) if manual => ui.add(Rotulo::interface(d.to_owned()).cor(ui.cores().texto_medio)),
+        _ => {
+            let curto = texto.split_once(" — ").map_or(texto.as_str(), |(a, _)| a);
+            ui.add(Etiqueta::nova(curto.to_owned(), tom))
+        }
+    };
+    if let Some(d) = descricao {
+        resp.on_hover_text(d.to_owned());
     }
 }
 

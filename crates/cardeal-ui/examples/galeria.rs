@@ -11,8 +11,8 @@ use cardeal_ui::atoms::{
 };
 use cardeal_ui::molecules::{
     Abas, AcaoRegistro, AcoesRegistro, BarraFiltros, CabecalhoTela, Campo, CampoBusca, CartaoKpi,
-    EstadoVazio, ItemDeLista, LinhaDeAcao, LinhaDoTempo, PassoLinhaDoTempo, SeletorOpcao,
-    Severidade, SituacaoPasso,
+    EstadoVazio, ItemDeLista, LinhaDeAcao, LinhaDoTempo, MenuAcoes, PassoLinhaDoTempo,
+    SeletorOpcao, Severidade, SituacaoPasso,
 };
 use cardeal_ui::organisms::{
     notificar, AbasEmGrupos, ArvoreHierarquia, ColunaGrade, ColunasDialogo, CondicaoPagamento,
@@ -549,6 +549,12 @@ impl eframe::App for Galeria {
                         .multilinha(3)
                         .marcador("Olá, {nome}! Passando para lembrar…"),
                 );
+                ui.add_space(Espaco::E8);
+                // As ações de vez em quando de um cabeçalho, atrás de um botão só.
+                let _ = MenuAcoes::novo("Mais…")
+                    .item("Recorrências")
+                    .item_explicado("Importar contas em aberto…", "Planilha do sistema antigo")
+                    .mostrar(ui);
                 ui.add_space(Espaco::E8);
                 SeletorOpcao::novo("Seletor de opção", &mut self.opcao)
                     .opcoes([(1_u8, "Dinheiro"), (2, "Pix"), (3, "Cartão de crédito")])
