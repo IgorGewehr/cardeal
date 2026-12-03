@@ -750,6 +750,15 @@ impl EstadoTelaOs {
         let id = primeira.map_or_else(|| self.ordens[0].id, |o| o.id);
         match cena {
             "os-detalhe" => self.abrir_detalhe(motor, sessao, id),
+            "os-detalhe-peca" => {
+                let aberta = self
+                    .ordens
+                    .iter()
+                    .find(|o| o.estado.aceita_edicao_de_orcamento())
+                    .map_or(id, |o| o.id);
+                self.abrir_detalhe(motor, sessao, aberta);
+                self.peca_produto = self.produtos.first().map(|p| p.produto);
+            }
             "os-nova" => self.dlg = Dlg::nova(),
             "os-compras" => self.aba = AbaOs::Compras,
             "os-rendimento" => self.aba = AbaOs::Rendimento,

@@ -14,7 +14,7 @@
 
 use egui::{Response, Ui};
 
-use crate::atoms::{Botao, CampoTexto, Rotulo};
+use crate::atoms::{altura_campo, Botao, CampoTexto, Rotulo, MARGEM_CAMPO};
 use crate::molecules::ItemDeLista;
 use crate::tokens::{Espaco, TemaUi};
 
@@ -111,34 +111,47 @@ impl<'a, T: PartialEq + Copy> SeletorBusca<'a, T> {
 
             if let Some(atual) = *selecionado {
                 let opcao = opcoes.iter().find(|o| o.valor == atual);
-                egui::Frame::none()
+                // O chip tem a altura de um campo de uma linha: ao lado de outros campos, a
+                // linha fica alinhada. O nome trunca antes do "Trocar" (nunca por baixo dele) e
+                // o detalhe (estoque, documento…) vai abaixo, como texto de apoio.
+                let altura = altura_campo(ui);
+                let resp = egui::Frame::none()
                     .fill(cores.superficie_2)
                     .rounding(crate::tokens::Raio::CAMPO)
-                    .inner_margin(egui::vec2(12.0_f32, 10.0_f32))
+                    .inner_margin(egui::vec2(MARGEM_CAMPO.x, 0.0_f32))
                     .show(ui, |ui| {
-                        ui.set_width(ui.available_width().max(0.0));
-                        ui.horizontal(|ui| {
-                            ui.vertical(|ui| {
-                                ui.add(Rotulo::interface(opcao.map_or_else(
-                                    || "Selecionado".to_owned(),
-                                    |o| o.titulo.clone(),
-                                )));
-                                if let Some(sub) = opcao.and_then(|o| o.subtitulo.clone()) {
-                                    ui.add(Rotulo::campo(sub));
+                        let largura = ui.available_width().max(0.0);
+                        ui.set_width(largura);
+                        ui.allocate_ui_with_layout(
+                            egui::vec2(largura, altura),
+                            egui::Layout::right_to_left(egui::Align::Center),
+                            |ui| {
+                                ui.set_min_height(altura);
+                                if ui.add(Botao::fantasma("Trocar").pequeno()).clicked() {
+                                    *selecionado = None;
+                                    busca.clear();
                                 }
-                            });
-                            ui.with_layout(
-                                egui::Layout::right_to_left(egui::Align::Center),
-                                |ui| {
-                                    if ui.add(Botao::fantasma("Trocar").pequeno()).clicked() {
-                                        *selecionado = None;
-                                        busca.clear();
-                                    }
-                                },
-                            );
-                        });
+                                ui.with_layout(
+                                    egui::Layout::left_to_right(egui::Align::Center),
+                                    |ui| {
+                                        ui.add(Rotulo::interface(opcao.map_or_else(
+                                            || "Selecionado".to_owned(),
+                                            |o| o.titulo.clone(),
+                                        )))
+                                        .on_hover_text(
+                                            opcao.map_or_else(String::new, |o| o.titulo.clone()),
+                                        );
+                                    },
+                                );
+                            },
+                        );
                     })
-                    .response
+                    .response;
+                if let Some(sub) = opcao.and_then(|o| o.subtitulo.clone()) {
+                    ui.add_space(Espaco::E4);
+                    ui.add(Rotulo::apoio(sub));
+                }
+                resp
             } else {
                 let resp = ui.add(CampoTexto::novo(busca).marcador(marcador));
 

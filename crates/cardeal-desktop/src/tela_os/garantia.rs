@@ -11,7 +11,7 @@ use cardeal_cliente::{Motor, Sessao};
 use cardeal_kernel::{Data, Dinheiro, Fuso, Id, Quantidade};
 use cardeal_ui::atoms::{Botao, Divisor, Etiqueta, Rotulo, ValorDinheiro};
 use cardeal_ui::molecules::{Campo, Dado, Mascara, OpcaoBusca, SeletorBusca, SeletorOpcao};
-use cardeal_ui::organisms::{notificar, Notificacao, Painel};
+use cardeal_ui::organisms::{colunas_com_pesos, notificar, Notificacao, Painel};
 use cardeal_ui::tokens::Espaco;
 use eframe::egui;
 use mod_clientes::{ItemPessoa, Papel, PessoasPorPapel};
@@ -880,7 +880,7 @@ fn adicionar<'a>(
                 estado.local = locais.first().map(|l| l.id);
             }
             let mut ok = false;
-            ui.columns(4, |c| {
+            colunas_com_pesos(ui, &[2.0, 1.0, 1.0, 1.0], |c| {
                 SeletorBusca::novo("Peça", &mut estado.peca_busca, &mut estado.peca_produto)
                     .opcoes(opcoes_produto())
                     .marcador("Buscar no estoque…")

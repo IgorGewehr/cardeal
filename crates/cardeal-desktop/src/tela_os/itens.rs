@@ -354,7 +354,8 @@ fn formulario_peca(
     let nova = estado.peca_produto.is_none() && !estado.peca_busca.trim().is_empty();
     let mut adicionar = false;
     let (mut custo_mudou, mut preco_mudou) = (false, false);
-    ui.columns(5, |c| {
+    // A peça leva o dobro: o nome escolhido (e o "Trocar") precisa caber sem cortar.
+    cardeal_ui::organisms::colunas_com_pesos(ui, &[2.0, 0.8, 1.0, 1.2, 1.1], |c| {
         SeletorBusca::novo(
             "Nova peça",
             &mut estado.peca_busca,
