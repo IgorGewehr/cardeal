@@ -436,17 +436,9 @@ impl Grade {
                     })
                     .cell_layout(egui::Layout::left_to_right(egui::Align::Center));
 
-                // Sem nenhuma coluna flexível, a primeira de texto (a descrição, o nome) vira a
-                // flexível, com a largura pedida como mínimo: senão sobrava uma faixa vazia à
-                // direita da grade. Só números: a última.
-                let flexivel = if self.colunas.iter().any(|c| c.largura_inicial.is_none()) {
-                    None
-                } else {
-                    self.colunas
-                        .iter()
-                        .position(|c| c.alinhamento == Alinhamento::Esquerda)
-                        .or(self.colunas.len().checked_sub(1))
-                };
+                // A que absorve a sobra entra com a largura pedida como mínimo: senão sobrava uma
+                // faixa vazia à direita da grade.
+                let flexivel = coluna_que_absorve(&self.colunas);
                 for (i, coluna) in self.colunas.iter().enumerate() {
                     builder = builder.column(match coluna.largura_inicial {
                         None => Column::remainder().at_least(LARGURA_MINIMA_FLEXIVEL),
@@ -631,6 +623,25 @@ fn pintar_faixa_do_cabecalho(ui: &Ui, cores: &crate::tokens::Cores) {
         faixa.bottom(),
         Stroke::new(1.0_f32, cores.borda),
     );
+}
+
+/// Sem nenhuma coluna flexível, qual delas absorve a sobra: a mais larga de texto (a descrição,
+/// o nome; no empate, a primeira) — só números, a última. `None` se já há uma flexível.
+fn coluna_que_absorve(colunas: &[ColunaGrade]) -> Option<usize> {
+    if colunas.iter().any(|c| c.largura_inicial.is_none()) {
+        return None;
+    }
+    colunas
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| c.alinhamento == Alinhamento::Esquerda)
+        .min_by(|(_, a), (_, b)| {
+            b.largura_inicial
+                .unwrap_or(0.0)
+                .total_cmp(&a.largura_inicial.unwrap_or(0.0))
+        })
+        .map(|(i, _)| i)
+        .or(colunas.len().checked_sub(1))
 }
 
 #[cfg(test)]

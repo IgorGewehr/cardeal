@@ -81,6 +81,7 @@ pub struct SeletorEmArvore<'a> {
     opcao_vazia: Option<String>,
     abrir: bool,
     com_rotulo: bool,
+    largura: Option<f32>,
 }
 
 impl<'a> SeletorEmArvore<'a> {
@@ -100,6 +101,7 @@ impl<'a> SeletorEmArvore<'a> {
             opcao_vazia: None,
             abrir: false,
             com_rotulo: true,
+            largura: None,
         }
     }
 
@@ -122,6 +124,13 @@ impl<'a> SeletorEmArvore<'a> {
         self
     }
 
+    /// Largura fixa do campo (barras de filtro, ao lado de outros controles); sem isto, ocupa
+    /// a largura disponível.
+    pub const fn largura(mut self, px: f32) -> Self {
+        self.largura = Some(px);
+        self
+    }
+
     /// Abre o painel neste quadro (conferência visual da galeria; telas não precisam).
     pub const fn abrir(mut self, abrir: bool) -> Self {
         self.abrir = abrir;
@@ -139,12 +148,16 @@ impl<'a> SeletorEmArvore<'a> {
             opcao_vazia,
             abrir,
             com_rotulo,
+            largura: largura_campo,
         } = self;
         let id_popup = ui.make_persistent_id(("seletor-em-arvore", rotulo.as_str()));
         let valor = selecionado.and_then(|id| caminho_do_no(nos, id));
         let mut campo = CampoSelecao::nova(valor).marcador(marcador);
         if com_rotulo {
             campo = campo.rotulo(rotulo.clone());
+        }
+        if let Some(px) = largura_campo {
+            campo = campo.largura(px);
         }
         let campo = campo.mostrar(ui);
         if abrir {

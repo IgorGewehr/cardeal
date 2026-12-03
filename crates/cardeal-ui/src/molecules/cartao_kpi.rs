@@ -152,7 +152,7 @@ impl Widget for CartaoKpi {
             .inner_margin(Espaco::E16)
             .show(ui, |ui| {
                 ui.set_min_width(ui.available_width().max(0.0));
-                ui.set_min_height((self.altura_minima - Espaco::E16 * 2.0 - 2.0).max(0.0));
+                ui.set_min_height((self.altura_minima - Espaco::E16 * 2.0).max(0.0));
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
                         rotulo_com_acento(ui, self.rotulo, self.tom, &cores);

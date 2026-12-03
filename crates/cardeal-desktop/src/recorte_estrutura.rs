@@ -88,6 +88,7 @@ impl EstadoRecorte {
             .marcador("Toda a estrutura")
             .opcao_vazia("Toda a estrutura")
             .sem_rotulo()
+            .largura(320.0)
             .mostrar(ui)
     }
 

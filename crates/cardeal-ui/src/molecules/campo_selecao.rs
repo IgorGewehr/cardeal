@@ -14,6 +14,7 @@ pub struct CampoSelecao {
     rotulo: Option<String>,
     valor: Option<String>,
     marcador: String,
+    largura: Option<f32>,
 }
 
 impl CampoSelecao {
@@ -23,6 +24,7 @@ impl CampoSelecao {
             rotulo: None,
             valor,
             marcador: "Selecione…".to_owned(),
+            largura: None,
         }
     }
 
@@ -38,6 +40,12 @@ impl CampoSelecao {
         self
     }
 
+    /// Largura fixa (barras de filtro); sem isto, ocupa a largura disponível.
+    pub const fn largura(mut self, px: f32) -> Self {
+        self.largura = Some(px);
+        self
+    }
+
     /// Desenha; a `Response` é clicável (abre o painel) e recebe foco.
     pub fn mostrar(self, ui: &mut Ui) -> Response {
         let cores = ui.cores();
@@ -47,7 +55,10 @@ impl CampoSelecao {
                 ui.add_space(Espaco::E4);
             }
             let altura = altura_campo(ui);
-            let largura = ui.available_width().max(120.0_f32);
+            let largura = self
+                .largura
+                .unwrap_or_else(|| ui.available_width())
+                .max(120.0_f32);
             let (rect, resp) = ui.allocate_exact_size(Vec2::new(largura, altura), Sense::click());
             let p = ui.painter();
             p.rect(
