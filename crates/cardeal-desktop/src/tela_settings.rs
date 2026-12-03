@@ -231,21 +231,16 @@ fn secao_empresa(
         dado(ui, "CNPJ", &cnpj);
         ui.add_space(Espaco::E12);
 
-        ui.add(Rotulo::sobrelinha("Regime tributário"));
+        ui.add(Rotulo::campo("Regime tributário"));
         ui.add_space(Espaco::E4);
-        ui.horizontal_wrapped(|ui| {
-            for (i, rot) in REGIME_ROTULO.iter().enumerate() {
-                let sel = estado.regime == i;
-                let b = if sel {
-                    Botao::primario(*rot).pequeno()
-                } else {
-                    Botao::fantasma(*rot).pequeno()
-                };
-                if ui.add(b).clicked() {
-                    estado.regime = i;
-                }
-            }
-        });
+        let opcoes: Vec<(usize, &str)> = REGIME_ROTULO.iter().copied().enumerate().collect();
+        if let Some(i) = Abas::nova(&opcoes)
+            .selecionada(estado.regime)
+            .id_salt("empresa-regime")
+            .mostrar(ui)
+        {
+            estado.regime = i;
+        }
         ui.add_space(Espaco::E16);
         if ui.add(Botao::primario("Salvar")).clicked() {
             match motor.atualizar_empresa(

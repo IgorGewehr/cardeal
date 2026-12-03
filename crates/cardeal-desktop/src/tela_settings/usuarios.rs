@@ -153,13 +153,13 @@ pub fn secao(
     let eu = sessao.usuario();
     let mut colunas = vec![
         ColunaGrade::nova("Nome"),
-        ColunaGrade::nova("Login").largura(150.0),
-        ColunaGrade::nova("Papel").largura(130.0),
-        ColunaGrade::nova("Situação").largura(80.0),
-        ColunaGrade::nova("Duas etapas").largura(100.0),
+        ColunaGrade::nova("Login").largura(110.0),
+        ColunaGrade::nova("Papel").largura(120.0),
+        ColunaGrade::nova("Situação").largura(72.0),
+        ColunaGrade::nova("Duas etapas").largura(96.0),
     ];
     if gerencia {
-        colunas.push(ColunaGrade::nova("").largura(80.0));
+        colunas.push(ColunaGrade::nova("").largura(64.0));
     }
     let mut editar = None;
     let grade = if gerencia {
