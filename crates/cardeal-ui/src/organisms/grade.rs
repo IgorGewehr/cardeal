@@ -436,16 +436,21 @@ impl Grade {
                     })
                     .cell_layout(egui::Layout::left_to_right(egui::Align::Center));
 
-                // Sem nenhuma coluna flexível, a última vira a flexível (com a largura pedida
-                // como mínimo): senão sobrava uma faixa vazia à direita da grade.
-                let alguma_flexivel = self.colunas.iter().any(|c| c.largura_inicial.is_none());
-                let ultima = self.colunas.len().saturating_sub(1);
+                // Sem nenhuma coluna flexível, a primeira de texto (a descrição, o nome) vira a
+                // flexível, com a largura pedida como mínimo: senão sobrava uma faixa vazia à
+                // direita da grade. Só números: a última.
+                let flexivel = if self.colunas.iter().any(|c| c.largura_inicial.is_none()) {
+                    None
+                } else {
+                    self.colunas
+                        .iter()
+                        .position(|c| c.alinhamento == Alinhamento::Esquerda)
+                        .or(self.colunas.len().checked_sub(1))
+                };
                 for (i, coluna) in self.colunas.iter().enumerate() {
                     builder = builder.column(match coluna.largura_inicial {
                         None => Column::remainder().at_least(LARGURA_MINIMA_FLEXIVEL),
-                        Some(px) if !alguma_flexivel && i == ultima => {
-                            Column::remainder().at_least(px)
-                        }
+                        Some(px) if flexivel == Some(i) => Column::remainder().at_least(px),
                         Some(px) => Column::initial(px),
                     });
                 }
