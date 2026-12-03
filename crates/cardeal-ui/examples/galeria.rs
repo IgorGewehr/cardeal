@@ -519,6 +519,7 @@ impl eframe::App for Galeria {
                 ));
                 ui.add(ValorDinheiro::novo(Dinheiro::reais(1234)).com_sinal());
                 ui.add(ValorDinheiro::novo(Dinheiro::reais(-560)).com_sinal());
+                ui.add(ValorDinheiro::novo(Dinheiro::reais(14_498)).neutro().forte());
                 ui.add(Rotulo::codigo(
                     "35260912345678901234550010000123451987654321",
                 ));

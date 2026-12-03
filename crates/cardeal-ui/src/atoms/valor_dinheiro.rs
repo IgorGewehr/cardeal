@@ -57,6 +57,13 @@ impl ValorDinheiro {
         self
     }
 
+    /// Total dentro de tabela (subtotal de grupo, linha de total): o peso de título de seção,
+    /// que cabe na linha — o `destaque` é do tamanho de KPI e estoura a coluna.
+    pub const fn forte(mut self) -> Self {
+        self.papel = Papel::TituloSecao;
+        self
+    }
+
     /// Antepõe `▲`/`▼` ao valor, além da cor.
     pub const fn com_sinal(mut self) -> Self {
         self.com_sinal = true;

@@ -137,7 +137,7 @@ fn grade(ui: &mut egui::Ui, id: &'static str, colunas: Vec<ColunaGrade>, linhas:
                     row.col(|_| {});
                 }
                 row.col(|ui| {
-                    ui.add(ValorDinheiro::novo(*total).neutro().destaque());
+                    ui.add(ValorDinheiro::novo(*total).neutro().forte());
                 });
             }
             Linha::Item {
@@ -180,7 +180,7 @@ fn grade(ui: &mut egui::Ui, id: &'static str, colunas: Vec<ColunaGrade>, linhas:
                 }
                 for v in valores {
                     row.col(|ui| {
-                        ui.add(ValorDinheiro::novo(*v).neutro().destaque());
+                        ui.add(ValorDinheiro::novo(*v).neutro().forte());
                     });
                 }
             }
@@ -242,12 +242,23 @@ fn filtros(
     busca: &mut String,
     montar: impl FnOnce() -> Relatorio,
 ) {
-    ui.horizontal(|ui| {
-        ui.add(
-            Campo::novo("Buscar pessoa, descrição ou categoria", busca).marcador("Ex.: aluguel"),
-        );
+    // A busca não pode ocupar a linha inteira: os botões de exportar iam para fora da janela
+    // (invisíveis) e alargavam a página — a grade embaixo vazava pela direita.
+    ui.horizontal_top(|ui| {
+        let largura = (ui.available_width() - 320.0).max(240.0);
+        ui.allocate_ui(egui::vec2(largura, 0.0), |ui| {
+            ui.set_width(largura);
+            ui.add(
+                Campo::novo("Buscar pessoa, descrição ou categoria", busca)
+                    .marcador("Ex.: aluguel"),
+            );
+        });
         ui.add_space(Espaco::E16);
-        exportar::botoes(ui, motor, montar);
+        // Na linha do campo, não na do rótulo acima dele.
+        ui.vertical(|ui| {
+            ui.add_space(Espaco::E24);
+            ui.horizontal(|ui| exportar::botoes(ui, motor, montar));
+        });
     });
     ui.add_space(Espaco::E12);
 }
