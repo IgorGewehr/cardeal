@@ -49,6 +49,7 @@ pub struct SeletorOpcao<'a, T> {
     opcoes: Vec<(T, String)>,
     placeholder: String,
     com_rotulo: bool,
+    largura: Option<f32>,
 }
 
 /// O que o painel lembra enquanto está aberto (some ao fechar).
@@ -72,6 +73,7 @@ impl<'a, T: PartialEq + Copy> SeletorOpcao<'a, T> {
             opcoes: Vec::new(),
             placeholder: "Selecione...".to_owned(),
             com_rotulo: true,
+            largura: None,
         }
     }
 
@@ -100,6 +102,13 @@ impl<'a, T: PartialEq + Copy> SeletorOpcao<'a, T> {
         self
     }
 
+    /// Largura fixa — em barras de ferramentas, onde a largura disponível é o resto da linha
+    /// e o seletor engoliria o que vem ao lado. Sem isto, ocupa a largura disponível.
+    pub const fn largura(mut self, px: f32) -> Self {
+        self.largura = Some(px);
+        self
+    }
+
     /// Texto mostrado quando nada está selecionado.
     pub fn placeholder(mut self, s: impl Into<String>) -> Self {
         self.placeholder = s.into();
@@ -115,6 +124,7 @@ impl<'a, T: PartialEq + Copy> SeletorOpcao<'a, T> {
             opcoes,
             placeholder,
             com_rotulo,
+            largura,
         } = self;
         let cores = ui.cores();
 
@@ -140,7 +150,9 @@ impl<'a, T: PartialEq + Copy> SeletorOpcao<'a, T> {
             let aberto = ui.memory(|m| m.is_popup_open(id_popup));
             let com_busca = opcoes.len() > LIMIAR_BUSCA;
             let altura_lista = altura_da_lista(opcoes.len());
-            let largura = ui.available_width().max(60.0_f32);
+            let largura = largura
+                .unwrap_or_else(|| ui.available_width())
+                .max(60.0_f32);
             let (rect, _) =
                 ui.allocate_exact_size(Vec2::new(largura, altura_campo(ui)), Sense::hover());
             let mut resp = ui.interact(rect, id, Sense::click());

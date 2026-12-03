@@ -330,26 +330,25 @@ fn barra_controles(
         ui.add_space(Espaco::E12);
         ui.add(Rotulo::titulo_secao(titulo_periodo(base, estado.modo)));
 
-        // Direita, na mesma linha: filtro de recurso + resumo do dia.
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            // `Option<Option<Id>>`: `Some(None)` = "Todos os recursos" (uma opção de verdade,
-            // não a ausência de seleção).
-            let mut escolhido = Some(estado.filtro_recurso);
-            SeletorOpcao::novo("Recurso", &mut escolhido)
-                .sem_rotulo()
-                .opcao(None, "Todos os recursos")
-                .opcoes(estado.recursos.iter().map(|r| (Some(r.id), r.nome.clone())))
-                .mostrar(ui);
-            let novo = escolhido.flatten();
-            if novo != estado.filtro_recurso {
-                estado.filtro_recurso = novo;
-                estado.carregar(motor, sessao);
-            }
-
-            ui.add_space(Espaco::E16);
-            let (texto, tom) = resumo_dia_texto(estado);
-            ui.add(Etiqueta::nova(texto, tom).com_ponto());
-        });
+        // Na mesma linha, depois do período: o resumo do dia e o filtro de recurso.
+        ui.add_space(Espaco::E16);
+        let (texto, tom) = resumo_dia_texto(estado);
+        ui.add(Etiqueta::nova(texto, tom).com_ponto());
+        ui.add_space(Espaco::E16);
+        // `Option<Option<Id>>`: `Some(None)` = "Todos os recursos" (uma opção de verdade,
+        // não a ausência de seleção).
+        let mut escolhido = Some(estado.filtro_recurso);
+        SeletorOpcao::novo("Recurso", &mut escolhido)
+            .sem_rotulo()
+            .largura(240.0)
+            .opcao(None, "Todos os recursos")
+            .opcoes(estado.recursos.iter().map(|r| (Some(r.id), r.nome.clone())))
+            .mostrar(ui);
+        let novo = escolhido.flatten();
+        if novo != estado.filtro_recurso {
+            estado.filtro_recurso = novo;
+            estado.carregar(motor, sessao);
+        }
     });
 }
 
