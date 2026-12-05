@@ -54,7 +54,13 @@ mod testes {
         let tempo = inicio.elapsed();
         assert_eq!(paginas.len(), 1);
         let p = &paginas[0];
-        assert_eq!((p.largura, p.altura), (1190, 1684), "A4 em 2×");
+        // 595,28 × 841,89 pt em 2× = 1190,56 × 1683,78 px: o arredondamento é do renderizador.
+        assert_eq!(p.largura, 1190, "A4 em 2×");
+        assert!(
+            (1683..=1684).contains(&p.altura),
+            "A4 em 2×: altura {}",
+            p.altura
+        );
         assert_eq!(p.rgba.len(), (p.largura * p.altura * 4) as usize);
         // Tinta na página (texto, linhas): nem tudo branco.
         assert!(
