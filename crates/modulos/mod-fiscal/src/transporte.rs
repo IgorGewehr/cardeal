@@ -65,10 +65,12 @@ impl Comando for DefinirTransporteDoPedido {
             &self.transporte,
             ctx.agora,
         )?;
-        Ok(match sqlite::resolver(c, &self.transporte)? {
-            Ok(_) => Vec::new(),
-            Err(p) => p,
-        })
+        Ok(
+            match sqlite::resolver(c, ctx.organizacao, &self.transporte)? {
+                Ok(_) => Vec::new(),
+                Err(p) => p,
+            },
+        )
     }
 }
 
@@ -155,6 +157,7 @@ pub(crate) mod sqlite {
     /// O transporte como a nota leva: a transportadora lida do cadastro. `Err` com o que falta.
     pub(crate) fn resolver(
         c: &Connection,
+        organizacao: Id,
         t: &TransporteDaNota,
     ) -> Resultado<Result<Transporte, Vec<String>>> {
         let mut problemas = Vec::new();
@@ -162,7 +165,7 @@ pub(crate) mod sqlite {
             .transportadora
             .filter(|_| t.modalidade.com_transportadora())
         {
-            Some(id) => match transportadora(c, id)? {
+            Some(id) => match transportadora(c, organizacao, id)? {
                 Ok(tr) => Some(tr),
                 Err(mut p) => {
                     problemas.append(&mut p);
@@ -195,8 +198,12 @@ pub(crate) mod sqlite {
     }
 
     /// A transportadora do cadastro: o documento (CNPJ ou CPF), a IE, o endereço principal.
-    fn transportadora(c: &Connection, id: Id) -> Resultado<Result<Transportadora, Vec<String>>> {
-        let Some(pessoa) = mod_clientes::pessoa_por_id(c, id)? else {
+    fn transportadora(
+        c: &Connection,
+        organizacao: Id,
+        id: Id,
+    ) -> Resultado<Result<Transportadora, Vec<String>>> {
+        let Some(pessoa) = mod_clientes::pessoa_por_id(c, organizacao, id)? else {
             return Ok(Err(vec![
                 "a transportadora escolhida não existe mais".into()
             ]));

@@ -165,7 +165,7 @@ impl<'a, 'b> RepositorioOrcamentos<'a, 'b> {
     /// # Errors
     /// [`CodigoErro::FALHA_INTERNA`] em erro do SQLite.
     pub fn buscar_orcamento(&self, id: Id) -> Resultado<Option<Orcamento>> {
-        buscar_orcamento(self.conn(), id)
+        buscar_orcamento(self.conn(), self.uow.empresa(), id)
     }
 
     /// Substitui a lista inteira de itens de um orçamento.
@@ -221,15 +221,19 @@ impl<'a, 'b> RepositorioOrcamentos<'a, 'b> {
     }
 }
 
-pub(crate) fn buscar_orcamento(conexao: &Connection, id: Id) -> Resultado<Option<Orcamento>> {
+pub(crate) fn buscar_orcamento(
+    conexao: &Connection,
+    empresa: Id,
+    id: Id,
+) -> Resultado<Option<Orcamento>> {
     conexao
         .query_row(
             "SELECT id, empresa, numero, cliente, cliente_nome, cliente_documento, cliente_contato,
                     assunto, descricao, data_emissao, validade, condicoes_pagamento, prazo_entrega,
                     observacoes, desconto_percentual, estado, responsavel, aprovado_por, os_gerada,
                     criado_em, versao
-             FROM orcamentos_orcamento WHERE id = ?1",
-            [blob(id)],
+             FROM orcamentos_orcamento WHERE id = ?1 AND empresa = ?2",
+            [blob(id), blob(empresa)],
             orcamento_de_linha,
         )
         .optional()

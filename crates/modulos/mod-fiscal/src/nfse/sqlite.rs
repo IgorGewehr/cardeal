@@ -349,7 +349,7 @@ pub(super) fn emitir_da_os(
             "o certificado digital A1 não está instalado (Configurações › Fiscal)".to_string(),
         );
     }
-    let tomador = tomador_da_os(c, cliente, &mut problemas)?;
+    let tomador = tomador_da_os(c, ctx.organizacao, cliente, &mut problemas)?;
     let mei = mod_empresa::sql::dados(c, ctx.empresa)?.regime == "MEI";
     let opcao = mei.then_some(cardeal_fiscal::OpcaoSimples::Mei);
     let nota = match crate::nfce::sqlite::emitente(c, ctx.empresa)? {
@@ -444,10 +444,11 @@ fn gravar(
 /// O tomador: o cliente da OS.
 fn tomador_da_os(
     c: &Connection,
+    organizacao: Id,
     cliente: Id,
     problemas: &mut Vec<String>,
 ) -> Resultado<cardeal_fiscal::TomadorNfse> {
-    let Some(p) = mod_clientes::pessoa_por_id(c, cliente)? else {
+    let Some(p) = mod_clientes::pessoa_por_id(c, organizacao, cliente)? else {
         problemas.push("o cliente da OS não existe mais".into());
         return Ok(tomador_do_cliente("", &[], &[], None));
     };

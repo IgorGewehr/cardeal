@@ -193,7 +193,7 @@ impl<'a, 'b> RepositorioOs<'a, 'b> {
     /// # Errors
     /// [`CodigoErro::FALHA_INTERNA`] em erro do SQLite.
     pub fn buscar_ordem(&self, id: Id) -> Resultado<Option<OrdemServico>> {
-        crate::consultas::buscar_ordem(self.conn(), id)
+        crate::consultas::buscar_ordem(self.conn(), self.uow.empresa(), id)
     }
 
     /// Grava um laudo técnico.

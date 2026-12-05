@@ -42,14 +42,14 @@ pub use rendimento::{
 /// # Errors
 /// [`cardeal_kernel::CodigoErro::FALHA_INTERNA`] em erro do SQLite.
 #[cfg(feature = "sqlite")]
-pub fn buscar_ordem(conexao: &Connection, id: Id) -> Resultado<Option<OrdemServico>> {
+pub fn buscar_ordem(conexao: &Connection, empresa: Id, id: Id) -> Resultado<Option<OrdemServico>> {
     conexao
         .query_row(
             "SELECT id, empresa, numero, cliente, equipamento, defeito_relatado, data_abertura,
                     tecnico_responsavel, estado, aprovado_por, garantia_dias, valor_total,
                     itens_orcamento, versao, previsao_entrega, numero_serie, acessorios
-             FROM os_ordem_servico WHERE id = ?1",
-            [blob(id)],
+             FROM os_ordem_servico WHERE id = ?1 AND empresa = ?2",
+            [blob(id), blob(empresa)],
             ordem_de_linha,
         )
         .optional()
@@ -524,7 +524,7 @@ impl Consulta for BuscarDetalheOrdem {
 
     #[cfg(feature = "sqlite")]
     fn executar(self, ctx: &Ctx, conexao: &Connection) -> Resultado<Self::Saida> {
-        let Some(ordem) = buscar_ordem(conexao, self.ordem_servico)? else {
+        let Some(ordem) = buscar_ordem(conexao, ctx.empresa, self.ordem_servico)? else {
             return Ok(None);
         };
         let laudo = laudo_mais_recente(conexao, self.ordem_servico)?;

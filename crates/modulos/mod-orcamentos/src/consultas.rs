@@ -192,8 +192,8 @@ impl Consulta for BuscarOrcamento {
     const PERMISSAO: &'static str = "orcamentos.orcamento.ver";
 
     #[cfg(feature = "sqlite")]
-    fn executar(self, _ctx: &Ctx, conexao: &Connection) -> Resultado<Self::Saida> {
-        let Some(orcamento) = buscar_orcamento(conexao, self.orcamento)? else {
+    fn executar(self, ctx: &Ctx, conexao: &Connection) -> Resultado<Self::Saida> {
+        let Some(orcamento) = buscar_orcamento(conexao, ctx.empresa, self.orcamento)? else {
             return Ok(None);
         };
         let itens = itens_do_orcamento(conexao, self.orcamento)?;

@@ -1394,7 +1394,7 @@ pub fn garantia_da_ordem(
     ordem: Id,
     fuso: cardeal_kernel::Fuso,
 ) -> Resultado<GarantiaDaOrdem> {
-    let os = crate::consultas::buscar_ordem(conexao, ordem)?
+    let os = crate::consultas::buscar_ordem(conexao, empresa, ordem)?
         .filter(|o| o.empresa == empresa)
         .ok_or_else(|| Erro::nao_encontrado("ordem de serviço"))?;
     let garantias = sql::garantias_da_ordem(conexao, empresa, ordem)?;

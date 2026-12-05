@@ -607,7 +607,7 @@ pub(crate) mod sqlite {
             })
             .collect();
         let consumidor = match cupom.cliente {
-            Some(cliente) => consumidor(c, cliente)?,
+            Some(cliente) => consumidor(c, ctx.organizacao, cliente)?,
             None => None,
         };
         let ids: Vec<Id> = itens.iter().map(|i| i.produto).collect();
@@ -643,7 +643,11 @@ pub(crate) mod sqlite {
         Ok((cupom.total, nota))
     }
 
-    pub(crate) fn consumidor(c: &Connection, cliente: Id) -> Resultado<Option<Consumidor>> {
+    pub(crate) fn consumidor(
+        c: &Connection,
+        organizacao: Id,
+        cliente: Id,
+    ) -> Resultado<Option<Consumidor>> {
         let documento = mod_clientes::documentos_da_pessoa(c, cliente)?
             .into_iter()
             .find_map(|d| match d.tipo {
@@ -658,7 +662,7 @@ pub(crate) mod sqlite {
         let Some(documento) = documento else {
             return Ok(None);
         };
-        let nome = mod_clientes::pessoa_por_id(c, cliente)?
+        let nome = mod_clientes::pessoa_por_id(c, organizacao, cliente)?
             .map(|p| p.nome.trim().chars().take(60).collect::<String>())
             .filter(|n| n.len() >= 2);
         Ok(Some(Consumidor { documento, nome }))

@@ -30,13 +30,13 @@ use crate::repositorio::{
 /// # Errors
 /// [`cardeal_kernel::CodigoErro::FALHA_INTERNA`] em erro do SQLite.
 #[cfg(feature = "sqlite")]
-pub fn pessoa_por_id(conexao: &Connection, id: Id) -> Resultado<Option<Pessoa>> {
+pub fn pessoa_por_id(conexao: &Connection, organizacao: Id, id: Id) -> Resultado<Option<Pessoa>> {
     let cabecalho = conexao
         .query_row(
             "SELECT id, empresa, tipo, nome, nome_fantasia, data_nascimento_abertura,
                     estado, anonimizado_em, observacao, versao, criado_em
-             FROM clientes_pessoa WHERE id = ?1",
-            [blob(id)],
+             FROM clientes_pessoa WHERE id = ?1 AND empresa = ?2",
+            [blob(id), blob(organizacao)],
             |r| {
                 Ok((
                     r.get::<_, Vec<u8>>(0)?,
@@ -214,8 +214,8 @@ impl Consulta for DetalhePessoa {
     const PERMISSAO: &'static str = "clientes.pessoa.ver";
 
     #[cfg(feature = "sqlite")]
-    fn executar(self, _ctx: &Ctx, conexao: &Connection) -> Resultado<Self::Saida> {
-        let Some(pessoa) = pessoa_por_id(conexao, self.pessoa)? else {
+    fn executar(self, ctx: &Ctx, conexao: &Connection) -> Resultado<Self::Saida> {
+        let Some(pessoa) = pessoa_por_id(conexao, ctx.organizacao, self.pessoa)? else {
             return Ok(None);
         };
         let documentos = documentos_da_pessoa(conexao, self.pessoa)?;

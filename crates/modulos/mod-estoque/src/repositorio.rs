@@ -350,8 +350,8 @@ impl<'a, 'b> RepositorioEstoque<'a, 'b> {
                         compatibilidade, garantia_fornecedor_dias, localizacao_fisica,
                         controla_grade, controla_lote, controla_validade, unidade_padrao,
                         ponto_pedido, estoque_minimo, estoque_maximo, ativo, versao
-                 FROM estoque_produto WHERE id = ?1",
-                [blob(id)],
+                 FROM estoque_produto WHERE id = ?1 AND empresa = ?2",
+                [blob(id), blob(self.uow.organizacao())],
                 produto_de_linha,
             )
             .optional()
@@ -587,7 +587,7 @@ impl<'a, 'b> RepositorioEstoque<'a, 'b> {
     /// # Errors
     /// [`CodigoErro::FALHA_INTERNA`] em erro do SQLite.
     pub fn buscar_lote(&self, id: Id) -> Resultado<Option<Lote>> {
-        crate::consultas::buscar_lote(self.conn(), id)
+        crate::consultas::buscar_lote(self.conn(), self.uow.empresa(), id)
     }
 
     /// Busca um lote pelo código digitado — o que sustenta a busca pelo post-it colado na

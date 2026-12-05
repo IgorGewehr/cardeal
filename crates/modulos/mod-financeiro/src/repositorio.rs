@@ -465,7 +465,7 @@ impl<'a, 'b> RepositorioFinanceiro<'a, 'b> {
     /// # Errors
     /// [`CodigoErro::FALHA_INTERNA`] em erro do SQLite.
     pub fn buscar_parcela(&self, id: Id) -> Resultado<Option<Parcela>> {
-        parcela_por_id(self.conn(), id)
+        parcela_por_id(self.conn(), self.uow.empresa(), id)
     }
 
     /// Busca um título pelo id. `Ok(None)` = não existe.
@@ -478,8 +478,8 @@ impl<'a, 'b> RepositorioFinanceiro<'a, 'b> {
                 "SELECT id, empresa, especie, contraparte_tipo, contraparte_id, origem_modulo,
                         origem_id, emissao, valor_original, forma_cobranca, centro_custo,
                         categoria, observacao, cancelado_em, versao
-                 FROM financeiro_titulo WHERE id = ?1",
-                [blob(id)],
+                 FROM financeiro_titulo WHERE id = ?1 AND empresa = ?2",
+                [blob(id), blob(self.uow.empresa())],
                 titulo_de_linha,
             )
             .optional()
@@ -517,8 +517,8 @@ impl<'a, 'b> RepositorioFinanceiro<'a, 'b> {
             .query_row(
                 "SELECT id, empresa, parcela, data, valor_recebido, principal, juros, multa,
                         desconto, lancamento, estornada_em
-                 FROM financeiro_baixa WHERE id = ?1",
-                [blob(id)],
+                 FROM financeiro_baixa WHERE id = ?1 AND empresa = ?2",
+                [blob(id), blob(self.uow.empresa())],
                 baixa_de_linha,
             )
             .optional()
@@ -746,8 +746,8 @@ impl<'a, 'b> RepositorioFinanceiro<'a, 'b> {
                         tipo_valor, valor_fixo, indice, media_ultimos_n, periodicidade,
                         dia_referencia, expressao_cron, inicio, fim, conta_contrapartida,
                         centro_custo, categoria, antecedencia_geracao_dias, ativa, versao
-                 FROM financeiro_recorrencia WHERE id = ?1",
-                [blob(id)],
+                 FROM financeiro_recorrencia WHERE id = ?1 AND empresa = ?2",
+                [blob(id), blob(self.uow.empresa())],
                 recorrencia_de_linha,
             )
             .optional()
@@ -835,8 +835,8 @@ impl<'a, 'b> RepositorioFinanceiro<'a, 'b> {
         self.conn()
             .query_row(
                 "SELECT id, empresa, nome, local_operacao, conta_razao, permite_negativo, ativo, versao
-                 FROM financeiro_caixa WHERE id = ?1",
-                [blob(id)],
+                 FROM financeiro_caixa WHERE id = ?1 AND empresa = ?2",
+                [blob(id), blob(self.uow.empresa())],
                 caixa_de_linha,
             )
             .optional()
@@ -870,8 +870,8 @@ impl<'a, 'b> RepositorioFinanceiro<'a, 'b> {
             .query_row(
                 "SELECT id, empresa, caixa, operador, dispositivo, abertura, fechamento,
                         valor_abertura, valor_esperado, valor_contado, quebra, estado, versao
-                 FROM financeiro_sessao_caixa WHERE id = ?1",
-                [blob(id)],
+                 FROM financeiro_sessao_caixa WHERE id = ?1 AND empresa = ?2",
+                [blob(id), blob(self.uow.empresa())],
                 sessao_de_linha,
             )
             .optional()
@@ -977,8 +977,8 @@ impl<'a, 'b> RepositorioFinanceiro<'a, 'b> {
             .query_row(
                 "SELECT id, empresa, sessao, tipo, valor, forma_pagamento, lancamento, motivo,
                         criado_em, criado_por
-                 FROM financeiro_movimento_caixa WHERE id = ?1",
-                [blob(id)],
+                 FROM financeiro_movimento_caixa WHERE id = ?1 AND empresa = ?2",
+                [blob(id), blob(self.uow.empresa())],
                 movimento_de_linha,
             )
             .optional()
@@ -990,14 +990,18 @@ impl<'a, 'b> RepositorioFinanceiro<'a, 'b> {
 ///
 /// # Errors
 /// [`CodigoErro::FALHA_INTERNA`] em erro do SQLite.
-pub(crate) fn parcela_por_id(conexao: &Connection, id: Id) -> Resultado<Option<Parcela>> {
+pub(crate) fn parcela_por_id(
+    conexao: &Connection,
+    empresa: Id,
+    id: Id,
+) -> Resultado<Option<Parcela>> {
     conexao
         .query_row(
             "SELECT id, empresa, titulo, numero, vencimento, valor, estado, valor_baixado,
                     lancamento, nosso_numero, politica_juros, taxa_juros, multa,
                     desconto_ate, desconto_valor, versao
-             FROM financeiro_parcela WHERE id = ?1",
-            [blob(id)],
+             FROM financeiro_parcela WHERE id = ?1 AND empresa = ?2",
+            [blob(id), blob(empresa)],
             parcela_de_linha,
         )
         .optional()

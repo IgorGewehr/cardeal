@@ -92,6 +92,12 @@ impl<'a> UnidadeDeTrabalho<'a> {
         self.ctx.empresa
     }
 
+    /// A organização (a matriz), dona dos cadastros do grupo (ADR-0017).
+    #[must_use]
+    pub const fn organizacao(&self) -> Id {
+        self.ctx.organizacao
+    }
+
     /// O usuário responsável.
     #[must_use]
     pub const fn usuario(&self) -> Id {

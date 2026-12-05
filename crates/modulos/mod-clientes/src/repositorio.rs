@@ -258,7 +258,7 @@ impl<'a, 'b> RepositorioClientes<'a, 'b> {
     /// # Errors
     /// [`CodigoErro::FALHA_INTERNA`] em erro do SQLite.
     pub fn buscar_pessoa(&self, id: Id) -> Resultado<Option<Pessoa>> {
-        crate::consultas::pessoa_por_id(self.conn(), id)
+        crate::consultas::pessoa_por_id(self.conn(), self.uow.organizacao(), id)
     }
 
     /// Grava ou atualiza um papel de uma pessoa (upsert por `(pessoa, papel)`).

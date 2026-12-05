@@ -37,8 +37,8 @@ fn exigir_aberta(cot: &Cotacao) -> Resultado<()> {
 }
 
 /// Confere que a pessoa existe e é fornecedor.
-fn exigir_fornecedor(c: &Connection, fornecedor: Id) -> Resultado<()> {
-    let p = mod_clientes::pessoa_por_id(c, fornecedor)?
+fn exigir_fornecedor(c: &Connection, organizacao: Id, fornecedor: Id) -> Resultado<()> {
+    let p = mod_clientes::pessoa_por_id(c, organizacao, fornecedor)?
         .ok_or_else(|| Erro::nao_encontrado("fornecedor"))?;
     if !p.tem_papel(mod_clientes::Papel::Fornecedor) {
         return Err(Erro::novo(
@@ -74,7 +74,7 @@ pub(super) fn salvar(
     }
     let c = uow.conexao();
     for f in &fornecedores {
-        exigir_fornecedor(c, *f)?;
+        exigir_fornecedor(c, ctx.organizacao, *f)?;
     }
     let ids: Vec<Id> = itens.iter().map(|i| i.produto).collect();
     let produtos = mod_estoque::produtos_para_nota(c, ctx.organizacao, &ids)?;
@@ -262,7 +262,7 @@ pub(super) fn registrar_proposta(
     }
     // O fornecedor que não foi convidado e mandou proposta entra na cotação.
     if !cot.propostas.iter().any(|p| p.fornecedor == cmd.fornecedor) {
-        exigir_fornecedor(c, cmd.fornecedor)?;
+        exigir_fornecedor(c, ctx.organizacao, cmd.fornecedor)?;
         c.execute(
             "INSERT INTO compras_cotacao_fornecedor (cotacao, fornecedor, ordem)
              VALUES (?1, ?2, ?3)",

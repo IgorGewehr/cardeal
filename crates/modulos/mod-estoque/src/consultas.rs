@@ -677,11 +677,15 @@ const COLUNAS_LOTE: &str = "id, empresa, produto, local, codigo, origem, fornece
 /// # Errors
 /// [`cardeal_kernel::CodigoErro::FALHA_INTERNA`] em erro do SQLite.
 #[cfg(feature = "sqlite")]
-pub fn buscar_lote(conexao: &Connection, id: Id) -> Resultado<Option<crate::produto::Lote>> {
+pub fn buscar_lote(
+    conexao: &Connection,
+    empresa: Id,
+    id: Id,
+) -> Resultado<Option<crate::produto::Lote>> {
     conexao
         .query_row(
-            &format!("SELECT {COLUNAS_LOTE} FROM estoque_lote WHERE id = ?1"),
-            [blob(id)],
+            &format!("SELECT {COLUNAS_LOTE} FROM estoque_lote WHERE id = ?1 AND empresa = ?2"),
+            [blob(id), blob(empresa)],
             crate::repositorio::lote_de_linha,
         )
         .optional()

@@ -158,7 +158,7 @@ fn abrir_ordem_comum(
     // 2. Validar: o cliente precisa existir em `clientes_pessoa` (porta pública de
     // `mod_clientes`, nunca lendo a tabela direto — `docs/contratos-internos.md` §7
     // regra 2).
-    if pessoa_por_id(uow.conexao(), dados.cliente)?.is_none() {
+    if pessoa_por_id(uow.conexao(), uow.organizacao(), dados.cliente)?.is_none() {
         return Err(Erro::de_dominio(&ErroOs::ClienteInexistente));
     }
 

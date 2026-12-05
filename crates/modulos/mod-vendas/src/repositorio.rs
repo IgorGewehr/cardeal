@@ -182,8 +182,8 @@ impl<'a, 'b> RepositorioVendas<'a, 'b> {
         self.conn()
             .query_row(
                 "SELECT id, empresa, nome, tipo, vigente_de, vigente_ate, ativa, versao
-                 FROM vendas_tabela_preco WHERE id = ?1",
-                [blob(id)],
+                 FROM vendas_tabela_preco WHERE id = ?1 AND empresa = ?2",
+                [blob(id), blob(self.uow.empresa())],
                 tabela_de_linha,
             )
             .optional()
@@ -337,8 +337,8 @@ impl<'a, 'b> RepositorioVendas<'a, 'b> {
                 "SELECT id, empresa, orcamento_origem, cliente, vendedor, data, condicao_pagamento,
                         tabela_preco, centro_custo, local_expedicao, desconto_total, total, estado,
                         versao, criado_por
-                 FROM vendas_pedido WHERE id = ?1",
-                [blob(id)],
+                 FROM vendas_pedido WHERE id = ?1 AND empresa = ?2",
+                [blob(id), blob(self.uow.empresa())],
                 |r| {
                     Ok((
                         id_de(r.get::<_, Vec<u8>>(0)?),

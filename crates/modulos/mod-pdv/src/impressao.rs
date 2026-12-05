@@ -319,7 +319,7 @@ impl Consulta for ComprovanteDaVenda {
             .map_err(persist)?;
         let (nome, razao_social, cnpj, endereco) = cabecalho_da_empresa(c, ctx.empresa)?;
         let cliente = match id_opt_de(cliente) {
-            Some(id) => mod_clientes::pessoa_por_id(c, id)?.map(|p| p.nome),
+            Some(id) => mod_clientes::pessoa_por_id(c, ctx.organizacao, id)?.map(|p| p.nome),
             None => None,
         };
         Ok(DadosDoComprovante {

@@ -198,7 +198,7 @@ fn validar(
         ));
     }
     let ids: Vec<Id> = itens.iter().map(|i| i.produto).collect();
-    let fornecedor = mod_clientes::pessoa_por_id(c, cmd.fornecedor)?
+    let fornecedor = mod_clientes::pessoa_por_id(c, ctx.organizacao, cmd.fornecedor)?
         .ok_or_else(|| Erro::nao_encontrado("fornecedor"))?;
     if !fornecedor.tem_papel(mod_clientes::Papel::Fornecedor) {
         return Err(Erro::novo(

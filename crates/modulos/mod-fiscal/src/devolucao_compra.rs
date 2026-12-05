@@ -315,7 +315,7 @@ pub(crate) mod sqlite {
             );
         }
         let emitente = crate::nfce::sqlite::emitente(c, ctx.empresa)?;
-        let destinatario = crate::nfe_venda::sqlite::destinatario(c, fornecedor)?;
+        let destinatario = crate::nfe_venda::sqlite::destinatario(c, ctx.organizacao, fornecedor)?;
         let ids: Vec<Id> = dados.itens.iter().map(|i| i.produto).collect();
         let produtos = mod_estoque::produtos_para_nota(c, ctx.organizacao, &ids)?;
         let nota = match (emitente, destinatario) {

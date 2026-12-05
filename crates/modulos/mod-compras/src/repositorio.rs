@@ -169,8 +169,8 @@ impl<'a, 'b> RepositorioCompras<'a, 'b> {
                 "SELECT id, empresa, fornecedor, chave_acesso, numero, serie, data_emissao,
                         valor_produtos, valor_frete, valor_seguro, valor_outras_despesas,
                         valor_total, estado, versao, alerta
-                 FROM compras_nota_entrada WHERE id = ?1",
-                [blob(id)],
+                 FROM compras_nota_entrada WHERE id = ?1 AND empresa = ?2",
+                [blob(id), blob(self.uow.empresa())],
                 nota_de_linha,
             )
             .optional()
@@ -216,8 +216,8 @@ impl<'a, 'b> RepositorioCompras<'a, 'b> {
     pub fn xml_da_nota(&self, nota: Id) -> Resultado<Option<String>> {
         self.conn()
             .query_row(
-                "SELECT xml FROM compras_nota_entrada WHERE id = ?1",
-                [blob(nota)],
+                "SELECT xml FROM compras_nota_entrada WHERE id = ?1 AND empresa = ?2",
+                [blob(nota), blob(self.uow.empresa())],
                 |r| r.get(0),
             )
             .optional()

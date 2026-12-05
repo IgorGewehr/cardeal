@@ -337,7 +337,7 @@ pub(crate) mod sqlite {
                 &DadosDaVenda {
                     itens,
                     pagamentos: vec![(meio_de_codigo(&meio), total)],
-                    consumidor: consumidor(c, os.cliente)?,
+                    consumidor: consumidor(c, ctx.organizacao, os.cliente)?,
                 },
                 &produtos,
                 serie,
@@ -548,7 +548,7 @@ pub(crate) mod sqlite {
             );
         }
         let emitente = emitente(c, ctx.empresa)?;
-        let destinatario = crate::nfe_venda::sqlite::destinatario(c, os.cliente)?;
+        let destinatario = crate::nfe_venda::sqlite::destinatario(c, ctx.organizacao, os.cliente)?;
         let nota = match (emitente, destinatario) {
             (Ok(e), Ok(d)) => crate::montagem::montar_nfe(
                 e,

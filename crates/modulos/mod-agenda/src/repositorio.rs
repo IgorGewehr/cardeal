@@ -141,8 +141,8 @@ impl<'a, 'b> RepositorioAgenda<'a, 'b> {
         self.conn()
             .query_row(
                 "SELECT id, empresa, nome, tipo, capacidade, ativo
-                 FROM agenda_recurso WHERE id = ?1",
-                [blob(id)],
+                 FROM agenda_recurso WHERE id = ?1 AND empresa = ?2",
+                [blob(id), blob(self.uow.empresa())],
                 recurso_de_linha,
             )
             .optional()
@@ -242,8 +242,8 @@ impl<'a, 'b> RepositorioAgenda<'a, 'b> {
             .query_row(
                 "SELECT id, empresa, titulo, tipo, cliente, inicio, fim, estado, origem_modulo,
                         origem_id, criado_por, versao
-                 FROM agenda_compromisso WHERE id = ?1",
-                [blob(id)],
+                 FROM agenda_compromisso WHERE id = ?1 AND empresa = ?2",
+                [blob(id), blob(self.uow.empresa())],
                 compromisso_de_linha,
             )
             .optional()

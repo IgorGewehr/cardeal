@@ -365,8 +365,9 @@ impl Comando for DevolverCheque {
         };
         let estorno = crate::estornar_baixa_comum(cheque.baixa, &motivo, ctx, uow)?;
         gravar(uow.conexao(), &cheque, ctx.agora)?;
-        let titulo = crate::repositorio::parcela_por_id(uow.conexao(), cheque.parcela)?
-            .map_or(Id::NULO, |p| p.titulo);
+        let titulo =
+            crate::repositorio::parcela_por_id(uow.conexao(), uow.empresa(), cheque.parcela)?
+                .map_or(Id::NULO, |p| p.titulo);
         uow.publicar(crate::eventos::ChequeDevolvido {
             titulo,
             cheque: cheque.id,

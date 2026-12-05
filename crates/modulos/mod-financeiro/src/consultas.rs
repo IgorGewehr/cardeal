@@ -455,8 +455,8 @@ impl Consulta for SituacaoDaParcela {
     const PERMISSAO: &'static str = "financeiro.receber.ver";
 
     #[cfg(feature = "sqlite")]
-    fn executar(self, _ctx: &Ctx, conexao: &Connection) -> Resultado<Self::Saida> {
-        let parcela = crate::repositorio::parcela_por_id(conexao, self.parcela)?
+    fn executar(self, ctx: &Ctx, conexao: &Connection) -> Resultado<Self::Saida> {
+        let parcela = crate::repositorio::parcela_por_id(conexao, ctx.empresa, self.parcela)?
             .ok_or_else(|| cardeal_kernel::Erro::nao_encontrado("parcela"))?;
         let s = parcela.situacao_em(self.data);
         Ok(SituacaoNaData {

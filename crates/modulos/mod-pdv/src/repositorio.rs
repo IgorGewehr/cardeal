@@ -281,8 +281,8 @@ impl<'a, 'b> RepositorioPdv<'a, 'b> {
                 "SELECT id, empresa, sessao_caixa, terminal, numero_terminal, serie_fiscal,
                         cliente, operador, tabela_preco, local_expedicao, abertura, subtotal,
                         desconto, total, estado, versao, desconto_total_tipo, desconto_total_valor
-                 FROM pdv_cupom WHERE id = ?1",
-                [blob(id)],
+                 FROM pdv_cupom WHERE id = ?1 AND empresa = ?2",
+                [blob(id), blob(self.uow.empresa())],
                 |r| {
                     Ok((
                         id_de(r.get::<_, Vec<u8>>(0)?),

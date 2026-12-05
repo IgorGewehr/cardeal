@@ -8,6 +8,9 @@ use cardeal_kernel::{ChaveIdempotencia, Id, Instante, Versao};
 pub struct ContextoEscrita {
     /// A empresa.
     pub empresa: Id,
+    /// A organização (o id da matriz), dona dos cadastros do grupo — clientes, fornecedores e
+    /// catálogo de produtos (ADR-0017). Com um CNPJ só, é a própria `empresa`.
+    pub organizacao: Id,
     /// O usuário responsável.
     pub usuario: Id,
     /// O dispositivo de origem.
@@ -28,6 +31,7 @@ impl ContextoEscrita {
     pub fn novo(empresa: Id, usuario: Id, dispositivo: Id, sessao: Id) -> Self {
         Self {
             empresa,
+            organizacao: empresa,
             usuario,
             dispositivo,
             sessao,
@@ -35,6 +39,13 @@ impl ContextoEscrita {
             chave: None,
             correlacao: Id::novo(),
         }
+    }
+
+    /// Fixa a organização (a matriz do grupo de CNPJs).
+    #[must_use]
+    pub const fn da_organizacao(mut self, organizacao: Id) -> Self {
+        self.organizacao = organizacao;
+        self
     }
 
     /// Fixa a chave de idempotência.

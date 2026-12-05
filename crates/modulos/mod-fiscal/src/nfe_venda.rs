@@ -189,9 +189,10 @@ pub(crate) mod sqlite {
     /// devolução).
     pub(crate) fn destinatario(
         c: &Connection,
+        organizacao: Id,
         cliente: Id,
     ) -> Resultado<Result<cardeal_fiscal::Destinatario, Vec<String>>> {
-        let Some(pessoa) = mod_clientes::pessoa_por_id(c, cliente)? else {
+        let Some(pessoa) = mod_clientes::pessoa_por_id(c, organizacao, cliente)? else {
             return Ok(Err(vec!["o cliente do pedido não existe mais".into()]));
         };
         let documentos = mod_clientes::documentos_da_pessoa(c, cliente)?;
@@ -268,7 +269,7 @@ pub(crate) mod sqlite {
             );
         }
         let emitente = crate::nfce::sqlite::emitente(c, ctx.empresa)?;
-        let destinatario = destinatario(c, p.cliente)?;
+        let destinatario = destinatario(c, ctx.organizacao, p.cliente)?;
         let nota = match (emitente, destinatario) {
             (Ok(e), Ok(d)) => montar_nfe(
                 e,
@@ -287,7 +288,7 @@ pub(crate) mod sqlite {
         // O transporte escolhido na tela (sem nada guardado: sem frete).
         let transporte =
             match crate::transporte::sqlite::ler(c, ctx.empresa, ORIGEM_VENDAS, pedido)? {
-                Some(t) => crate::transporte::sqlite::resolver(c, &t)?,
+                Some(t) => crate::transporte::sqlite::resolver(c, ctx.organizacao, &t)?,
                 None => Ok(cardeal_fiscal::Transporte::default()),
             };
         let nota = match (nota, transporte) {

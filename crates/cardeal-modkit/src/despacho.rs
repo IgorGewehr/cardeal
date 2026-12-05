@@ -224,7 +224,8 @@ impl ContextoTarefa<'_> {
             self.sessao.usuario,
             self.sessao.dispositivo,
             self.sessao.id,
-        );
+        )
+        .da_organizacao(self.ambiente.organizacao);
         cte.agora = Instante::agora();
         cte.correlacao = self.ctx.correlacao;
         match self
@@ -537,7 +538,8 @@ impl Despachante {
             sessao.usuario,
             sessao.dispositivo,
             sessao.id,
-        );
+        )
+        .da_organizacao(ambiente.organizacao);
         cte.agora = ctx.agora;
         cte.correlacao = ctx.correlacao;
         cte.chave = chave;
