@@ -11,7 +11,7 @@
 
 Name:           cardeal
 Version:        %{app_version}
-Release:        6%{?dist}
+Release:        7%{?dist}
 Summary:        ERP para assistência técnica — OS, estoque, vendas, financeiro e PDV
 License:        Apache-2.0
 URL:            https://github.com/IgorGewehr/cardeal
@@ -55,6 +55,8 @@ update-desktop-database %{_datadir}/applications &> /dev/null || :
 gtk-update-icon-cache %{_datadir}/icons/hicolor &> /dev/null || :
 
 %changelog
+* Sat Dec 05 2026 Equipe Cardeal <noreply@cardeal.local> - %{app_version}-7
+- Receita de OS, venda e PDV já com categoria; contas a receber/pagar e cabeçalho do Financeiro mais limpos.
 * Thu Dec 03 2026 Equipe Cardeal <noreply@cardeal.local> - %{app_version}-6
 - Contas a receber/pagar cabem na tela, com Receber/Pagar na linha; cabeçalho do Financeiro com menu Mais…; peça escolhida na OS alinhada.
 * Thu Dec 03 2026 Equipe Cardeal <noreply@cardeal.local> - %{app_version}-5
