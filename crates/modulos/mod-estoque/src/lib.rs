@@ -166,6 +166,8 @@ pub use consultas::{
     entradas_vivas_da_origem, melhor_local_de_saida, movimentos_da_origem, movimentos_do_produto,
     produtos_abaixo_do_ponto_pedido, saldo_disponivel_do_produto,
 };
+#[cfg(feature = "sqlite")]
+pub use consultas::{nomes_dos_produtos, ultimo_custo_de_compra};
 pub use consultas::{
     AparelhoOrigemResumo, ArvoreGruposProduto, DetalheDoLotePorCodigo, DetalheLote, EntradaViva,
     GruposProduto, ItemAbaixoDoPontoPedido, ItemGrupoProduto, ItemLocal, ItemLoteDisponivel,

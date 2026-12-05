@@ -1076,3 +1076,56 @@ pub fn entradas_vivas_da_origem(
     }
     Ok(vivas)
 }
+/// Os nomes dos produtos, para outro módulo mostrar o que só tem pelo id (a OS, por exemplo).
+///
+/// # Errors
+/// Erro do SQLite.
+#[cfg(feature = "sqlite")]
+pub fn nomes_dos_produtos(
+    conexao: &Connection,
+    ids: &[Id],
+) -> Resultado<std::collections::HashMap<Id, String>> {
+    let mut stmt = conexao
+        .prepare_cached("SELECT nome FROM estoque_produto WHERE id = ?1")
+        .map_err(persist)?;
+    let mut nomes = std::collections::HashMap::with_capacity(ids.len());
+    for id in ids {
+        if nomes.contains_key(id) {
+            continue;
+        }
+        if let Some(nome) = stmt
+            .query_row([blob(*id)], |r| r.get::<_, String>(0))
+            .optional()
+            .map_err(persist)?
+        {
+            nomes.insert(*id, nome);
+        }
+    }
+    Ok(nomes)
+}
+
+/// O custo unitário da última entrada do produto por compra, na empresa.
+///
+/// # Errors
+/// Erro do SQLite.
+#[cfg(feature = "sqlite")]
+pub fn ultimo_custo_de_compra(
+    conexao: &Connection,
+    empresa: Id,
+    produto: Id,
+) -> Resultado<Option<Preco>> {
+    conexao
+        .prepare_cached(
+            "SELECT custo_unitario FROM estoque_movimento
+             WHERE produto = ?1 AND empresa = ?2 AND tipo = 'Entrada'
+               AND origem_modulo = 'compras' AND custo_unitario > 0
+             ORDER BY criado_em DESC, id DESC LIMIT 1",
+        )
+        .map_err(persist)?
+        .query_row(rusqlite::params![blob(produto), blob(empresa)], |r| {
+            r.get::<_, i64>(0)
+        })
+        .optional()
+        .map_err(persist)
+        .map(|c| c.map(Preco::interna))
+}

@@ -37,6 +37,40 @@ pub use rendimento::{
     RendimentoDaOs, RendimentoDaPeca, RendimentoDasOrdens, RendimentoDoPeriodo, TotaisDoRendimento,
 };
 
+/// O número e o cliente de cada ordem da empresa — para outro módulo (a NFS-e) mostrar a OS
+/// de onde veio sem ler as tabelas da OS.
+///
+/// # Errors
+/// Erro do SQLite.
+#[cfg(feature = "sqlite")]
+pub fn numero_e_cliente_das_ordens(
+    conexao: &Connection,
+    empresa: Id,
+    ordens: &[Id],
+) -> Resultado<std::collections::HashMap<Id, (u64, Id)>> {
+    let mut stmt = conexao
+        .prepare_cached(
+            "SELECT numero, cliente FROM os_ordem_servico WHERE id = ?1 AND empresa = ?2",
+        )
+        .map_err(persist)?;
+    let mut saida = std::collections::HashMap::with_capacity(ordens.len());
+    for id in ordens {
+        if saida.contains_key(id) {
+            continue;
+        }
+        if let Some(linha) = stmt
+            .query_row([blob(*id), blob(empresa)], |r| {
+                Ok((r.get::<_, u64>(0)?, id_de(r.get::<_, Vec<u8>>(1)?)))
+            })
+            .optional()
+            .map_err(persist)?
+        {
+            saida.insert(*id, linha);
+        }
+    }
+    Ok(saida)
+}
+
 /// Busca uma ordem de serviço pelo id.
 ///
 /// # Errors

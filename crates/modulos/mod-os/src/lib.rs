@@ -101,6 +101,8 @@ pub use comandos::{
     RegistrarMaoDeObra, RemoverItemOrcamento, ReprovarOrcamentoOs, TipoItemOrcamento,
 };
 pub use comandos::{ChegadaRegistrada, EncomendarPeca, PagamentoDaPeca, RegistrarChegadaDaPeca};
+#[cfg(feature = "sqlite")]
+pub use consultas::numero_e_cliente_das_ordens;
 pub use consultas::CustosHora;
 pub use consultas::OrdensDoCliente;
 pub use consultas::ORIGEM_RESERVA_PECA;

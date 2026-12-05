@@ -241,7 +241,6 @@ impl Consulta for RendimentoDasOrdens {
     #[allow(clippy::too_many_lines)]
     fn executar(self, ctx: &Ctx, conexao: &Connection) -> Resultado<Self::Saida> {
         use cardeal_kernel::{Arredondamento, Hora, Instante};
-        use rusqlite::OptionalExtension;
 
         use super::margem::{segundos_por_tecnico, tabela_custo_hora};
         use super::{blob, id_de, itens_mao_de_obra_da_ordem, itens_peca_da_ordem, persist};
@@ -355,40 +354,18 @@ impl Consulta for RendimentoDasOrdens {
             .custos_internos_por_categoria
             .sort_by_key(|a| std::cmp::Reverse(a.1));
 
-        let mut nome = conexao
-            .prepare_cached("SELECT nome FROM estoque_produto WHERE id = ?1")
-            .map_err(persist)?;
-        let mut ultima_compra = conexao
-            .prepare_cached(
-                "SELECT custo_unitario FROM estoque_movimento
-                 WHERE produto = ?1 AND empresa = ?2 AND tipo = 'Entrada'
-                   AND origem_modulo = 'compras' AND custo_unitario > 0
-                 ORDER BY criado_em DESC, id DESC LIMIT 1",
-            )
-            .map_err(persist)?;
+        let ids: Vec<Id> = por_peca.keys().copied().collect();
+        let nomes = mod_estoque::nomes_dos_produtos(conexao, &ids)?;
         for (produto, (quantidade, receita, custo)) in por_peca {
-            let ultimo: Option<i64> = ultima_compra
-                .query_row(rusqlite::params![blob(produto), blob(ctx.empresa)], |r| {
-                    r.get(0)
-                })
-                .optional()
-                .map_err(persist)?;
+            let ultimo = mod_estoque::ultimo_custo_de_compra(conexao, ctx.empresa, produto)?;
             relatorio.pecas.push(RendimentoDaPeca {
                 produto,
-                nome: nome
-                    .query_row([blob(produto)], |r| r.get::<_, String>(0))
-                    .optional()
-                    .map_err(persist)?
-                    .unwrap_or_default(),
+                nome: nomes.get(&produto).cloned().unwrap_or_default(),
                 quantidade,
                 receita,
                 custo,
                 ultimo_custo_de_compra: ultimo.map(|c| {
-                    Dinheiro::de_total(
-                        Quantidade::unidades(1),
-                        cardeal_kernel::Preco::interna(c),
-                        Arredondamento::MeioAcima,
-                    )
+                    Dinheiro::de_total(Quantidade::unidades(1), c, Arredondamento::MeioAcima)
                 }),
             });
         }

@@ -178,9 +178,7 @@ pub(crate) fn emitidas(
     let ambiente = crate::sql::ambiente(c, empresa)?;
     let mut stmt = c
         .prepare(&format!(
-            "SELECT {COLUNAS},
-                    (SELECT o.numero FROM os_ordem_servico o WHERE o.id = fiscal_nfse.origem),
-                    (SELECT o.cliente FROM os_ordem_servico o WHERE o.id = fiscal_nfse.origem)
+            "SELECT {COLUNAS}
              FROM fiscal_nfse
              WHERE empresa = ?1 AND ambiente = ?2
              ORDER BY criado_em DESC LIMIT ?3"
@@ -193,27 +191,26 @@ pub(crate) fn emitidas(
                 ambiente_txt(ambiente),
                 limite.min(5000)
             ],
-            |r| {
-                Ok((
-                    resumo_de(r)?,
-                    r.get::<_, Option<u64>>(14)?,
-                    r.get::<_, Option<Vec<u8>>>(15)?.map(|b| id_de(&b)),
-                ))
-            },
+            resumo_de,
         )
         .map_err(falha)?
         .collect::<rusqlite::Result<Vec<_>>>()
         .map_err(falha)?;
-    let clientes: Vec<Id> = linhas.iter().filter_map(|l| l.2).collect();
+    let origens: Vec<Id> = linhas.iter().map(|r| r.origem).collect();
+    let ordens = mod_os::numero_e_cliente_das_ordens(c, empresa, &origens)?;
+    let clientes: Vec<Id> = ordens.values().map(|&(_, cliente)| cliente).collect();
     let nomes = mod_clientes::nomes_das_pessoas(c, &clientes)?;
     Ok(linhas
         .into_iter()
-        .map(|(resumo, numero_os, cliente)| super::NfseNaLista {
-            resumo,
-            numero_os,
-            tomador: cliente
-                .and_then(|id| nomes.get(&id).cloned())
-                .unwrap_or_default(),
+        .map(|resumo| {
+            let ordem = ordens.get(&resumo.origem);
+            super::NfseNaLista {
+                resumo,
+                numero_os: ordem.map(|&(numero, _)| numero),
+                tomador: ordem
+                    .and_then(|(_, cliente)| nomes.get(cliente).cloned())
+                    .unwrap_or_default(),
+            }
         })
         .collect())
 }
