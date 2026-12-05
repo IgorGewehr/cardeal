@@ -5,161 +5,118 @@
 ```mermaid
 graph TB
     subgraph EXT["Mundo externo"]
-        SEFAZ["API Fiscal externa<br/>NFe / NFC-e / SPED / DFe"]
-        BANCO["Bancos<br/>OFX, CNAB, Pix"]
-        PERIF["Periféricos<br/>impressora, balança, bomba, TEF"]
+        SEFAZ["sefaz-api (motor fiscal próprio)<br/>NF-e / NFC-e / DF-e; NFS-e nacional direta"]
+        BANCO["Extratos OFX / planilhas"]
+        PERIF["Impressora térmica (ESC/POS)"]
     end
 
-    subgraph BORDA["Anel 3 — Borda (adaptadores)"]
-        HTTP["cardeal-server<br/>HTTP / WS"]
+    subgraph BORDA["Anel 3 — Borda e hospedeiros"]
+        DESK["cardeal-desktop<br/>(motor no processo)"]
+        HTTP["cardeal-server<br/>HTTP + SSE, multi-tenant"]
+        WEB["cardeal-web (WASM)"]
         FISCAL["cardeal-fiscal"]
-        DRIVERS["drivers de periférico"]
-        ANALYTICS["cardeal-analytics<br/>Parquet / DuckDB"]
     end
 
     subgraph APP["Anel 2 — Aplicação (módulos)"]
-        FIN["mod-financeiro"]
-        PDV["mod-pdv"]
-        EST["mod-estoque"]
-        VEN["mod-vendas"]
-        CLI["mod-clientes"]
-        OUT["... 9 outros módulos"]
+        NUCLEO_T["núcleo transacional:<br/>empresa, clientes, estoque, financeiro, vendas,<br/>pdv, compras, os, orcamentos, agenda, fiscal"]
     end
 
     subgraph NUC["Anel 1 — Núcleo (não sabe que módulos existem)"]
         KER["cardeal-kernel<br/>Dinheiro, Quantidade, Id, Data, Erro"]
         LED["cardeal-ledger<br/>Razão de partidas dobradas"]
-        STO["cardeal-storage<br/>SQLite, escritor único, outbox"]
-        MOD["cardeal-modkit<br/>Registro, permissões, menu"]
+        STO["cardeal-storage<br/>SQLite, escritor único, outbox, cofre"]
+        MOD["cardeal-modkit<br/>Registro, despacho, permissões"]
         AUT["cardeal-auth"]
     end
 
+    DESK --> APP
     HTTP --> APP
+    WEB -.HTTP.-> HTTP
     APP --> NUC
-    BORDA --> EXT
-    APP -.eventos.-> ANALYTICS
-    FIN --> LED
-    PDV --> LED
-    EST --> LED
-    VEN --> LED
+    FISCAL --> SEFAZ
 ```
 
-**Regra de dependência (verificada em CI):** as setas só apontam para dentro.
-`cardeal-kernel` não depende de nada do projeto. Nenhum crate do núcleo conhece o nome de nenhum módulo.
-Módulos não dependem uns dos outros diretamente — comunicam-se por **portas** (traits) e **eventos**.
+**Regra de dependência:** as setas só apontam para dentro. `cardeal-kernel` não depende de nada do
+projeto, e nenhum crate do núcleo conhece o nome de um módulo: quem lista os módulos é
+`cardeal-distribuicao`.
+
+**Entre módulos, o que vale hoje** (detalhe no [doc 04 §5](04-pilar-modularidade.md)):
+- Os módulos do núcleo transacional **dependem diretamente uns dos outros** no `Cargo.toml` e
+  chamam funções públicas do outro dentro da **mesma transação** (ex.: a OS chama
+  `mod_estoque::registrar_saida_comum` ao aplicar uma peça).
+- Um módulo **nunca** lê nem escreve a tabela de outro: pede a uma função pública do dono
+  (ex.: `mod_os::numero_e_cliente_das_ordens`, `mod_estoque::nomes_dos_produtos`).
+- Os **eventos de domínio** vão para o `nucleo_outbox` na transação do comando. Hoje nenhum
+  módulo os assina: servem ao tempo real (o servidor avisa os clientes, que recarregam).
+- Os módulos verticais (`crm`, `alugueis`, `combustivel`, `hotelaria`, `industria`, `contabil`)
+  são crates **vazios**, reservados. Não entram na distribuição.
 
 ## 2. Mapa de crates
 
 ```
 crates/
-├── cardeal-kernel/      Tipos fundamentais. Zero I/O, zero async, zero dependência pesada.
-│                        Dinheiro, Quantidade, Preco, Id (UUIDv7), Data/Instante, Documento
-│                        (CPF/CNPJ/IE), Erro, Resultado, políticas de arredondamento.
-│
-├── cardeal-ledger/      O Razão. Plano de contas, Lançamento, Partida, invariante de
-│                        balanceamento, estados Previsto/Confirmado/Realizado/Estornado,
-│                        motor de projeção, consultas de saldo e fluxo de caixa.
-│
-├── cardeal-storage/     SQLite. Escritor único com group commit, pool de leitores, migrações
-│                        versionadas por módulo, outbox transacional, backup online,
-│                        verificação de integridade, criptografia opcional.
-│
-├── cardeal-modkit/      O sistema de módulos. Trait Modulo, Manifesto, Registro, grafo de
-│                        dependências, resolução de perfil, contribuições de menu, catálogo
-│                        de permissões, despacho de comandos e consultas.
-│
-├── cardeal-auth/        Usuários, papéis, permissões efetivas, sessões, dispositivos,
-│                        Argon2id, CA interna e emissão de certificados de terminal.
-│
-├── cardeal-protocol/    Contratos compartilhados entre servidor e cliente. Envelopes de
-│                        comando/consulta/evento, códigos de erro, versionamento.
-│
-├── cardeal-server/      O motor. Composição: monta o registro de módulos, abre o banco, sobe
-│                        HTTP/WS, agendador, barramento de eventos, descoberta mDNS.
-│
-├── cardeal-cliente/     SDK do cliente. Conexão, cache local, fila de saída (outbox) para modo
-│                        autônomo, reconexão, assinatura de eventos em tempo real.
-│
-├── cardeal-ui/          Design system "Rubro" sobre egui: tokens, tipografia tabular,
-│                        componentes (grade densa, campo monetário, seletor de conta,
-│                        linha do tempo, sidebar retrátil).
-│
-├── cardeal-desktop/     Aplicativo. Shell, roteamento de telas, atalhos, paleta de comandos.
-│
-├── cardeal-analytics/   Projeção colunar: outbox → Parquet particionado → DuckDB. Esquema estrela.
-│
-├── cardeal-fiscal/      Cliente da API fiscal externa. Fila durável, idempotência, contingência.
-│
-├── cardeal-testkit/     Fixtures, banco em memória, relógio controlável, gerador de cenários,
-│                        harness de teste de queda de energia.
-│
-└── modulos/
-    ├── mod-financeiro/  submódulos: caixa, bancos, pagar, receber, conciliacao, projecao,
-    │                    dre, centro-custo, cobranca, cheques
-    ├── mod-clientes/    Pessoas (cliente, fornecedor, transportadora), endereços, crédito
-    ├── mod-estoque/     Produtos, saldos, movimentos, custo médio, lotes, inventário
-    ├── mod-vendas/      Orçamento, pedido, condição de pagamento, tabela de preço, comissão
-    ├── mod-pdv/         Frente de caixa, sessão de caixa, sangria, suprimento, modo autônomo
-    ├── mod-compras/     Cotação, pedido, entrada por XML, rateio de frete
-    ├── mod-crm/         Funil, oportunidade, atividade, histórico
-    ├── mod-agenda/      Compromissos, recursos, disponibilidade
-    ├── mod-os/          Ordem de serviço, laudo, orçamento, garantia
-    ├── mod-alugueis/    Contrato, período, devolução, faturamento recorrente
-    ├── mod-combustivel/ Bombas, tanques, encerrante, aferição, LMC
-    ├── mod-hotelaria/   Mapa de quartos, reserva, folio, diária, consumo
-    ├── mod-industria/   Ficha técnica, ordem de produção, apontamento
-    └── mod-contabil/    Mapeamento gerencial → contábil, exportação ECD/ECF
+├── cardeal-kernel/       Tipos fundamentais. Zero I/O. Dinheiro, Quantidade, Preco, Percentual,
+│                         Id (UUIDv7), Data/Instante, Documento (CPF/CNPJ/IE), Erro, municípios.
+├── cardeal-ledger/       O Razão: plano de contas, lançamento balanceado, saldos, fluxo.
+├── cardeal-storage/      SQLite: escritor único com group commit, pool de leitura (WAL),
+│                         migrações por módulo, outbox, backup, réplica e o cofre de segredos
+│                         (AES-256-GCM; a chave é protegida pelo DPAPI no Windows).
+├── cardeal-modkit/       Trait Modulo, Manifesto, Registro/Despachante (comandos e consultas
+│                         por nome versionado, cada um com sua permissão), Ctx.
+├── cardeal-auth/         Usuários, papéis, permissões efetivas, sessões, Argon2id, TOTP.
+├── cardeal-motor/        O motor de UMA base: abre/migra, autentica, despacha. Usado pelo
+│                         desktop (no processo) e pelo servidor (um por base, sob demanda).
+├── cardeal-distribuicao/ A única lista de módulos do produto e os recursos (cofre, fiscal).
+├── cardeal-protocol/     Envelopes e códigos compartilhados entre servidor e clientes.
+├── cardeal-server/       Multi-tenant: diretório de contas, frota de motores, HTTP (postcard),
+│                         SSE de alterações, limitador, backup periódico, métricas.
+├── cardeal-cliente/      A fachada `Motor` (local ou remoto). O remoto é HTTP síncrono com
+│                         retentativa idempotente e disjuntor (servidor fora do ar não trava a tela).
+├── cardeal-ui/           Design system sobre egui (tokens, átomos → organismos, galeria).
+├── cardeal-desktop/      O aplicativo: login, shell e TODAS as telas (`tela_*`).
+├── cardeal-web/          O cliente no navegador (WASM): login, conta, equipe, empresas, clientes.
+├── cardeal-fiscal/       Cliente do sefaz-api, certificado A1, NFS-e nacional, contingência NFC-e.
+├── cardeal-tributos/     Carga tributária como termos lineares sobre o preço (markup, ADR-0022).
+├── cardeal-analytics/    Análise pura (curva ABC, recortes por estrutura) sobre o que as
+│                         consultas devolvem. Sem I/O, sem Parquet/DuckDB (ADR-0007 não implementada).
+├── cardeal-pdf/          Escritor de PDF próprio (DANFE, DANFCE, DANFSe, OS, orçamento) e prévia.
+├── cardeal-planilha/     `.xlsx` e `.zip` do pacote do contador.
+├── cardeal-testkit/      Reservado (vazio).
+└── modulos/              mod-empresa, mod-clientes, mod-estoque, mod-financeiro, mod-vendas,
+                          mod-pdv, mod-compras, mod-os, mod-orcamentos, mod-agenda, mod-fiscal
+                          (+ os seis verticais vazios)
 ```
 
 ## 3. O caminho de um comando
 
-Exemplo real: o operador aperta **F2** no PDV para finalizar uma venda de R$ 87,50
-(R$ 50,00 em dinheiro, R$ 37,50 no cartão de débito).
+O operador finaliza uma venda no PDV (monoposto: o motor roda dentro do desktop).
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant U as Operador (egui)
-    participant C as cardeal-cliente
-    participant S as cardeal-server
+    participant U as Tela (egui)
+    participant M as cardeal-motor
+    participant D as Despachante (modkit)
     participant A as cardeal-auth
-    participant M as mod-pdv
-    participant E as mod-estoque
-    participant L as cardeal-ledger
+    participant P as mod-pdv (+ estoque, financeiro, razão)
     participant W as Escritor único (SQLite)
-    participant B as Barramento de eventos
 
-    U->>C: FinalizarVenda (itens, pagamentos, chave_idempotencia)
-    C->>C: grava na fila local durável (fsync)
-    C->>S: POST /cmd — envelope assinado, sessão
-    S->>A: autoriza("pdv.venda.finalizar", escopo caixa 3)
-    A-->>S: OK — papel Operador de Caixa
-    S->>M: despacha comando
-    M->>M: valida sessão de caixa aberta, itens, totais
-    M->>E: baixa de estoque (reserva → consumo)
-    M->>L: monta Lançamento balanceado
-    Note over L: D Caixa 50,00 / D Cartões a Receber 37,50<br/>C Receita de Venda 87,50<br/>D CMV 61,20 / C Estoque 61,20
-    L-->>M: LancamentoBalanceado — invariante provada no tipo
-    M->>W: UnidadeDeTrabalho (venda, movimentos, lançamento, outbox)
-    W->>W: agrupa com outras escritas por 2 ms → 1 fsync
-    W-->>M: commit OK — versão 1841
-    M-->>S: VendaFinalizada (id, numero, total)
-    S->>B: publica evento a partir do outbox
-    B-->>C: push WS — caixa atualizado
-    B-->>C: push WS — Pulso atualizado
-    S-->>C: resposta
-    C-->>U: cupom impresso, tela limpa em menos de 400 ms
-    Note over S: documento fiscal segue assíncrono,<br/>em fila própria
+    U->>M: executar(sessão, "pdv.finalizar_venda.v1", &cmd)
+    M->>D: confere o tipo registrado sob o nome
+    D->>A: autorizar(permissão do comando, escopo)
+    D->>W: tarefa na fila do escritor
+    W->>P: executa no SAVEPOINT da tarefa
+    P->>P: valida, baixa estoque, título, lançamento balanceado, outbox
+    W->>W: junta as tarefas da janela → 1 COMMIT
+    W-->>U: saída (postcard)
+    Note over U: o fiscal (NFC-e) segue em fila própria,<br/>transmitida por tarefa em segundo plano
 ```
 
-Pontos que essa sequência demonstra:
-
-- **Autorização no servidor, nunca na UI.** A UI esconde botões por conveniência; a decisão é do servidor.
-- **Uma única transação** cobre venda, estoque, razão e outbox. Ou tudo acontece, ou nada acontece.
-- **O fiscal é assíncrono.** A venda está fechada, o caixa está certo e o cupom saiu antes de a SEFAZ
-  responder. Ver [doc 10](10-modulo-fiscal.md).
-- **A fila local do cliente é gravada antes do envio.** Se a energia cair entre a tecla e o commit, a venda
-  é reapresentada na volta com a mesma chave de idempotência.
+- **Autorização no despacho, nunca na tela.** A tela esconde botões por conveniência.
+- **Uma transação** cobre venda, estoque, título, razão e outbox. Ou tudo, ou nada.
+- **No modo servidor**, o mesmo nome e a mesma carga vão por `POST /v1/e/{empresa}/cmd/{nome}`,
+  com a chave de idempotência obrigatória: a retentativa depois de uma resposta perdida não
+  vende duas vezes.
 
 ## 4. Comandos e consultas (CQRS leve)
 
@@ -180,53 +137,31 @@ Ver [ADR-0005](adr/0005-event-sourcing-restrito-ao-razao.md).
 
 ## 5. Portas e adaptadores
 
-Cada dependência externa entra por um trait, com pelo menos duas implementações (a real e a de teste).
-É isso que torna o sistema testável sem infraestrutura.
+As dependências externas entram por trait, com a implementação real e a de teste.
 
-| Porta | Adaptador de produção | Adaptador de teste |
+| Porta | Produção | Teste |
 |---|---|---|
-| `PortaFiscal` | `ApiFiscalHttp` | `FiscalSimulado` (autoriza, rejeita, dá timeout sob demanda) |
-| `PortaImpressora` | `EscPos`, spooler do Windows | `ImpressoraMemoria` (captura o cupom em texto) |
-| `PortaTef` | TEF discado, TEF integrado | `TefSimulado` |
-| `PortaBomba` | Concentradores de posto | `BombaSimulada` |
-| `PortaRelogio` | `RelogioSistema` | `RelogioControlado` (viaja no tempo em testes) |
-| `PortaArmazenamento` | `SqliteStorage` | `SqliteStorage` em memória |
-| `PortaBanco` | OFX, CNAB240, Pix | `ExtratoFixture` |
+| `PortaFiscal` (`cardeal-fiscal`) | `sefaz-api` por HTTP; NFS-e nacional direta | `FiscalSimulado` |
+| `Transporte` (`cardeal-cliente`) | `TransporteHttp` (reqwest) / `fetch` no WASM | transportes de teste |
+| `PortaRazao` (`cardeal-ledger`) | SQLite | — |
+
+Impressora térmica, TEF, bomba e bancos por API **não** têm porta: a impressão é ESC/POS pelo
+spooler do Windows no próprio desktop, e o extrato entra por arquivo.
 
 ## 6. Modos de implantação
 
-```mermaid
-graph LR
-    subgraph MONO["Monoposto (MEI)"]
-        M1["cardeal-desktop com motor embutido<br/>1 processo, 1 arquivo .db"]
-    end
-    subgraph LAN["Rede local (comércio típico)"]
-        S1["Servidor — PC do escritório"] --- T1["PDV 1"]
-        S1 --- T2["PDV 2"]
-        S1 --- T3["Retaguarda"]
-    end
-    subgraph MULTI["Multi-loja"]
-        H["Servidor matriz"] --- L1["Filial 1 — servidor local"]
-        H --- L2["Filial 2 — servidor local"]
-    end
-```
+- **Monoposto:** `cardeal-desktop` com o motor no processo; um arquivo `.db` por instalação.
+- **Servidor:** `cardeal-server` numa VPS atrás do Cloudflare Tunnel (sem porta aberta), uma base
+  SQLite por organização, motores abertos sob demanda (teto e ociosidade configuráveis). O desktop
+  e o navegador falam com ele por HTTP. Não há escala horizontal: duas instâncias não dividem uma
+  base. Backup periódico (`CARDEAL_BACKUP_MIN`, padrão 60 min).
 
-O **mesmo binário** atende os três. Em monoposto o motor sobe como thread dentro do desktop e o transporte
-vira chamada direta em memória — sem socket, sem serialização. Ver
-[ADR-0009](adr/0009-transporte-in-process.md). É isso que permite o MEI rodar em 55 MB.
+## 7. Sequência de abertura do motor
 
-## 7. Sequência de boot do motor
-
-1. Lê configuração — `cardeal.toml`, variáveis de ambiente, argumentos (nesta ordem de precedência).
-2. Abre o banco. Executa verificação de integridade incremental e recuperação de WAL se necessário.
-3. Aplica migrações pendentes do núcleo, depois dos módulos em ordem topológica de dependência.
-4. Monta o `Registro`: para cada módulo compilado chama `registrar()`, coletando comandos, consultas,
-   permissões, entradas de menu, tarefas agendadas e assinaturas de evento.
-5. Resolve o **perfil ativo do tenant** e calcula o conjunto efetivo de módulos habilitados.
-6. Reprocessa o outbox pendente (eventos não entregues do último desligamento).
-7. Reconcilia documentos fiscais em estado transitório.
-8. Sobe HTTP/WS, anuncia via mDNS, inicia o agendador.
-9. Emite `MotorPronto` com o tempo total de boot. Meta: **< 300 ms** com 50 mil lançamentos.
+1. Abre a base (WAL) e aplica as migrações do núcleo e dos módulos.
+2. Constrói o `Despachante` com os módulos de `cardeal-distribuicao` (nome repetido é erro).
+3. Liga os recursos: o cofre (chave do arquivo ou de `CARDEAL_CHAVE_SEGREDOS`) e o provedor fiscal.
+4. Autentica a sessão; a partir daí, `executar`/`consultar` pelo nome.
 
 ## 8. Onde cada preocupação mora
 
@@ -236,8 +171,8 @@ vira chamada direta em memória — sem socket, sem serialização. Ver
 | Invariante "débito igual a crédito" | `cardeal-ledger::LancamentoBalanceado` |
 | Durabilidade e ordem de escrita | `cardeal-storage::Escritor` |
 | Quem pode fazer o quê | `cardeal-auth::autorizar` |
-| Que módulos existem e o que expõem | `cardeal-modkit::Registro` |
+| Que módulos existem | `cardeal-distribuicao::modulos` |
+| O que cada módulo expõe | `cardeal-modkit::Registro` |
 | Cor, espaçamento, tipografia | `cardeal-ui::tokens` |
-| Estado de um documento fiscal | `cardeal-fiscal::MaquinaDeEstados` |
 
 Se você precisou duplicar uma dessas em dois lugares, a arquitetura foi violada.

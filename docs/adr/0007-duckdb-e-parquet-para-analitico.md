@@ -1,6 +1,7 @@
 # ADR-0007 — DuckDB + Parquet para a carga analítica
 
-- **Status:** Aceita
+- **Status:** Aceita, **não implementada** (2026-12-05): as análises rodam sobre as consultas
+  dos módulos, no SQLite operacional; `cardeal-analytics` é domínio puro, sem Parquet nem DuckDB.
 - **Data:** 2026-09-01
 - **Decisores:** Equipe de arquitetura
 - **Relacionadas:** ADR-0003, ADR-0012

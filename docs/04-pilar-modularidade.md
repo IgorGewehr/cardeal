@@ -247,6 +247,8 @@ r.assinar("vendas.pedido_faturado", |ctx, ev: PedidoFaturado| {
 ```
 
 Eventos são **contratos versionados** (`vendas.pedido_faturado.v1`), documentados no manifesto.
+**Estado em 2026-12:** os módulos publicam eventos, mas nenhum módulo os assina ainda; o outbox
+serve ao tempo real. O exemplo acima é o desenho, não o código.
 Quebrar um evento publicado é breaking change e exige nova versão convivendo com a antiga.
 
 ### 5.3 Portas (traits) para consulta síncrona
@@ -329,8 +331,9 @@ E registra o módulo no `cardeal-server`. A partir daí, o módulo aparece no as
    diretamente no `Cargo.toml` — nunca o inverso: núcleo **nunca** depende de um módulo vertical.
 2. Um módulo **nunca** lê ou escreve tabela de outro módulo. Prefixo de tabela = prefixo do módulo.
 3. Todo efeito financeiro passa pelo razão. Não existe "tabela de saldo" paralela.
-4. Todo comando declara sua permissão. Comando sem permissão não compila (verificado por macro).
+4. Todo comando declara sua permissão: `Comando::PERMISSAO` não tem valor padrão, então comando sem
+   permissão não compila.
 5. Toda tabela nova entra em uma migração versionada, nunca alterada depois de publicada.
 6. Todo módulo tem `README.md` com a especificação funcional escrita **antes** do código.
-7. Módulo desligado não pode deixar resto na UI. Testado por `xtask verificar-perfis`, que sobe cada
-   perfil e captura a árvore de menu e os formulários resultantes.
+7. Módulo desligado não pode deixar resto na UI. (Ainda sem verificação automática: o
+   `xtask verificar-perfis` descrito aqui não existe.)
