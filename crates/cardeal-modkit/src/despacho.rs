@@ -240,6 +240,8 @@ impl ContextoTarefa<'_> {
 }
 
 struct EntradaComando {
+    /// O tipo Rust registrado sob o nome (`std::any::type_name`), para conferir quem chama.
+    tipo: &'static str,
     permissao: &'static str,
     risco: Risco,
     audita: bool,
@@ -247,6 +249,7 @@ struct EntradaComando {
 }
 
 struct EntradaConsulta {
+    tipo: &'static str,
     permissao: &'static str,
     executor: ExecutorConsulta,
 }
@@ -281,6 +284,7 @@ impl Registro {
             .insert(
                 nome,
                 EntradaComando {
+                    tipo: std::any::type_name::<C>(),
                     permissao: C::PERMISSAO,
                     risco: C::RISCO,
                     audita: C::AUDITA,
@@ -331,6 +335,7 @@ impl Registro {
             .insert(
                 nome,
                 EntradaConsulta {
+                    tipo: std::any::type_name::<Q>(),
                     permissao: Q::PERMISSAO,
                     executor,
                 },
@@ -429,6 +434,16 @@ impl Ambiente {
     }
 }
 
+fn conferir_tipo(nome: &str, registrado: Option<&str>, enviado: &str) -> Resultado<()> {
+    match registrado {
+        Some(tipo) if tipo != enviado => Err(Erro::novo(
+            CodigoErro::FALHA_INTERNA,
+            format!("\"{nome}\" espera {tipo}, mas recebeu {enviado}"),
+        )),
+        _ => Ok(()),
+    }
+}
+
 /// Executa comandos e consultas por nome, resolvendo autorização e transação. Construído
 /// uma vez no boot a partir dos módulos compilados.
 pub struct Despachante {
@@ -478,6 +493,43 @@ impl Despachante {
     #[must_use]
     pub fn tem_comando(&self, nome: &str) -> bool {
         self.comandos.contains_key(nome)
+    }
+
+    /// Verdadeiro se uma tarefa com esse nome está registrada.
+    #[must_use]
+    pub fn tem_tarefa(&self, nome: &str) -> bool {
+        self.tarefas.contains_key(nome)
+    }
+
+    /// Verdadeiro se uma consulta com esse nome está registrada.
+    #[must_use]
+    pub fn tem_consulta(&self, nome: &str) -> bool {
+        self.consultas.contains_key(nome)
+    }
+
+    /// Confere que `C` é o tipo registrado sob o comando `nome`. Com o `postcard` (que não
+    /// descreve os campos), um tipo trocado pode desserializar lixo em vez de falhar.
+    ///
+    /// # Errors
+    /// [`CodigoErro::FALHA_INTERNA`] quando o nome existe e o tipo é outro.
+    pub fn conferir_tipo_do_comando<C: Comando>(&self, nome: &str) -> Resultado<()> {
+        conferir_tipo(
+            nome,
+            self.comandos.get(nome).map(|e| e.tipo),
+            std::any::type_name::<C>(),
+        )
+    }
+
+    /// Como [`Self::conferir_tipo_do_comando`], para as consultas.
+    ///
+    /// # Errors
+    /// [`CodigoErro::FALHA_INTERNA`] quando o nome existe e o tipo é outro.
+    pub fn conferir_tipo_da_consulta<Q: Consulta>(&self, nome: &str) -> Resultado<()> {
+        conferir_tipo(
+            nome,
+            self.consultas.get(nome).map(|e| e.tipo),
+            std::any::type_name::<Q>(),
+        )
     }
 
     /// O risco e o flag de auditoria de um comando — o transporte usa para decidir

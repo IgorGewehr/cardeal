@@ -572,6 +572,7 @@ impl MotorLocal {
         C: Comando + Serialize,
         C::Saida: DeserializeOwned,
     {
+        self.plano.despachante.conferir_tipo_do_comando::<C>(nome)?;
         let carga = postcard::to_stdvec(comando)
             .map_err(|e| Erro::novo(CodigoErro::VALOR_INVALIDO, e.to_string()))?;
         let saida = self.plano.despachante.executar_comando(
@@ -599,6 +600,9 @@ impl MotorLocal {
         Q: Consulta + Serialize,
         Q::Saida: DeserializeOwned,
     {
+        self.plano
+            .despachante
+            .conferir_tipo_da_consulta::<Q>(nome)?;
         let carga = postcard::to_stdvec(consulta)
             .map_err(|e| Erro::novo(CodigoErro::VALOR_INVALIDO, e.to_string()))?;
         let saida = self.plano.despachante.executar_consulta(
