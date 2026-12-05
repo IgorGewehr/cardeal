@@ -9,6 +9,7 @@
 //! chave de idempotência — se a primeira chegou e só a resposta se perdeu, o servidor devolve
 //! a resposta original em vez de vender duas vezes.
 
+mod disjuntor;
 pub mod protocolo;
 pub mod tempo_real;
 
@@ -104,6 +105,8 @@ impl From<InfoSessao> for SessaoRemota {
 /// Uma conexão autenticada com o servidor.
 pub struct Remoto {
     transporte: std::sync::Arc<dyn Transporte>,
+    /// Aberto depois de uma queda: os pedidos falham na hora (ver [`disjuntor`]).
+    disjuntor: std::sync::Arc<disjuntor::Disjuntor>,
     token: String,
     nome: String,
     empresas: Vec<EmpresaAcessivel>,
@@ -163,6 +166,7 @@ impl Remoto {
         })?;
         Ok(Self {
             transporte: transporte.into(),
+            disjuntor: std::sync::Arc::default(),
             token,
             nome: login.nome,
             empresa: (login.empresas.len() == 1).then(|| login.empresas[0].id),
@@ -357,6 +361,9 @@ impl Remoto {
     }
 
     fn com_retentativa(&self, pedido: &Pedido) -> Resultado<Resposta> {
+        if self.disjuntor.aberto() {
+            return Err(sem_conexao("o servidor não respondeu há pouco".into()));
+        }
         let mut ultima = String::new();
         let tentativas = if pedido.reenviavel { TENTATIVAS } else { 1 };
         for tentativa in 0..tentativas {
@@ -364,13 +371,17 @@ impl Remoto {
                 espera(tentativa);
             }
             match self.transporte.enviar(pedido, Some(&self.token)) {
-                Ok(r) => return Ok(r),
+                Ok(r) => {
+                    self.disjuntor.fechar();
+                    return Ok(r);
+                }
                 Err(e) => {
                     tracing::warn!(tentativa, caminho = %pedido.caminho, erro = %e, "falha de rede");
                     ultima = e;
                 }
             }
         }
+        self.disjuntor.abrir();
         Err(sem_conexao(ultima))
     }
 }

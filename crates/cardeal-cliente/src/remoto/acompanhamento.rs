@@ -46,6 +46,7 @@ impl Remoto {
         let parar = Arc::new(AtomicBool::new(false));
         let laco = Laco {
             transporte: Arc::clone(&self.transporte),
+            disjuntor: Arc::clone(&self.disjuntor),
             caminho: rota_eventos(empresa),
             token: self.token.clone(),
             tx,
@@ -64,6 +65,7 @@ impl Remoto {
 
 struct Laco {
     transporte: Arc<dyn Transporte>,
+    disjuntor: Arc<super::disjuntor::Disjuntor>,
     caminho: String,
     token: String,
     tx: mpsc::Sender<AvisoTempoReal>,
@@ -103,6 +105,8 @@ impl Laco {
             {
                 Ok(Fluxo::Aberto(corpo)) => {
                     recuo = Duration::from_secs(1);
+                    // O servidor voltou: a tela não precisa esperar a pausa do disjuntor.
+                    self.disjuntor.fechar();
                     let mut leitor = LeitorSse::continuando(ultimo);
                     let fim = self.ler(corpo, &mut leitor);
                     ultimo = leitor.ultimo_id();

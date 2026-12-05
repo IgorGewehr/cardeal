@@ -286,3 +286,64 @@ fn a_conta_com_verificacao_em_duas_etapas_so_entra_com_o_codigo() {
     r2.desativar_segundo_fator(SENHA, &codigos[1]).unwrap();
     assert!(Remoto::entrar(novo(), "ana@x.com", SENHA).is_ok());
 }
+
+/// Conta os pedidos e falha todos, como um servidor fora do ar.
+struct ServidorForaDoAr {
+    real: TransporteHttp,
+    fora: std::sync::atomic::AtomicBool,
+    pedidos: AtomicU32,
+}
+
+impl Transporte for ServidorForaDoAr {
+    fn enviar(&self, pedido: &Pedido, token: Option<&str>) -> Result<Resposta, String> {
+        if self.fora.load(Ordering::SeqCst) {
+            self.pedidos.fetch_add(1, Ordering::SeqCst);
+            return Err("conexão recusada".into());
+        }
+        self.real.enviar(pedido, token)
+    }
+}
+
+#[test]
+fn depois_de_uma_queda_os_pedidos_seguintes_falham_sem_esperar_a_rede() {
+    let (_p, base) = servidor();
+    let transporte = std::sync::Arc::new(ServidorForaDoAr {
+        real: TransporteHttp::novo(&base).unwrap(),
+        fora: std::sync::atomic::AtomicBool::new(false),
+        pedidos: AtomicU32::new(0),
+    });
+    struct Compartilhado(std::sync::Arc<ServidorForaDoAr>);
+    impl Transporte for Compartilhado {
+        fn enviar(&self, pedido: &Pedido, token: Option<&str>) -> Result<Resposta, String> {
+            self.0.enviar(pedido, token)
+        }
+    }
+    let mut r = Remoto::entrar(
+        Box::new(Compartilhado(std::sync::Arc::clone(&transporte))),
+        "ana@x.com",
+        SENHA,
+    )
+    .unwrap();
+    r.escolher_empresa(r.empresas()[0].id).unwrap();
+
+    transporte.fora.store(true, Ordering::SeqCst);
+    let consulta = PessoasPorPapel {
+        papel: Papel::Cliente,
+        busca: None,
+    };
+    let e = r
+        .consultar("clientes.pessoas_por_papel.v1", &consulta)
+        .unwrap_err();
+    assert_eq!(e.codigo, CodigoErro::SEM_CONEXAO);
+    let tentativas = transporte.pedidos.load(Ordering::SeqCst);
+    assert_eq!(tentativas, cardeal_cliente::remoto::TENTATIVAS);
+
+    // As próximas consultas da tela não tocam a rede: o disjuntor responde na hora.
+    for _ in 0..5 {
+        let e = r
+            .consultar("clientes.pessoas_por_papel.v1", &consulta)
+            .unwrap_err();
+        assert_eq!(e.codigo, CodigoErro::SEM_CONEXAO);
+    }
+    assert_eq!(transporte.pedidos.load(Ordering::SeqCst), tentativas);
+}
