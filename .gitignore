@@ -36,3 +36,6 @@ cardeal.toml
 # Worktrees de agentes (Claude Code) — repositórios git próprios, nunca devem virar gitlink
 # dentro deste repo (aconteceu por acidente com um `git add -A` sem essa regra).
 .claude/worktrees/
+
+# Arquivos SPED gerados ou recebidos de clientes (dados reais): nunca versionar.
+/SPED_*.txt
