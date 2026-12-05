@@ -54,6 +54,7 @@ use rusqlite::{Connection, OptionalExtension};
 pub const ORIGEM_GARANTIA: &str = "os_garantia";
 
 /// O limite de texto livre (motivo, descrição, observação).
+#[cfg(feature = "sqlite")]
 const MAX_TEXTO: usize = 300;
 
 // ───────────────────────────────────────────────────────────────────────── tipos

@@ -55,6 +55,7 @@ impl ManifestacaoConclusiva {
     }
 
     /// O evento no porto fiscal.
+    #[cfg(feature = "sqlite")]
     #[must_use]
     pub const fn evento(self) -> cardeal_fiscal::Manifestacao {
         match self {
@@ -150,6 +151,7 @@ pub struct ManifestarNota {
 ///
 /// # Errors
 /// A chave não é de uma NF-e, ou a justificativa falta / está fora do tamanho.
+#[cfg(feature = "sqlite")]
 pub fn validar(
     chave: &str,
     tipo: ManifestacaoConclusiva,
