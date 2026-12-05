@@ -562,13 +562,18 @@ pub fn mostrar(
     LayoutTela::nova(titulo).mostrar(
         ui,
         estado,
-        |ui, estado| match estado.modo {
-            Modo::Empresa => acoes_empresa(ui, motor, sessao, estado),
-            Modo::Pessoal => pessoal::acoes(ui, &mut estado.pessoal),
+        |ui, estado| {
+            match estado.modo {
+                Modo::Empresa => acoes_empresa(ui, motor, sessao, estado),
+                Modo::Pessoal => pessoal::acoes(ui, &mut estado.pessoal),
+            }
+            // A chave empresa/pessoal ocupa a ponta esquerda do cabeçalho, que ficava vazia —
+            // e o corpo começa direto nas abas, uma faixa a menos.
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                chave_modo(ui, estado);
+            });
         },
         |ui, estado| {
-            chave_modo(ui, estado);
-            ui.add_space(Espaco::E12);
             if estado.modo == Modo::Pessoal {
                 pessoal::corpo(ui, motor, sessao, &mut estado.pessoal);
                 return;

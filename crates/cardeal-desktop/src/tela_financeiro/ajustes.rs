@@ -44,8 +44,10 @@ pub(super) fn aceita_edicao(sessao: &Sessao, p: &ItemTituloEmAberto) -> bool {
     p.estado.aceita_baixa() && sessao.concede("financeiro.titulo.editar")
 }
 
-/// A linha da lista mostra "Excluir": a conta veio do financeiro e o usuário pode cancelá-la
-/// (sem baixa) ou excluí-la (com baixa). As que vêm de outro módulo se desfazem na origem.
+/// A conta veio do financeiro e o usuário pode cancelá-la (sem baixa) ou excluí-la (com
+/// baixa). As que vêm de outro módulo se desfazem na origem. (A lista não mostra mais
+/// "Excluir" na linha — fica no diálogo —, a regra segue coberta pelos testes.)
+#[cfg(test)]
 pub(super) fn aceita_exclusao(sessao: &Sessao, p: &ItemTituloEmAberto) -> bool {
     if !ORIGENS_DO_FINANCEIRO.contains(&p.origem_modulo.as_str())
         || !sessao.concede("financeiro.titulo.cancelar")

@@ -1655,6 +1655,63 @@ fn titulo_da_origem_encontra_o_titulo_vinculado_a_outro_modulo() {
     assert!(nada.is_none());
 }
 
+/// Pedido do usuário (2026-12-05): a OS faturada já nasce com a categoria "Receita de
+/// serviços", a venda e o PDV com "Venda de mercadorias"; a que vem escolhida fica, e conta a
+/// pagar de outro módulo não ganha categoria por adivinhação.
+#[test]
+fn receita_de_outro_modulo_sem_categoria_ganha_a_da_receita_que_ela_e() {
+    let (_dir, arm, empresa) = base();
+    let ctx_escrita = ContextoEscrita::novo(empresa, Id::novo(), Id::novo(), Id::novo());
+    let ids = arm
+        .escritor()
+        .executar(ctx_escrita, move |uow| {
+            mod_financeiro::semear_plano_gerencial(uow, empresa)
+                .map_err(|e| ErroArmazenamento::Sqlite(e.to_string()))?;
+            let mut ids = Vec::new();
+            for (especie, origem) in [
+                (EspecieTitulo::Receber, "os"),
+                (EspecieTitulo::Receber, "pdv"),
+                (EspecieTitulo::Receber, "vendas"),
+                (EspecieTitulo::Pagar, "compras"),
+            ] {
+                let tcp =
+                    ConstrutorTitulo::novo(empresa, especie, None, Dinheiro::reais(100), hoje())
+                        .origem(origem, Some(Id::novo()))
+                        .parcelas(1, hoje(), 0)
+                        .construir()
+                        .map_err(|e| ErroArmazenamento::Sqlite(e.to_string()))?;
+                RepositorioFinanceiro::novo(uow).inserir_titulo(&tcp)?;
+                ids.push(tcp.titulo.id);
+            }
+            Ok(ids)
+        })
+        .unwrap()
+        .valor;
+    let categoria_de = |titulo: Id| -> Option<String> {
+        arm.leitor()
+            .consultar(|c| {
+                c.query_row(
+                    "SELECT c.nome FROM financeiro_titulo t
+                     LEFT JOIN financeiro_categoria c ON c.id = t.categoria WHERE t.id = ?1",
+                    [titulo.em_bytes().as_slice()],
+                    |r| r.get::<_, Option<String>>(0),
+                )
+                .map_err(|e| ErroArmazenamento::Sqlite(e.to_string()))
+            })
+            .unwrap()
+    };
+    assert_eq!(categoria_de(ids[0]).as_deref(), Some("Receita de serviços"));
+    assert_eq!(
+        categoria_de(ids[1]).as_deref(),
+        Some("Venda de mercadorias")
+    );
+    assert_eq!(
+        categoria_de(ids[2]).as_deref(),
+        Some("Venda de mercadorias")
+    );
+    assert_eq!(categoria_de(ids[3]), None);
+}
+
 #[test]
 fn baixas_da_parcela_lista_o_historico_mais_recente_primeiro_e_marca_estorno() {
     let (_dir, arm, empresa) = base();

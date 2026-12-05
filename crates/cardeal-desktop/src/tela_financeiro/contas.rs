@@ -2,7 +2,6 @@
 
 use super::*;
 use cardeal_ui::atoms::Caixa;
-use cardeal_ui::molecules::{AcaoRegistro, AcoesRegistro};
 use cardeal_ui::organisms::RespostaGrade;
 
 /// O seletor de período das abas "A receber"/"A pagar" — presets de calendário + uma faixa
@@ -198,7 +197,7 @@ pub(super) fn lista(
     for &l in &logicas {
         colunas.push(match l {
             0 => ColunaGrade::nova(if a_receber { "Cliente" } else { "Favorecido" }).largura(170.0),
-            1 => ColunaGrade::nova("Categoria").largura(130.0),
+            1 => ColunaGrade::nova("Categoria").largura(160.0),
             2 => ColunaGrade::nova("Referente a").largura(200.0),
             4 => ColunaGrade::nova("Parc.").largura(52.0).numero(),
             5 => ColunaGrade::nova("Vencimento").largura(104.0),
@@ -207,10 +206,10 @@ pub(super) fn lista(
             _ => ColunaGrade::nova("Situação").largura(116.0),
         });
     }
-    // Receber/Pagar à mão em toda parcela em aberto; Editar · Excluir ao lado, como em toda
-    // listagem. Some no modo de seleção: ali o clique marca, não abre.
+    // Receber/Pagar à mão em toda parcela em aberto. Some no modo de seleção: ali o clique
+    // marca, não abre.
     if !selecionando {
-        colunas.push(ColunaGrade::nova("").largura(240.0));
+        colunas.push(ColunaGrade::nova("").largura(104.0));
     }
     let rotulo_baixa = if a_receber { "Receber" } else { "Pagar" };
     let visivel = |logica: usize| logicas.iter().position(|&l| l == logica);
@@ -219,9 +218,8 @@ pub(super) fn lista(
         .atual()
         .and_then(|(c, d)| visivel(c).map(|v| (v + desloc, d)));
     let mut marcada_na_caixa = None;
-    let mut acao_clicada: Option<(usize, Option<SecaoAjuste>)> = None;
+    let mut acao_clicada: Option<usize> = None;
     let resposta = Grade::nova(colunas)
-        .com_acoes()
         .ordenacao(ordem_visivel)
         .vazio("Nenhuma parcela para essa busca.")
         .mostrar(ui, indices.len(), |i, row| {
@@ -287,35 +285,14 @@ pub(super) fn lista(
             }
             if !selecionando {
                 row.col(|ui| {
-                    ui.horizontal(|ui| {
-                        if p.estado.aceita_baixa()
-                            && ui
-                                .add(
-                                    Botao::secundario(rotulo_baixa)
-                                        .tom(if a_receber {
-                                            Tom::Positivo
-                                        } else {
-                                            Tom::Negativo
-                                        })
-                                        .pequeno(),
-                                )
-                                .clicked()
-                        {
-                            acao_clicada = Some((i, None));
-                        }
-                        let acao = AcoesRegistro::novo()
-                            .editar(aceita_edicao(sessao, p))
-                            .excluir(aceita_exclusao(sessao, p))
-                            .mostrar(ui);
-                        // Só sobrescreve na linha clicada (o closure roda para todas).
-                        if let Some(a) = acao {
-                            let secao = match a {
-                                AcaoRegistro::Editar => SecaoAjuste::Editar,
-                                AcaoRegistro::Excluir => SecaoAjuste::Cancelar,
-                            };
-                            acao_clicada = Some((i, Some(secao)));
-                        }
-                    });
+                    // Um botão neutro só: a fileira de links coloridos (Pagar · Editar ·
+                    // Excluir) em toda linha pesava a tela. Editar e excluir ficam no diálogo
+                    // que o clique na linha abre.
+                    if p.estado.aceita_baixa()
+                        && ui.add(Botao::secundario(rotulo_baixa).pequeno()).clicked()
+                    {
+                        acao_clicada = Some(i);
+                    }
                 });
             }
         });
@@ -354,8 +331,8 @@ pub(super) fn lista(
         }
         return;
     }
-    if let Some((i, secao)) = acao_clicada {
-        estado.dlg = Dlg::da_parcela(&estado.parcelas[indices[i]], secao);
+    if let Some(i) = acao_clicada {
+        estado.dlg = Dlg::da_parcela(&estado.parcelas[indices[i]], None);
         return;
     }
     if let Some(i) = resposta.linha_clicada {

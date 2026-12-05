@@ -429,7 +429,29 @@ const MIGRACOES: &[Migracao] = &[
         sql: SQL_ORCAMENTO_PELO_CAIXA,
         tipo: TipoMigracao::Esquema,
     },
+    Migracao {
+        versao: 17,
+        nome: "financeiro_categoria_das_receitas_de_origem",
+        sql: SQL_CATEGORIA_DAS_RECEITAS,
+        tipo: TipoMigracao::Dados,
+    },
 ];
+
+/// v17: as contas a receber que nasceram de uma OS, de um pedido ou do PDV sem categoria ganham
+/// a da receita que elas são (`repositorio::categoria_padrao_da_origem`, o mesmo critério dos
+/// títulos novos): OS → a categoria ligada à conta de receita de serviços; venda e PDV → à de
+/// vendas. Empresa sem essa categoria fica como estava.
+const SQL_CATEGORIA_DAS_RECEITAS: &str = "
+UPDATE financeiro_titulo SET categoria = (
+    SELECT c.id FROM financeiro_categoria c JOIN razao_conta r ON r.id = c.conta
+    WHERE c.empresa = financeiro_titulo.empresa AND c.ativa = 1
+      AND (c.especie = 'Receber' OR c.especie IS NULL)
+      AND r.ativa = 1 AND r.tipo = 'Analitica'
+      AND r.papel_padrao = CASE financeiro_titulo.origem_modulo
+                               WHEN 'os' THEN 'ReceitaServicos' ELSE 'ReceitaVendas' END
+    ORDER BY LENGTH(r.codigo), r.codigo, c.nome LIMIT 1)
+WHERE categoria IS NULL AND especie = 'Receber' AND origem_modulo IN ('os', 'vendas', 'pdv');
+";
 
 /// v15: o Portal do Contador (`contador.rs`) — o código de cada conta no sistema do contador
 /// (DE/PARA) e os apontamentos entre o contador e a empresa (competência em AAAAMM).

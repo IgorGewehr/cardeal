@@ -52,6 +52,41 @@ fn versao_i64(v: Versao) -> i64 {
     i64::try_from(v.numero()).unwrap_or(i64::MAX)
 }
 
+/// A categoria de uma conta a receber que veio de outro módulo sem categoria: OS → a ligada à
+/// conta de receita de serviços; pedido de venda e PDV → à de vendas (a da conta mais rasa do
+/// papel, a do plano base). Sem uma assim, `None`. A migração v17 aplica o mesmo critério aos
+/// títulos antigos.
+///
+/// # Errors
+/// [`cardeal_kernel::CodigoErro::FALHA_INTERNA`] em erro do SQLite.
+pub(crate) fn categoria_padrao_da_origem(
+    conn: &Connection,
+    empresa: Id,
+    especie: EspecieTitulo,
+    origem: &str,
+) -> Resultado<Option<Id>> {
+    if especie != EspecieTitulo::Receber {
+        return Ok(None);
+    }
+    let papel = match origem {
+        "os" => "ReceitaServicos",
+        "vendas" | "pdv" => "ReceitaVendas",
+        _ => return Ok(None),
+    };
+    conn.query_row(
+        "SELECT c.id FROM financeiro_categoria c JOIN razao_conta r ON r.id = c.conta
+         WHERE c.empresa = ?1 AND c.ativa = 1
+           AND (c.especie = 'Receber' OR c.especie IS NULL)
+           AND r.ativa = 1 AND r.tipo = 'Analitica' AND r.papel_padrao = ?2
+         ORDER BY LENGTH(r.codigo), r.codigo, c.nome LIMIT 1",
+        params![blob(empresa), papel],
+        |r| r.get::<_, Vec<u8>>(0),
+    )
+    .optional()
+    .map(|o| o.map(id_de))
+    .map_err(persist)
+}
+
 pub(crate) fn especie_txt(e: EspecieTitulo) -> &'static str {
     match e {
         EspecieTitulo::Receber => "Receber",
@@ -300,6 +335,14 @@ impl<'a, 'b> RepositorioFinanceiro<'a, 'b> {
     pub fn inserir_titulo(&mut self, tcp: &TituloComParcelas) -> Resultado<()> {
         let t = &tcp.titulo;
         let (cp_tipo, cp_id) = contraparte_split_opt(t.contraparte);
+        // Conta a receber de uma OS, de um pedido ou do PDV sem categoria escolhida ganha a da
+        // receita que ela é — só para relatório: a contabilização já foi resolvida pelo papel.
+        let categoria = match t.categoria {
+            Some(c) => Some(c),
+            None => {
+                categoria_padrao_da_origem(self.conn(), t.empresa, t.especie, &t.origem_modulo)?
+            }
+        };
         self.conn()
             .execute(
                 "INSERT INTO financeiro_titulo
@@ -319,7 +362,7 @@ impl<'a, 'b> RepositorioFinanceiro<'a, 'b> {
                     t.valor_original.em_centavos(),
                     forma_txt(t.forma_cobranca),
                     blob_opt(t.centro_custo),
-                    blob_opt(t.categoria),
+                    blob_opt(categoria),
                     t.observacao,
                     versao_i64(t.versao),
                     self.uow.agora().em_micros(),
