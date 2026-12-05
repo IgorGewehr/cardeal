@@ -199,10 +199,16 @@ pub fn iniciar(base: PathBuf, dados: PathBuf) {
 
 /// Salva uma cópia da chave do cofre em `destino` (guarde longe da pasta de backup).
 ///
+/// A cópia sai em texto: no Windows o `cofre.chave` da pasta de dados é protegido pelo DPAPI
+/// e só abre neste usuário e computador; a cópia é o que restaura o cofre noutra máquina
+/// (colocada de volta na pasta de dados, ela é protegida de novo na abertura).
+///
 /// # Errors
-/// A chave não existe (a chave vem da variável de ambiente) ou a cópia falhou.
+/// A chave não existe (a chave vem da variável de ambiente), não abre ou a gravação falhou.
 pub fn salvar_chave_do_cofre(dados: &Path, destino: &Path) -> std::io::Result<()> {
-    std::fs::copy(dados.join("cofre.chave"), destino).map(|_| ())
+    let hex = cardeal_storage::Cofre::chave_em_texto(&dados.join("cofre.chave"))
+        .map_err(|e| std::io::Error::other(e.to_string()))?;
+    std::fs::write(destino, format!("{hex}\n"))
 }
 
 /// Uma cópia que dá para restaurar.

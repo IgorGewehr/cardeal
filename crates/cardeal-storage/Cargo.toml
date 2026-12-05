@@ -25,6 +25,10 @@ zeroize.workspace = true
 aes-gcm.workspace = true
 zstd.workspace = true
 
+# A proteção da chave do cofre pelo DPAPI (`cofre::protecao`).
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true
+
 [dev-dependencies]
 tempfile.workspace = true
 proptest.workspace = true

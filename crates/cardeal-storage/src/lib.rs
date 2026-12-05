@@ -31,7 +31,8 @@
 //! timeout por tarefa. `cardeal-ledger` ainda precisa implementar `PortaRazao` sobre a
 //! [`UnidadeDeTrabalho`] (hoje o adaptador SQLite do Razão não existe).
 
-#![forbid(unsafe_code)]
+// `deny`, não `forbid`: o único `unsafe` é a FFI do DPAPI em `cofre::protecao::dpapi`.
+#![deny(unsafe_code)]
 #![warn(missing_docs, clippy::pedantic)]
 #![allow(clippy::module_name_repetitions, clippy::must_use_candidate)]
 #![allow(clippy::result_large_err)]

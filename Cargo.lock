@@ -1077,6 +1077,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.20",
  "tracing",
+ "windows-sys 0.61.2",
  "zeroize",
  "zstd",
 ]
