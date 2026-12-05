@@ -1,5 +1,5 @@
-//! Escolhe **quais itens** da nota levam o frete, o seguro e as outras despesas — pedido do
-//! usuário (2026-11-07): numa compra de 10 itens em que o frete só faz sentido sobre 5 (as
+//! Escolhe **quais itens** da nota levam o frete, o seguro e as outras despesas: numa compra de 10
+//! itens em que o frete só faz sentido sobre 5 (as
 //! peças daquela OS, por exemplo), o rateio vai só para esses 5, na base das preferências
 //! (valor ou quantidade); os outros ficam com rateio zero. O custo final de cada item — e,
 //! depois da entrada, o custo médio do estoque e o custo da peça na OS — já sai com isso.

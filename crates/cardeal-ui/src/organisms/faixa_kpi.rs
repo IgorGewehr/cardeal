@@ -1,11 +1,8 @@
 //! Camada 3 (organisms) — `FaixaKpi`: uma fileira de [`CartaoKpi`](crate::molecules::CartaoKpi)
 //! em largura igual, com o espaçamento padrão entre eles.
 //!
-//! Nasce da revisão de UI/UX de 2026-09-11: várias telas de listagem já calculam (ou podiam
-//! calcular de graça, a partir da própria lista carregada) um agregado que hoje só aparece
-//! perdido numa tabela — total de OS em aberto, valor parado, contagem de clientes. Isso
-//! também usa a largura da tela que as capturas de tela mostraram sobrando em branco acima
-//! da lista.
+//! Fica acima da lista e mostra os agregados que a própria lista carregada já dá: OS em aberto,
+//! valor parado, contagem de clientes.
 
 use egui::Ui;
 

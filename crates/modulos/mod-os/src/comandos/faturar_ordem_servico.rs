@@ -66,8 +66,8 @@ pub struct FaturarOrdemServico {
     pub primeiro_vencimento: Data,
     /// Dias entre parcelas consecutivas — ignorado quando `parcelas == 1`.
     pub intervalo_dias: i32,
-    /// Quando `Some`, a baixa é dada na mesma transação, pelo valor cheio da OS — pedido
-    /// explícito do usuário (2026-09-15): "ao faturar ele pede o método de pagamento". Força
+    /// Quando `Some`, a baixa é dada na mesma transação, pelo valor cheio da OS: "ao faturar ele
+    /// pede o método de pagamento". Força
     /// 1 parcela à vista — `parcelas`/`primeiro_vencimento`/`intervalo_dias` são ignorados
     /// nesse caso (pago agora e parcelado são conceitos incompatíveis). Ignorado (sem baixa)
     /// quando `valor_total` é zero — nada para baixar.

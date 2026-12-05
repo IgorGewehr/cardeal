@@ -69,7 +69,8 @@ impl ItemTituloEmAberto {
 }
 
 /// As parcelas em aberto (`Aberta`/`Parcial`) de uma espécie, por vencimento. Sem cursor real
-/// ainda (`docs/09-protocolo-api.md` §5 previa `Pagina<T>`) — sem corte silencioso — teto de segurança `cardeal_modkit::TETO_LISTA_COMPLETA` (a lista paginada para a rede é a `.v2`) é
+/// ainda (`docs/09-protocolo-api.md` §5 previa `Pagina<T>`) — sem corte silencioso — teto de
+/// segurança `cardeal_modkit::TETO_LISTA_COMPLETA` (a lista paginada para a rede é a `.v2`) é
 /// suficiente para o volume de uma PME e evita construir paginação por chave antes de haver
 /// um caso de uso que precise dela.
 ///
@@ -887,8 +888,8 @@ pub struct ItemMovimentoDisponivel {
     /// (`docs/contratos-internos.md` §7 regra 2).
     pub origem_id: Option<Id>,
     /// A descrição do título a pagar/receber que esta baixa quitou — o mesmo texto da coluna
-    /// "Descrição" de A pagar/A receber. O fluxo de caixa usa este nome (pedido do usuário,
-    /// 2026-11-07: o fluxo é só o que a pagar/a receber já realizou, com o mesmo nome).
+    /// "Descrição" de A pagar/A receber. O fluxo de caixa usa este nome (o fluxo é só o que a
+    /// pagar/a receber já realizou, com o mesmo nome).
     /// `None` sem título por trás ou sem descrição.
     #[serde(default)]
     pub descricao_titulo: Option<String>,

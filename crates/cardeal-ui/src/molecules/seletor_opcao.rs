@@ -8,8 +8,7 @@
 //! Com mais de [`LIMIAR_BUSCA`] opções, o painel abre com uma **caixa de busca já focada**:
 //! digitar "a" deixa só o que começa com "a", "as" só o que começa com "as" (sem acento nem
 //! caixa); depois vêm as opções em que alguma palavra começa assim. Setas escolhem, Enter
-//! confirma. Pedido do usuário em 2026-11-06: o filtro de categoria do Financeiro, com as
-//! dezenas de contas da gestão financeira, virava caça-palavras.
+//! confirma. É o caso do filtro de categoria do Financeiro, com dezenas de contas.
 //!
 //! O botão e o painel são desenhados aqui, não pelo `egui::ComboBox`: o do egui fecha em
 //! qualquer clique — inclusive na própria caixa de busca. O desenho do botão segue o dele

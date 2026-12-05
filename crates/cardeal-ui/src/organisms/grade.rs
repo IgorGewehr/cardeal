@@ -6,18 +6,11 @@
 //! Construída sobre `egui_extras::TableBuilder` (virtualização já resolvida lá) com a
 //! aparência do design system por cima.
 //!
-//! **Revisão de 2026-09-11** (evidência: capturas de tela reais do usuário mostrando a
-//! tabela de OS com 4 colunas finas ocupando uma fração da janela 1920×1080, o resto em
-//! branco): a coluna sem largura explícita usava `Column::auto()`, que dimensiona **só**
-//! pelo conteúdo — nenhuma coluna reivindicava o espaço sobrando, então a tabela inteira
-//! ficava estreita mesmo com a janela grande. Trocado por `Column::remainder()` (com um
-//! mínimo), que consome o restante da largura disponível — exatamente o que uma coluna como
-//! "Equipamento"/"Nome"/"Descrição" deveria fazer. Ganhou também: fundo diferenciado + linha
-//! divisória sob o cabeçalho (antes tinha o mesmo peso visual do corpo), zebra sutil entre
-//! linhas (`faint_bg_color`, já mapeado para `superficie_2` em `instalar_estilo`), moldura
-//! com borda arredondada (a tabela não flutuava mais solta contra o fundo da tela) e
-//! alinhamento à direita configurável por coluna (`ColunaGrade::numero`) para número/dinheiro
-//! não ficarem colados à esquerda do texto.
+//! A coluna sem largura explícita usa `Column::remainder()` (com um mínimo), não
+//! `Column::auto()`: com `auto` nenhuma coluna ocupa o espaço que sobra e a tabela fica
+//! estreita numa janela grande. O cabeçalho tem fundo próprio e linha divisória, as linhas têm
+//! zebra sutil (`faint_bg_color` = `superficie_2`), a grade tem moldura com cantos
+//! arredondados, e número/dinheiro alinham à direita (`ColunaGrade::numero`).
 
 use egui::{CursorIcon, Response, Rounding, Sense, Stroke, Ui};
 use egui_extras::{Column, TableBuilder};
@@ -25,8 +18,7 @@ use egui_extras::{Column, TableBuilder};
 use crate::atoms::Rotulo;
 use crate::tokens::{ativar, AlturaLinha, Espaco, Mov, Raio, TemaUi};
 
-/// Altura do cabeçalho da grade — acompanha a escala tipográfica atual (era 28px fixo,
-/// pequeno demais para o `RotuloCampo` maior da revisão de 2026-09-11).
+/// Altura do cabeçalho da grade — acompanha a escala tipográfica (o `RotuloCampo`).
 const ALTURA_CABECALHO: f32 = 40.0;
 
 /// Quantas linhas de esqueleto a grade mostra enquanto carrega.
@@ -371,9 +363,7 @@ impl Grade {
     ) -> RespostaGrade {
         let cores = ui.cores();
 
-        // Moldura: a grade ganha borda + cantos arredondados próprios (antes flutuava solta
-        // contra o fundo da tela, sem nenhum limite visual — uma das duas queixas mais
-        // graves das capturas de tela de 2026-09-11).
+        // Moldura: borda e cantos arredondados, para a grade não flutuar solta no fundo.
         egui::Frame::none()
             .fill(cores.superficie)
             .stroke(Stroke::new(1.0_f32, cores.borda))

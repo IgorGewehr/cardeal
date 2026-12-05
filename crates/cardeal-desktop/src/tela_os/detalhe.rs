@@ -24,7 +24,7 @@ pub(super) fn dialogo_detalhe(
     let (selo, tom) = estado_etiqueta(os.estado);
     let proximo = proximo_passo(&detalhe);
 
-    // Dialog centrado, deitado e de altura fixa (pedido do usuário, 2026-11-07: a gaveta
+    // Dialog centrado, deitado e de altura fixa (a gaveta
     // lateral apertava tudo numa coluna estreita). À esquerda o contexto, à direita o trabalho.
     let fechar = Dialogo::nova(titulo)
         .descricao(descricao)
@@ -44,7 +44,7 @@ pub(super) fn dialogo_detalhe(
             |ui, estado| {
                 // Um botão principal só: o próximo passo do fluxo (o rodapé desenha da
                 // direita para a esquerda, então ele fica no canto). Faturar continua
-                // disponível desde a abertura (pedido do usuário, 2026-09-15), mas como
+                // disponível desde a abertura, mas como
                 // secundário quando não é o passo natural.
                 if let Some(passo) = &proximo {
                     if ui.add(Botao::primario(passo.rotulo())).clicked() {

@@ -10,8 +10,7 @@ use egui::{Color32, Response, Ui, Vec2, Widget};
 use crate::tokens::{ativar, lerp_cor, Mov, Papel, Raio, TemaUi};
 
 /// A margem interna padrão de um campo (`TextEdit`, seletor) — o `frame_rect` do egui é o
-/// `rect` da resposta expandido por esta margem. Aumentada em 2026-09-11 (era `(10.0, 8.0)`)
-/// junto da escala tipográfica — campo e dropdown ganham a mesma altura de toque confortável.
+/// `rect` da resposta expandido por esta margem. Campo e dropdown têm a mesma altura de toque.
 pub(crate) const MARGEM_CAMPO: Vec2 = Vec2::new(12.0, 10.0);
 
 /// A altura de um campo de uma linha (o `TextEdit` com [`MARGEM_CAMPO`]). Os seletores usam a

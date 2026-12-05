@@ -166,7 +166,8 @@ pub fn laudo_mais_recente(
 
 /// As ordens ainda não finalizadas (nem faturadas, canceladas ou reprovadas) — o que sustenta
 /// a lista principal da tela de OS. Sem cursor real ainda, mesma decisão do financeiro
-/// (`docs/09-protocolo-api.md` §5): sem corte silencioso — teto de segurança `cardeal_modkit::TETO_LISTA_COMPLETA` (a lista paginada para a rede é a `.v2`) para uma PME.
+/// (`docs/09-protocolo-api.md` §5): sem corte silencioso — teto de segurança
+/// `cardeal_modkit::TETO_LISTA_COMPLETA` (a lista paginada para a rede é a `.v2`) para uma PME.
 ///
 /// # Errors
 /// [`cardeal_kernel::CodigoErro::FALHA_INTERNA`] em erro do SQLite.
@@ -276,7 +277,7 @@ impl Consulta for OrdensEmAberto {
 
 /// Todas as ordens de serviço da empresa, em **qualquer** estado — inclusive `Faturada`,
 /// `Cancelada` e `Reprovada`, que `OrdensEmAberto` propositalmente esconde (é a fila de
-/// trabalho ativa, não o histórico). Pedido explícito do usuário (2026-09-14): depois de
+/// trabalho ativa, não o histórico). Depois de
 /// faturar, a OS "sumia" da tela porque só existia a visão de fila ativa — o balcão precisa
 /// conseguir ver/filtrar/ordenar por qualquer status, inclusive os finalizados.
 ///
@@ -340,7 +341,8 @@ impl FiltroEstadoOs {
 /// de 500, então a OS nº 37 sumia da busca depois de alguns meses de uso) e filtrar na tela.
 ///
 /// O termo casa com o número (prefixo; `#12` = só número), o aparelho e o defeito relatado,
-/// ignorando acento e caixa e por palavras ("tela samsung" acha "Samsung A52 — tela"). O nome do cliente mora
+/// ignorando acento e caixa e por palavras ("tela samsung" acha "Samsung A52 — tela"). O nome do
+/// cliente mora
 /// em `mod-clientes`, que esta consulta não lê: quem chama resolve o termo contra o próprio
 /// catálogo de clientes e manda os ids em `clientes`.
 #[derive(Debug, Clone, Serialize, Deserialize)]

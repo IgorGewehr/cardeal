@@ -167,7 +167,7 @@ fn main() -> eframe::Result<()> {
             .with_transparent(true),
         ..eframe::NativeOptions::default()
     };
-    // Windows: Vulkan ou DirectX 12, nunca o OpenGL. Achado de 2026-11-06 num notebook com Intel
+    // Windows: Vulkan ou DirectX 12, nunca o OpenGL. Num notebook com Intel
     // UHD 630 (driver OpenGL de 2019) e NVIDIA: o wgpu, ao procurar placas, inicializa também o
     // OpenGL, e o `ig9icd64.dll` da Intel derruba o app na partida (0xC0000005) — antes de
     // qualquer tela. `WGPU_BACKEND` continua valendo para forçar outro numa máquina específica.

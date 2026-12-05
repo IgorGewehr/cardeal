@@ -1,7 +1,7 @@
 //! O meio de pagamento escolhido numa baixa — decide se o dinheiro cai no Caixa físico ou na
 //! conta bancária.
 //!
-//! Pedido explícito do usuário (2026-09-15): "se for dinheiro cai na conta caixa, se não cai
+//! A regra: "se for dinheiro cai na conta caixa, se não cai
 //! na conta bancária". Pix e cartão são tratados igual de propósito — o app não modela o
 //! "valores em trânsito" do Pix nem o prazo de compensação da adquirente de cartão; a baixa
 //! só acontece quando o dinheiro já está confirmado (baixa é sempre sobre dinheiro que já

@@ -1,4 +1,4 @@
-//! **Custos internos da OS** — pedido do usuário (2026-11-26): o que a OS custou e o cliente
+//! **Custos internos da OS**: o que a OS custou e o cliente
 //! não vê (deslocamento, motoboy, serviço terceirizado, material de consumo, uma taxa), lançado
 //! na OS para o lucro do mês sair certo. Assim como o custo da peça, **nunca** aparece no que
 //! vai para o cliente (PDF da OS, orçamento, nota fiscal): fica numa tabela à parte

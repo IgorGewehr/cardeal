@@ -1,4 +1,4 @@
-//! Define (ou corrige) o preço de uma peça já na OS — pedido do usuário (2026-11-07): a peça
+//! Define (ou corrige) o preço de uma peça já na OS: a peça
 //! entra na OS sem preço quando ainda não se sabe quanto vai custar (encomendada, sem
 //! orçamento do fornecedor); quando o preço chega, ele se define aqui e o total da OS acompanha.
 

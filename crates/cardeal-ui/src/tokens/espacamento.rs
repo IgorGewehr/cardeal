@@ -42,17 +42,14 @@ impl Raio {
 }
 
 /// Altura de linha de grade — configurável pelo usuário (`docs/12-ui-ux.md` §4).
-///
-/// Aumentada em 2026-09-11 (revisão de UI/UX — linhas de tabela densas demais para o
-/// tamanho real da janela); valores antigos entre parênteses.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub enum AlturaLinha {
-    /// 32px (era 28px).
+    /// 32px.
     Compacta,
-    /// 38px — padrão (era 32px).
+    /// 38px — padrão.
     #[default]
     Confortavel,
-    /// 44px, para telas de toque (PDV) (era 36px).
+    /// 44px, para telas de toque (PDV).
     Toque,
 }
 

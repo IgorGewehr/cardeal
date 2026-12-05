@@ -12,16 +12,13 @@
 //! seção "Notas que chegaram pela SEFAZ" mostra a última busca e as que pedem atenção (à espera
 //! da SEFAZ liberar a nota completa, as que não importaram, as ignoradas e por quê).
 //!
-//! Três abas (2026-10-31): **Notas de entrada**, **Pedidos** (`pedidos`: o pedido de compra,
+//! Três abas: **Notas de entrada**, **Pedidos** (`pedidos`: o pedido de compra,
 //! aprovado, mandado ao fornecedor e recebido pelas notas) e **Cotações** (`cotacoes`: as
 //! propostas de vários fornecedores lado a lado, decididas item a item). A nota ligada a um
 //! pedido mostra na conferência o que veio contra o que se pediu (`conferencia_pedido`).
 //!
-//! Revisão de 2026-09-13 (mesma rodada de modernização de estoque/clientes/OS/financeiro):
-//! busca + ordenação por coluna na lista, `Etiqueta` colorida por estado (nota e casamento de
-//! item), diálogo de conferência decoupled do índice da lista (guarda a nota aberta por valor,
-//! não por posição — evita apontar pra nota errada se a grade for reordenada com o diálogo
-//! aberto, mesmo padrão que `tela_os.rs` já usa para `Dlg::Detalhe`).
+//! O diálogo de conferência guarda a nota aberta por valor, não pela posição na lista: reordenar
+//! a grade com o diálogo aberto não troca a nota (o mesmo padrão do detalhe da OS).
 
 use std::collections::HashMap;
 
@@ -530,7 +527,7 @@ fn cabecalho_notas(
 }
 
 /// Abre o seletor de arquivo do sistema (multi-seleção) e importa cada `.xml` escolhido —
-/// pedido explícito do usuário (2026-09-15): a entrega de um fornecedor quase sempre traz
+/// a entrega de um fornecedor quase sempre traz
 /// mais de uma nota, e repetir "escolher arquivo → conferir → fechar" uma vez por XML era a
 /// burocracia que sobrava na importação. `importar_varios_xml` faz o trabalho de verdade.
 fn importar_xml(

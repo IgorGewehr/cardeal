@@ -25,36 +25,15 @@
 //!   cobrança**: uma OS de garantia/cortesia (`valor_total == 0`) não gera título, e se
 //!   também não houve custo de peça, não gera lançamento nenhum.
 //!
-//! **Pedido explícito do usuário (2026-09-11):** na abertura de OS, o nome do cliente e o
-//! `defeito_relatado` (o que o cliente relatou querer resolver, capturado na recepção) são
-//! obrigatórios. `LaudoTecnico::descricao_problema` foi deliberadamente **mantido como está**
-//! (não removido/renomeado): a parte técnica (`docs/modulos/os.md` §14 e adiante) que consome
-//! `RegistrarLaudo`/`LaudoTecnico` está fora do escopo desta sessão, e o campo não causa dano
-//! — só deixa de ser a fonte de verdade do relato do cliente, que agora é
-//! `OrdemServico::defeito_relatado`. [`EditarDadosDaOrdem`] corrige/complementa `equipamento`
-//! e `defeito_relatado` depois da abertura, em qualquer estado não-terminal.
+//! Na abertura, o cliente, o aparelho (`equipamento`) e o `defeito_relatado` (o que o cliente
+//! relatou, capturado na recepção) são obrigatórios; [`EditarDadosDaOrdem`] corrige os dois
+//! últimos em qualquer estado não terminal. O relato do cliente mora em
+//! `OrdemServico::defeito_relatado`; `LaudoTecnico::descricao_problema` é a parte técnica.
 //!
-//! **Revisão (2026-09-14):** `equipamento` (o aparelho trazido para reparo) virou
-//! **obrigatório** de novo — o balcão relatou confundir o rótulo "Equipamento (opcional)" com
-//! "equipamento usado no reparo" e abrir OS sem registrar de qual aparelho se tratava
-//! ([`ErroOs::EquipamentoVazio`](crate::erros::ErroOs::EquipamentoVazio)). A UI de abertura
-//! também renomeou o campo para "Aparelho" para deixar isso claro; continua editável depois
-//! via [`EditarDadosDaOrdem`].
-//!
-//! Auditoria de produção (2026-09-06) encontrou e corrigiu três lacunas reais: um reparo em
-//! garantia (itens a custo zero) não conseguia sair de `AguardandoAprovacao` porque
-//! `enviar_para_aprovacao` exigia `valor_total > 0` — agora exige só ter algum item
-//! ([`OrdemServico::itens_orcamento`]); não havia como corrigir um item de orçamento digitado
-//! errado sem cancelar a OS inteira ([`RemoverItemOrcamento`], novo); e um laudo não podia
-//! ser corrigido depois de registrado (`RegistrarLaudo` agora aceita ser chamado de novo
-//! enquanto `EmDiagnostico`, sobrescrevendo o texto).
-//!
-//! ## O que falta (ver `docs/17-roadmap.md`, Fase 1)
-//!
-//! `AcionarGarantia`/`Reincidencia` (por isso `ItemPeca::coberto_garantia` nunca é ligado
-//! nesta versão — sempre `false`), o vínculo com `agenda.CriarCompromisso` (módulo `agenda`
-//! ainda não existe), e as **consultas** paginadas (`OrdensAbertas`,
-//! `OrdensAguardandoAprovacao`, `HistoricoDoEquipamento`, `TaxaDeReincidencia`).
+//! Um reparo em garantia (itens a custo zero) vai para aprovação só por ter itens
+//! ([`OrdemServico::itens_orcamento`]); item de orçamento errado sai por
+//! [`RemoverItemOrcamento`]; o laudo pode ser registrado de novo enquanto `EmDiagnostico`.
+//! A garantia da OS faturada está em [`garantia`].
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs, clippy::pedantic)]

@@ -3,11 +3,8 @@
 //! [`crate::molecules::SeletorOpcao`] nos pontos em que a lista é grande demais para rolar
 //! num combo (cliente da OS, peça do orçamento): digitar filtra, clicar seleciona.
 //!
-//! Nasce da revisão de UI/UX de 2026-09-13 (abertura de OS e aplicação de peça): o backend de
-//! estoque está ganhando, em paralelo, um código curto de rastreabilidade escrito num post-it
-//! físico (`docs/modulos/estoque.md`) — quando esse campo existir, a tela só precisa somar o
-//! código ao texto comparado em [`OpcaoBusca::subtitulo`]/no filtro; o componente em si (texto
-//! → lista clicável) já fica pronto para esse uso hoje, buscando por nome.
+//! Para buscar também por outro texto (o código curto do post-it de uma peça, por exemplo), a
+//! tela o põe em [`OpcaoBusca::subtitulo`], que entra no filtro.
 //!
 //! Componente controlado, no mesmo espírito de [`SeletorOpcao`]: a tela guarda `busca` e
 //! `selecionado`, o componente só lê/escreve os dois.

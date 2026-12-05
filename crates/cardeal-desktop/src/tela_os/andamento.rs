@@ -36,8 +36,8 @@ pub(super) fn tem_itens(detalhe: &DetalheOrdem) -> bool {
     !detalhe.itens_peca.is_empty() || !detalhe.itens_mao_de_obra.is_empty()
 }
 
-/// O passo natural a partir do estado atual, se houver um. No balcão (pedido do usuário,
-/// 2026-11-07) o cliente aprova o pré-orçamento na hora: de aberta/em diagnóstico com algo
+/// O passo natural a partir do estado atual, se houver um. No balcão o cliente aprova o
+/// pré-orçamento na hora: de aberta/em diagnóstico com algo
 /// orçado, o passo é **iniciar o serviço** — o orçamento formal fica como alternativa.
 /// Aberta sem nada orçado não tem passo: falta diagnosticar e orçar.
 pub(super) fn proximo_passo(detalhe: &DetalheOrdem) -> Option<ProximoPasso> {

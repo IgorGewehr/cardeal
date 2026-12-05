@@ -33,14 +33,12 @@
 //! dependente chamar direto, na própria transação — mesmo padrão de
 //! `mod_financeiro::lancar_titulo_comum`.
 //!
-//! **Pedido do usuário (2026-09-11):** cadastro técnico de peça de microeletrônica —
-//! [`Produto`] ganhou sete campos opcionais agrupados em [`DetalhesTecnicos`] (fabricante,
-//! MPN/`codigo_fabricante`, categoria técnica, especificação/datasheet-resumo,
-//! compatibilidade, garantia do fornecedor em dias, localização física) via
-//! [`Produto::com_detalhes_tecnicos`] — nome/preço continuam sendo o único essencial do
-//! cadastro rápido. `CriarProduto` aceita `detalhes_tecnicos` opcional na criação;
-//! **[`EditarDetalhesTecnicosProduto`]** (novo) edita depois, sem tocar nome/NCM/código de
-//! barras (que continuam sem comando de edição nesta fatia).
+//! Cadastro técnico de peça de microeletrônica: [`DetalhesTecnicos`] agrupa sete campos
+//! opcionais (fabricante, MPN/`codigo_fabricante`, categoria técnica, especificação,
+//! compatibilidade, garantia do fornecedor em dias, localização física), via
+//! [`Produto::com_detalhes_tecnicos`]; nome e preço continuam o único essencial do cadastro
+//! rápido. `CriarProduto` aceita os detalhes na criação e [`EditarDetalhesTecnicosProduto`]
+//! os edita depois.
 //!
 //! ## O que falta (ver `docs/17-roadmap.md`, Fase 2)
 //!

@@ -85,7 +85,7 @@ impl EstadoOs {
     /// enviar para aprovação** — não inclui `Concluida`: usado só por
     /// [`OrdemServico::enviar_para_aprovacao`]. `adicionar_ao_orcamento`/
     /// `remover_do_orcamento` têm sua própria checagem, mais ampla, que também aceita
-    /// `Concluida` (ver [`OrdemServico::aceita_ajuste_de_itens`]).
+    /// `Concluida` (ver [`EstadoOs::aceita_ajuste_de_itens`]).
     #[must_use]
     pub const fn aceita_edicao_de_orcamento(self) -> bool {
         matches!(self, Self::Aberta | Self::EmDiagnostico)
@@ -357,7 +357,7 @@ impl OrdemServico {
 
     /// Remove um item do orçamento — corrige um item digitado errado sem precisar cancelar
     /// a OS inteira. Aceita os mesmos estados de incluir item: `Aberta`/`EmDiagnostico`,
-    /// `EmExecucao` (pedido do usuário, 2026-12-02: um serviço lançado errado durante a
+    /// `EmExecucao` (um serviço lançado errado durante a
     /// execução se corrige ali mesmo) e `Concluida` (inclusive numa OS desfaturada de volta a
     /// este estado — ver [`OrdemServico::desfaturar`]). Aguardando aprovação, aprovada ou
     /// terminada, a correção é uma nova negociação com o cliente, não uma edição silenciosa.
@@ -461,7 +461,7 @@ impl OrdemServico {
     /// Fatura: de **qualquer estado não-terminal** → `Faturada` (terminal), não só
     /// `Concluida`.
     ///
-    /// Pedido explícito do usuário (2026-09-15): laudo → orçamento → aprovação → execução →
+    /// Laudo → orçamento → aprovação → execução →
     /// conclusão são passos **opcionais** do trâmite técnico, não um portão que bloqueia o
     /// faturamento — o balcão precisa poder faturar assim que a OS abre, quando o serviço não
     /// precisa de todo o trâmite formal (um conserto rápido, cobrado na hora). `valor_total`
@@ -513,7 +513,7 @@ impl OrdemServico {
     }
 
     /// Desfatura: `Faturada` → `Concluida`. Devolve a OS a um estado que aceita ajuste de
-    /// itens/valores ([`Self::aceita_ajuste_de_itens`]) sem repetir o trâmite técnico
+    /// itens/valores ([`EstadoOs::aceita_ajuste_de_itens`]) sem repetir o trâmite técnico
     /// inteiro (laudo/aprovação/execução) — `faturar` aceita faturar de qualquer estado
     /// não-terminal, então `Concluida` é o pouso genérico de "pronta para faturar de novo",
     /// independente de qual estado ela tinha antes de faturar. Quem chama
@@ -720,7 +720,7 @@ mod testes {
 
     #[test]
     fn faturar_direto_da_abertura_funciona_sem_passar_pelo_tramite() {
-        // Pedido explícito do usuário (2026-09-15): laudo/orçamento/aprovação/execução são
+        // Laudo/orçamento/aprovação/execução são
         // opcionais — o balcão pode faturar assim que a OS abre.
         let mut os = os_aberta();
         os.faturar().unwrap();

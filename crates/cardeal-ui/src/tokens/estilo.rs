@@ -49,8 +49,7 @@ pub fn instalar_estilo(ctx: &Context, tema: Tema) {
     let mut style = (*ctx.style()).clone();
 
     // ---- tipografia base (os componentes usam `Papel` direto; isto é para o egui cru) ----
-    // Lidos de `Papel`, não repetidos como literal — duas escalas divergindo silenciosamente
-    // era exatamente a causa da "falta de padrão" que a revisão de UI de 2026-09-11 apontou.
+    // Lidos de `Papel`, não repetidos como literal: duas escalas divergiriam em silêncio.
     style.text_styles = estilos_de_texto();
 
     // ---- espaçamento e forma ----

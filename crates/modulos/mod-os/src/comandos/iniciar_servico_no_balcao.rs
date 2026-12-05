@@ -1,4 +1,4 @@
-//! "Iniciar serviço" no balcão — pedido do usuário (2026-11-07): quase sempre o cliente aprova
+//! "Iniciar serviço" no balcão: quase sempre o cliente aprova
 //! o pré-orçamento ali mesmo, antes de sair; o orçamento formal é a exceção. Este comando faz,
 //! numa transação só, o que antes eram três cliques e três telas: envia o orçamento, registra a
 //! aprovação (de quem aprovou no balcão) e inicia a execução. Cada passo continua na linha do

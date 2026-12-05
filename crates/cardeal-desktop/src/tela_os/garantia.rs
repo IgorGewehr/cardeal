@@ -1,5 +1,5 @@
-//! Ordens de serviço › detalhe › **Garantia** — `mod_os::garantia` (pedido do usuário,
-//! 2026-11-30). A OS faturada que volta ganha um bloco só, que aparece quando a garantia é
+//! Ordens de serviço › detalhe › **Garantia** — `mod_os::garantia`. A OS faturada que volta ganha
+//! um bloco só, que aparece quando a garantia é
 //! acionada: a lista do que entrou (peça trocada, devolução ao fornecedor, custo extra), um
 //! "Adicionar" com três opções e o "Encerrar". O faturamento original não muda.
 //!

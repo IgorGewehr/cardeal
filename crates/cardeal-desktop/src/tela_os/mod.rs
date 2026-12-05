@@ -113,7 +113,7 @@ enum Dlg {
     /// complementar o defeito relatado de uma OS já aberta.
     EditarDados(Id),
     /// Faturar a OS aberta em `EstadoTelaOs::detalhe` — disponível desde a abertura, não só
-    /// depois do trâmite completo (pedido explícito do usuário, 2026-09-15). À vista (fatura e
+    /// depois do trâmite completo. À vista (fatura e
     /// recebe no mesmo clique, o caso do balcão) ou a prazo (gera as parcelas em aberto no
     /// financeiro — cliente empresa, parcelamento).
     Faturar(crate::pagamento::EstadoPagamento),
@@ -645,7 +645,7 @@ const fn pode_cancelar(estado: EstadoOs) -> bool {
     )
 }
 
-/// O filtro de status da listagem de OS. Pedido explícito do usuário (2026-09-14): depois de
+/// O filtro de status da listagem de OS. Depois de
 /// faturar, a OS "sumia" da lista — precisa dar pra ver qualquer status, não só a fila ativa.
 /// `Ativas` é o padrão (mesmo recorte de antes, quando a tela só sabia mostrar isso).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

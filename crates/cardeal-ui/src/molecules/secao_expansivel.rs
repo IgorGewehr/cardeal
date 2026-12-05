@@ -1,5 +1,5 @@
 //! Camada 2 (molecules) — `SecaoExpansivel`: um bloco de campos opcionais/secundários que
-//! começa recolhido. `docs/12-ui-ux.md` §7 e a revisão de UI/UX de 2026-09-13: um formulário
+//! começa recolhido (`docs/12-ui-ux.md` §7): um formulário
 //! de cadastro rápido (abrir OS, cadastrar produto) não deveria expor de cara os campos que
 //! só importam às vezes (endereço do cliente, detalhes técnicos de uma peça) — eles ficam
 //! aqui, a um clique de distância, sem competir visualmente com os poucos campos que de fato
@@ -37,7 +37,8 @@ impl SecaoExpansivel {
         self
     }
 
-    /// Abre a seção neste quadro (e rola até ela), mesmo que o usuário a tenha fechado antes — para quem chega
+    /// Abre a seção neste quadro (e rola até ela), mesmo que o usuário a tenha fechado antes — para
+    /// quem chega
     /// por um atalho que leva direto a ela (o "Editar" da linha de uma lista abre o diálogo com
     /// "Editar esta conta" já aberta). Passe `true` só no primeiro quadro: depois, o usuário
     /// volta a mandar.

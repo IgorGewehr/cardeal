@@ -1,5 +1,5 @@
 //! Corrige um serviço (mão de obra) já lançado na OS: descrição, valor e horas previstas —
-//! pedido do usuário (2026-12-02): um serviço lançado errado não se editava, só se removia
+//! um serviço lançado errado não se editava, só se removia
 //! (e nem isso durante a execução). O total da OS acompanha o novo valor.
 
 use cardeal_kernel::{Dinheiro, Id, Quantidade};

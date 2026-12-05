@@ -2,8 +2,8 @@
 //! primeiro nível, os grupos ([`Abas::navegacao`]); embaixo, as subabas do grupo ativo
 //! (segmentos) — só quando ele tem mais de uma. Clicar num grupo abre a primeira tela dele.
 //!
-//! Nasceu no Financeiro (13 abas soltas viraram 6 grupos, 2026-12-02) e serve a qualquer módulo
-//! que passe de umas 6 abas: quem não é do ramo acha "onde está" pelo assunto, não lendo a lista
+//! Serve a qualquer módulo que passe de umas 6 abas (o Financeiro tem 6 grupos): quem não é do ramo
+//! acha "onde está" pelo assunto, não lendo a lista
 //! inteira. O tipo da aba não muda: quem leva a uma tela específica continua levando.
 //!
 //! ```ignore

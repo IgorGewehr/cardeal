@@ -8,10 +8,9 @@
 //! - **`JetBrains` Mono** Regular / Medium — código e a família `cardeal-num` das colunas de
 //!   dinheiro (monoespaçada é tabular por construção: a vírgula alinha).
 //!
-//! Antes (até 2026-10-01) as fontes eram lidas de `C:\Windows\Fonts`: no Linux nada
-//! carregava e **todo** papel caía na mesma fonte e peso do egui — título, rótulo, botão e
-//! explicação só se distinguiam pelo tamanho. A hierarquia agora vem de três eixos juntos:
-//! tamanho, peso e cor (`texto_forte` → `texto` → `texto_medio`).
+//! As fontes vêm embutidas no binário (nada lido do sistema, igual no Windows e no Linux). A
+//! hierarquia vem de três eixos juntos: tamanho, peso e cor (`texto_forte` → `texto` →
+//! `texto_medio`).
 
 use egui::{FontData, FontDefinitions, FontFamily, FontId, RichText};
 

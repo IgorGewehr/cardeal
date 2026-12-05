@@ -1,4 +1,4 @@
-//! **Garantia da OS faturada** — pedido do usuário (2026-11-30): o aparelho volta dias depois
+//! **Garantia da OS faturada**: o aparelho volta dias depois
 //! do faturamento, a peça precisa ser trocada sem cobrar, a peça com defeito volta para o
 //! fornecedor (que ainda precisa aceitar: vira crédito, dinheiro ou peça nova — ou não vira
 //! nada, e a perda fica na OS), às vezes outras peças e custos entram sem o cliente pagar, e o

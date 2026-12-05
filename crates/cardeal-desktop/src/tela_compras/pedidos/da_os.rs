@@ -1,4 +1,4 @@
-//! As peças em falta de uma OS, a encomendar — pedido do usuário (2026-11-07): na OS, um botão
+//! As peças em falta de uma OS, a encomendar: na OS, um botão
 //! só ("Encomendar peças em falta") traz para cá todas as que precisam de compra; aqui elas
 //! aparecem no topo da lista de pedidos, cada uma com a sua caixa (desmarca a que não vai
 //! agora), e vão para um pedido aberto ou um novo. Salvo o pedido, as peças ficam marcadas
