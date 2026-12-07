@@ -46,7 +46,25 @@ pub fn espaco_livre(pasta: &Path) -> Option<u64> {
             .ok()
             .map(|s| s.f_bavail.saturating_mul(s.f_frsize))
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt as _;
+        let caminho: Vec<u16> = pasta.as_os_str().encode_wide().chain(Some(0)).collect();
+        let mut livre_para_o_usuario = 0u64;
+        // SAFETY: `caminho` termina em zero e vive até o fim da chamada; os ponteiros de saída
+        // são de variáveis locais ou nulos (o Windows aceita nulo nos dois totais que não
+        // pedimos).
+        let ok = unsafe {
+            windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW(
+                caminho.as_ptr(),
+                &mut livre_para_o_usuario,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+            )
+        };
+        (ok != 0).then_some(livre_para_o_usuario)
+    }
+    #[cfg(not(any(unix, windows)))]
     {
         let _ = pasta;
         None
@@ -323,7 +341,6 @@ mod testes {
     #[test]
     fn mede_o_espaco_e_formata() {
         let dir = tempfile::tempdir().unwrap();
-        #[cfg(unix)]
         assert!(espaco_livre(dir.path()).is_some_and(|b| b > 0));
         assert_eq!(em_gb(3 * 1024 * 1024 * 1024 / 2), "1,5 GB");
         assert_eq!(em_gb(0), "0,0 GB");
