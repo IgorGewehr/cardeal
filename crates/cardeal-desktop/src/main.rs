@@ -24,6 +24,7 @@ mod danfse;
 mod decomposicao;
 #[cfg(feature = "demo")]
 mod demo_app;
+mod diagnostico;
 mod fiscal_fundo;
 mod fundo;
 mod importacao_planilha;
@@ -145,7 +146,7 @@ fn icone_janela() -> egui::IconData {
 }
 
 fn main() -> eframe::Result<()> {
-    tracing_subscriber::fmt::init();
+    let pasta_logs = diagnostico::iniciar(&diretorio_de_dados());
     #[cfg_attr(not(target_os = "windows"), allow(unused_mut))]
     let mut opcoes = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
@@ -177,7 +178,7 @@ fn main() -> eframe::Result<()> {
         opcoes.wgpu_options.supported_backends = wgpu::util::backend_bits_from_env()
             .unwrap_or(wgpu::Backends::VULKAN | wgpu::Backends::DX12);
     }
-    eframe::run_native(
+    let resultado = eframe::run_native(
         "Lunno",
         opcoes,
         Box::new(|cc| {
@@ -186,7 +187,11 @@ fn main() -> eframe::Result<()> {
             egui_extras::install_image_loaders(&cc.egui_ctx);
             Ok(Box::new(App::novo(&cc.egui_ctx)))
         }),
-    )
+    );
+    if let Err(erro) = &resultado {
+        diagnostico::avisar_falha_na_partida(&pasta_logs, &erro.to_string());
+    }
+    resultado
 }
 
 /// O aviso de disco quase cheio já saiu nesta sessão.
@@ -362,6 +367,11 @@ const ITENS_PALETA: &[ItemComando] = &[
     ItemComando {
         id: "instalar-atualizacao",
         rotulo: "Baixar e instalar atualização",
+        grupo: "Ação",
+    },
+    ItemComando {
+        id: "pasta-registros",
+        rotulo: "Abrir a pasta de registros (para o suporte)",
         grupo: "Ação",
     },
 ];
@@ -600,6 +610,7 @@ enum Acao {
     TentarNovamente,
     VerificarAtualizacoes,
     InstalarAtualizacao,
+    AbrirPastaDeRegistros,
 }
 
 /// O que a verificação/aplicação de atualização (rodando numa thread à parte — são chamadas
@@ -996,6 +1007,7 @@ impl eframe::App for App {
                     "primeiros-passos" => Acao::PrimeirosPassos,
                     "verificar-atualizacoes" => Acao::VerificarAtualizacoes,
                     "instalar-atualizacao" => Acao::InstalarAtualizacao,
+                    "pasta-registros" => Acao::AbrirPastaDeRegistros,
                     _ => Acao::MudarArea(Area::de_id(id)),
                 };
             }
@@ -1474,6 +1486,16 @@ impl eframe::App for App {
                     verificar_atualizacoes_em_segundo_plano(
                         self.canal_atualizacao.0.clone(),
                         ctx.clone(),
+                    );
+                }
+            }
+            Acao::AbrirPastaDeRegistros => {
+                let pasta = diagnostico::pasta_de_logs(&diretorio_de_dados());
+                if let Err(e) = open::that_detached(&pasta) {
+                    notificar(
+                        ctx,
+                        Notificacao::erro("Não foi possível abrir a pasta de registros")
+                            .detalhe(format!("{}: {e}", pasta.display())),
                     );
                 }
             }
