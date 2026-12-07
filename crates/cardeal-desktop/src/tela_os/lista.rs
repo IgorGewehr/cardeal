@@ -99,10 +99,12 @@ pub(super) fn lista(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &
         ColunaGrade::nova("Nº").largura(56.0).numero(),
         ColunaGrade::nova("Aparelho"),
         ColunaGrade::nova("Cliente").largura(180.0),
-        ColunaGrade::nova("Estado").largura(170.0),
-        ColunaGrade::nova("Previsão").largura(150.0),
+        // Estado cabe "Aguardando aprovação" mesmo encolhido numa tela de 1280; Ações cabe
+        // "Editar" e "Excluir" (~130), e Previsão, "06/12 · atrasada".
+        ColunaGrade::nova("Estado").largura(180.0),
+        ColunaGrade::nova("Previsão").largura(140.0),
         ColunaGrade::nova("Total").largura(110.0).numero(),
-        ColunaGrade::nova("Ações").largura(190.0),
+        ColunaGrade::nova("Ações").largura(150.0),
     ];
     let mut acao_clicada = None;
     let resposta = Grade::nova(colunas)

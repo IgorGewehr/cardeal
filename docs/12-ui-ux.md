@@ -340,7 +340,7 @@ CARDEAL_DEMO_PNG=/tmp/x.png cargo run -p cardeal-desktop --features demo` (ver `
 | `CampoDocumento` | Máscara automática CPF/CNPJ pelo tamanho, com validação de dígito |
 | `CampoData` | Aceita `10/03`, `1003`, `hoje`, `ontem`, `+7`, `fim do mês` |
 | `Busca` | Debounce de 180 ms, resultado em até 60 ms, navegação com setas, `Enter` seleciona |
-| `Grade` | Virtualizada, colunas redimensionáveis e reordenáveis, agrupamento, totalizador no rodapé, exportação, largura persistida por usuário |
+| `Grade` | **Existe.** Virtualizada e ordenável (clicar no rótulo da coluna). Reparte a largura sozinha a cada quadro: a coluna de texto mais larga fica com a sobra; numa janela estreita as fixas encolhem até 75% e depois a grade rola na horizontal — nenhuma coluna some (`grade.rs`, "Larguras"). Sem redimensionar à mão: no `egui_extras` 0.29 isso congelava as larguras do primeiro quadro. Falta: reordenar colunas, agrupamento, totalizador no rodapé, exportação |
 | `SeletorConta` | Busca por código ou nome, mostra a hierarquia, favoritos recentes primeiro |
 | `LinhaDoTempo` | **Existe** (andamento da OS). Falta: o Rio do Caixa e derivados |
 | `Badge` | Estado de documento, contador de pendência |
