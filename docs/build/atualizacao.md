@@ -58,10 +58,23 @@ ainda estar saindo e segurando o arquivo.
 
 ## 4. UI (`cardeal-desktop`)
 
-O app verifica ao abrir, numa thread à parte (chamada HTTP bloqueante). Achando versão nova, um
-aviso informa a versão; a paleta (Ctrl+K) tem "Verificar atualizações" e "Baixar e instalar
-atualização". Uma falha na instalação vira o aviso "A atualização não foi instalada", com o
-motivo; `RequerPermissaoDoSistema` vira um aviso com a instrução certa para o sistema.
+O app verifica ao abrir, numa thread à parte (chamada HTTP bloqueante). Achando versão nova:
+
+- um aviso diz a versão e onde clicar;
+- a **barra de título** ganha a pílula "Atualizar para v0.3.0" (`AcaoDaBarra`, à esquerda dos
+  botões da janela), que fica lá até a versão ser instalada — o aviso some sozinho, a pílula
+  não. Ela fica no tint da marca, sem competir com o botão primário da tela;
+- clicar abre a confirmação (`dialogo_confirmacao_primaria`: "Atualizar e reabrir" no botão
+  primário, porque atualizar não destrói nada). Confirmando, a pílula vira "Baixando v0.3.0…"
+  com um spinner até o fim; o app troca o executável e reabre sozinho.
+
+A paleta (Ctrl+K) continua com "Verificar atualizações" e "Baixar e instalar atualização". Uma
+falha na instalação vira o aviso "A atualização não foi instalada", com o motivo, e a pílula volta
+a "Atualizar para…"; `RequerPermissaoDoSistema` vira um aviso com a instrução certa para o sistema.
+
+Para conferir a tela sem publicar uma release: `CARDEAL_DEMO_ATUALIZACAO=v0.3.0` na demo
+(`--features demo`) finge a versão nova; com `CARDEAL_DEMO_GESTOS=clique:x,y` na pílula, a captura
+sai com a confirmação aberta.
 
 ## 5. O que falta
 

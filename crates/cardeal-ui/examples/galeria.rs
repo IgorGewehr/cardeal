@@ -15,21 +15,33 @@ use cardeal_ui::molecules::{
     SeletorOpcao, Severidade, SituacaoPasso,
 };
 use cardeal_ui::organisms::{
-    notificar, AbasEmGrupos, ArvoreHierarquia, ColunaGrade, ColunasDialogo, CondicaoPagamento,
-    DecomposicaoDePreco, Dialogo, Gaveta, Grade, Grupo, Janela, LinhaDecomposicao, Notificacao,
-    Notificacoes, Ordenacao, Painel, PainelMargem, SeletorEmArvore, SeletorPagamento,
+    dialogo_confirmacao, dialogo_confirmacao_primaria, notificar, AbasEmGrupos, AcaoDaBarra,
+    ArvoreHierarquia, ColunaGrade, ColunasDialogo, CondicaoPagamento, DecomposicaoDePreco, Dialogo,
+    Gaveta, Grade, Grupo, Janela, LinhaDecomposicao, Notificacao, Notificacoes, Ordenacao, Painel,
+    PainelMargem, SeletorEmArvore, SeletorPagamento,
 };
 use cardeal_ui::tokens::{instalar_estilo, instalar_fontes, Espaco, Rubro, Tema, TemaUi};
 use eframe::egui;
 
 /// `GALERIA_CAPTURA=/tmp/x.png` salva um PNG e sai (conferência visual sem abrir a mão);
-/// `GALERIA_ROLAR=<px>` rola a galeria antes; `GALERIA_DIALOGO=pequeno|medio|grande` abre um
-/// diálogo; `GALERIA_TEMA=escuro` usa o tema escuro.
+/// `GALERIA_ROLAR=<px>` rola a galeria antes; `GALERIA_DIALOGO=pequeno|medio|grande|amplo|
+/// gaveta|confirmacao|confirmacao-primaria` abre um diálogo; `GALERIA_TEMA=escuro` usa o
+/// tema escuro.
 fn main() -> eframe::Result<()> {
-    let opcoes = eframe::NativeOptions {
+    #[cfg_attr(not(windows), allow(unused_mut))]
+    let mut opcoes = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default().with_inner_size([1100.0, 1000.0]),
         ..Default::default()
     };
+    // Windows: sem o OpenGL, como no `main` do cardeal-desktop — o driver OpenGL antigo da
+    // Intel derruba qualquer app wgpu que o inicialize (0xC0000005 antes da primeira tela).
+    // `WGPU_BACKEND` ainda força outro numa máquina sem Vulkan.
+    #[cfg(windows)]
+    {
+        use eframe::egui_wgpu::wgpu;
+        opcoes.wgpu_options.supported_backends =
+            wgpu::util::backend_bits_from_env().unwrap_or(wgpu::Backends::VULKAN);
+    }
     eframe::run_native(
         "Galeria Rubro",
         opcoes,
@@ -321,6 +333,28 @@ impl Galeria {
         let Some(tamanho) = self.dialogo.clone() else {
             return;
         };
+        if tamanho == "confirmacao" || tamanho == "confirmacao-primaria" {
+            let resposta = if tamanho == "confirmacao" {
+                dialogo_confirmacao(
+                    ctx,
+                    "Excluir o cliente Maria Souza?",
+                    "O cadastro sai das listas. As vendas e OS dela continuam no histórico.",
+                    "Excluir",
+                )
+            } else {
+                dialogo_confirmacao_primaria(
+                    ctx,
+                    "Atualizar o Lunno para a versão 0.3.0?",
+                    "O Lunno baixa a versão nova, confere o arquivo e reabre sozinho. Salve \
+                     o que estiver digitando antes.",
+                    "Atualizar e reabrir",
+                )
+            };
+            if resposta.fechar {
+                self.dialogo = None;
+            }
+            return;
+        }
         if tamanho == "amplo" {
             let passos = passos_demo();
             let fechar = Dialogo::nova("OS #2 · Samsung Galaxy A52")
@@ -412,7 +446,7 @@ impl Galeria {
 impl eframe::App for Galeria {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         if self.janela {
-            Janela::nova(10.0, 40.0).barra_titulo(
+            let atualizar = Janela::nova(10.0, 40.0).barra_titulo(
                 ctx,
                 self.tema,
                 (
@@ -421,7 +455,14 @@ impl eframe::App for Galeria {
                 ),
                 "Lunno",
                 Some("Loja Exemplo LTDA"),
+                Some(
+                    AcaoDaBarra::nova("Atualizar para v0.3.0")
+                        .dica("Baixa a versão nova e reabre o Lunno"),
+                ),
             );
+            if atualizar {
+                self.dialogo = Some("confirmacao-primaria".to_owned());
+            }
         }
         egui::CentralPanel::default().show(ctx, |ui| {
             CabecalhoTela::novo("Galeria Rubro").mostrar(ui, |ui| {
@@ -953,6 +994,8 @@ impl eframe::App for Galeria {
                         ("Grande", "grande"),
                         ("Amplo (OS)", "amplo"),
                         ("Gaveta lateral", "gaveta"),
+                        ("Confirmar exclusão", "confirmacao"),
+                        ("Confirmar (não destrói)", "confirmacao-primaria"),
                     ] {
                         if ui.add(Botao::secundario(rotulo)).clicked() {
                             self.dialogo = Some(chave.to_owned());

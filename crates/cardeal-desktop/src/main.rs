@@ -62,8 +62,8 @@ use cardeal_modkit::Icone;
 use cardeal_ui::atoms::{Botao, BotaoChevron, Divisor, Rotulo};
 use cardeal_ui::molecules::Campo;
 use cardeal_ui::organisms::{
-    notificar, Cartao, Dialogo, ItemComando, ItemSidebar, Janela, Notificacao, Notificacoes,
-    PaletaComandos, Sidebar,
+    dialogo_confirmacao_primaria, notificar, AcaoDaBarra, Cartao, Dialogo, ItemComando,
+    ItemSidebar, Janela, Notificacao, Notificacoes, PaletaComandos, Sidebar,
 };
 use cardeal_ui::tokens::{instalar_estilo, instalar_fontes, Espaco, Tema};
 use eframe::egui;
@@ -680,6 +680,10 @@ struct App {
         std::sync::mpsc::Receiver<MsgAtualizador>,
     ),
     atualizacao_disponivel: Option<VersaoDisponivel>,
+    /// A pílula "Atualizar para vX" da barra de título foi clicada: falta o "sim".
+    confirmando_atualizacao: bool,
+    /// O download da versão nova está em andamento (a pílula mostra o spinner).
+    instalando_atualizacao: bool,
     /// Captura de demonstração (`--features demo`, ver `demo_app`).
     #[cfg(feature = "demo")]
     demo: Option<demo_app::Captura>,
@@ -719,6 +723,12 @@ impl App {
         let tema = tema_salvo();
         let canal = std::sync::mpsc::channel();
         verificar_atualizacoes_em_segundo_plano(canal.0.clone(), ctx.clone());
+        // Demonstração (`CARDEAL_DEMO_ATUALIZACAO=v0.3.0`): uma versão nova de mentira, para
+        // capturar a pílula da barra de título e a confirmação sem publicar uma release.
+        #[cfg(feature = "demo")]
+        let atualizacao_disponivel = demo_app::atualizacao_simulada();
+        #[cfg(not(feature = "demo"))]
+        let atualizacao_disponivel = None;
         Self {
             motor: None,
             tema,
@@ -728,7 +738,9 @@ impl App {
             paleta_busca: String::new(),
             tela: Tela::Carregando,
             canal_atualizacao: canal,
-            atualizacao_disponivel: None,
+            atualizacao_disponivel,
+            confirmando_atualizacao: false,
+            instalando_atualizacao: false,
             verificando_atualizacao: true,
             escolhendo_empresa: false,
             passos: None,
@@ -922,13 +934,30 @@ impl eframe::App for App {
             (Tela::Autenticado(estado), Some(motor)) => estado.nome_da_empresa(motor),
             _ => None,
         };
-        JANELA.barra_titulo(
+        // A versão nova fica à vista na barra de título até ser instalada — o aviso que chega
+        // por notificação some sozinho e quase ninguém abre a paleta para procurar.
+        let rotulo_atualizacao = self.atualizacao_disponivel.as_ref().map(|v| {
+            if self.instalando_atualizacao {
+                format!("Baixando {}…", v.versao)
+            } else {
+                format!("Atualizar para {}", v.versao)
+            }
+        });
+        let clicou_atualizar = JANELA.barra_titulo(
             ctx,
             self.tema,
             ("bytes://lunno-logo.png", LOGO_PNG),
             "Lunno",
             empresa.as_deref(),
+            rotulo_atualizacao.as_deref().map(|rotulo| {
+                AcaoDaBarra::nova(rotulo)
+                    .dica("Baixa a versão nova e reabre o Lunno")
+                    .ocupada(self.instalando_atualizacao)
+            }),
         );
+        if clicou_atualizar {
+            self.confirmando_atualizacao = true;
+        }
 
         if ctx.input(|i| i.modifiers.command && i.modifiers.shift && i.key_pressed(egui::Key::D)) {
             self.tema = self.tema.alternado();
@@ -956,8 +985,10 @@ impl eframe::App for App {
                     notificar(
                         ctx,
                         Notificacao::info(format!("Nova versão {} disponível", v.versao)).detalhe(
-                            "Abra a paleta de comandos (Ctrl+K) e escolha \"Baixar e \
-                                 instalar atualização\".",
+                            format!(
+                                "Para instalar, clique em “Atualizar para {}”, no alto da janela.",
+                                v.versao
+                            ),
                         ),
                     );
                     self.atualizacao_disponivel = Some(v);
@@ -970,6 +1001,7 @@ impl eframe::App for App {
                     );
                 }
                 MsgAtualizador::FalhaAoInstalar(msg) => {
+                    self.instalando_atualizacao = false;
                     notificar(
                         ctx,
                         Notificacao::erro("A atualização não foi instalada").detalhe(msg),
@@ -977,7 +1009,10 @@ impl eframe::App for App {
                 }
                 MsgAtualizador::Aplicada(executavel) => {
                     // Sai do processo atual e sobe o executável já trocado. Se não subir, o
-                    // atual segue aberto e a versão nova vale na próxima vez que abrirem.
+                    // atual segue aberto e a versão nova vale na próxima vez que abrirem — e a
+                    // pílula some, porque não há mais nada a baixar.
+                    self.instalando_atualizacao = false;
+                    self.atualizacao_disponivel = None;
                     if let Err(e) = atualizador::reiniciar_no_novo_binario(&executavel) {
                         notificar(
                             ctx,
@@ -990,6 +1025,7 @@ impl eframe::App for App {
                     }
                 }
                 MsgAtualizador::RequerPermissao(caminho) => {
+                    self.instalando_atualizacao = false;
                     let pagina = self.atualizacao_disponivel.as_ref().map_or(
                         "https://github.com/IgorGewehr/cardeal/releases/latest",
                         |v| v.url_release.as_str(),
@@ -1016,6 +1052,26 @@ impl eframe::App for App {
         }
 
         let mut acao = Acao::Nenhuma;
+
+        if self.confirmando_atualizacao {
+            let versao = self
+                .atualizacao_disponivel
+                .as_ref()
+                .map_or("nova", |v| v.versao.trim_start_matches('v'));
+            let resposta = dialogo_confirmacao_primaria(
+                ctx,
+                &format!("Atualizar o Lunno para a versão {versao}?"),
+                "O Lunno baixa a versão nova, confere o arquivo e reabre sozinho. Salve o que \
+                 estiver digitando antes.",
+                "Atualizar e reabrir",
+            );
+            if resposta.confirmado {
+                acao = Acao::InstalarAtualizacao;
+            }
+            if resposta.fechar {
+                self.confirmando_atualizacao = false;
+            }
+        }
 
         if matches!(self.tela, Tela::Autenticado(_)) {
             if let Some(id) = PaletaComandos::nova(ITENS_PALETA).mostrar(
@@ -1521,8 +1577,10 @@ impl eframe::App for App {
                 }
             }
             Acao::InstalarAtualizacao => match self.atualizacao_disponivel.clone() {
+                // A pílula da barra de título já mostra o andamento ("Baixando v0.3.0…").
+                Some(_) if self.instalando_atualizacao => {}
                 Some(v) => {
-                    notificar(ctx, Notificacao::carregando("Baixando atualização..."));
+                    self.instalando_atualizacao = true;
                     instalar_atualizacao_em_segundo_plano(
                         v,
                         self.canal_atualizacao.0.clone(),
