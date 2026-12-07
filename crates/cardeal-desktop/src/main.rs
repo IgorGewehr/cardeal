@@ -147,6 +147,7 @@ fn icone_janela() -> egui::IconData {
 
 fn main() -> eframe::Result<()> {
     let pasta_logs = diagnostico::iniciar(&diretorio_de_dados());
+    atualizador::limpar_sobras_da_atualizacao();
     #[cfg_attr(not(target_os = "windows"), allow(unused_mut))]
     let mut opcoes = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
@@ -619,8 +620,12 @@ enum Acao {
 enum MsgAtualizador {
     Encontrada(VersaoDisponivel),
     Nenhuma,
+    /// A verificação falhou (rede).
     Erro(String),
-    Aplicada,
+    /// A instalação falhou; o executável ficou como estava.
+    FalhaAoInstalar(String),
+    /// O executável foi trocado: relançar este caminho.
+    Aplicada(std::path::PathBuf),
     RequerPermissao(std::path::PathBuf),
 }
 
@@ -648,22 +653,13 @@ fn instalar_atualizacao_em_segundo_plano(
     ctx: egui::Context,
 ) {
     std::thread::spawn(move || {
-        let msg = (|| -> Result<MsgAtualizador, cardeal_kernel::Erro> {
-            let Some(url) = disponivel.url_binario_linux else {
-                return Ok(MsgAtualizador::Erro(format!(
-                    "a versão {} não anexou um binário Linux — baixe manualmente em {}",
-                    disponivel.versao, disponivel.url_release
-                )));
-            };
-            let bytes = atualizador::baixar_atualizacao(&url)?;
-            match atualizador::aplicar_atualizacao(&bytes)? {
-                ResultadoAplicacao::Aplicada => Ok(MsgAtualizador::Aplicada),
-                ResultadoAplicacao::RequerPermissaoDoSistema { caminho } => {
-                    Ok(MsgAtualizador::RequerPermissao(caminho))
-                }
+        let msg = match atualizador::instalar_atualizacao(&disponivel) {
+            Ok(ResultadoAplicacao::Aplicada { executavel }) => MsgAtualizador::Aplicada(executavel),
+            Ok(ResultadoAplicacao::RequerPermissaoDoSistema { caminho }) => {
+                MsgAtualizador::RequerPermissao(caminho)
             }
-        })()
-        .unwrap_or_else(|e| MsgAtualizador::Erro(e.mensagem));
+            Err(e) => MsgAtualizador::FalhaAoInstalar(e.mensagem),
+        };
         let _ = envia.send(msg);
         ctx.request_repaint();
     });
@@ -973,22 +969,47 @@ impl eframe::App for App {
                         Notificacao::aviso("Não foi possível verificar atualizações").detalhe(msg),
                     );
                 }
-                MsgAtualizador::Aplicada => {
-                    notificar(ctx, Notificacao::sucesso("Atualizado — reiniciando..."));
-                    // Sai do processo atual e sobe o binário já substituído; não há como
-                    // "cancelar" isso a essa altura, é o próprio propósito da ação.
-                    let _ = atualizador::reiniciar_no_novo_binario();
-                }
-                MsgAtualizador::RequerPermissao(caminho) => {
+                MsgAtualizador::FalhaAoInstalar(msg) => {
                     notificar(
                         ctx,
-                        Notificacao::aviso("Esta instalação não pode se autoatualizar").detalhe(
-                            format!(
-                                "{} pertence ao sistema (instalado via pacote) — atualize com \
-                                 `sudo dnf upgrade cardeal` ou baixe o novo pacote no GitHub.",
-                                caminho.display()
-                            ),
-                        ),
+                        Notificacao::erro("A atualização não foi instalada").detalhe(msg),
+                    );
+                }
+                MsgAtualizador::Aplicada(executavel) => {
+                    // Sai do processo atual e sobe o executável já trocado. Se não subir, o
+                    // atual segue aberto e a versão nova vale na próxima vez que abrirem.
+                    if let Err(e) = atualizador::reiniciar_no_novo_binario(&executavel) {
+                        notificar(
+                            ctx,
+                            Notificacao::aviso("Atualizado, mas o Lunno não reabriu sozinho")
+                                .detalhe(format!(
+                                    "Feche e abra o Lunno para usar a versão nova. ({})",
+                                    e.mensagem
+                                )),
+                        );
+                    }
+                }
+                MsgAtualizador::RequerPermissao(caminho) => {
+                    let pagina = self.atualizacao_disponivel.as_ref().map_or(
+                        "https://github.com/IgorGewehr/cardeal/releases/latest",
+                        |v| v.url_release.as_str(),
+                    );
+                    let como = if cfg!(windows) {
+                        format!(
+                            "O Lunno está numa pasta protegida do Windows ({}). Baixe e rode o \
+                             instalador novo em {pagina}.",
+                            caminho.display()
+                        )
+                    } else {
+                        format!(
+                            "{} pertence ao sistema (instalado pelo pacote). Atualize com \
+                             `sudo dnf upgrade cardeal` ou baixe o pacote novo em {pagina}.",
+                            caminho.display()
+                        )
+                    };
+                    notificar(
+                        ctx,
+                        Notificacao::aviso("Esta instalação não se atualiza sozinha").detalhe(como),
                     );
                 }
             }
