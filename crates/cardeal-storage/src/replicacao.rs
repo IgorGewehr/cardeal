@@ -267,7 +267,11 @@ impl Replicador {
         fs::create_dir_all(&pasta).map_err(|e| io(&e, &pasta))?;
         let tmp = pasta.join("base.db.tmp");
         fs::copy(&self.db, &tmp).map_err(|e| io(&e, &tmp))?;
-        File::open(&tmp)
+        // Aberto para escrita: no Windows, `sync_all` (FlushFileBuffers) num arquivo aberto só
+        // para leitura falha com acesso negado.
+        OpenOptions::new()
+            .write(true)
+            .open(&tmp)
             .and_then(|f| f.sync_all())
             .map_err(|e| io(&e, &tmp))?;
         fs::rename(&tmp, pasta.join("base.db")).map_err(|e| io(&e, &pasta))?;
