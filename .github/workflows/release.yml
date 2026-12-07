@@ -1,10 +1,17 @@
-# Publica uma release do GitHub a cada tag `v*.*.*` — com o binário Linux puro
-# (`cardeal-desktop-linux-x86_64`, o asset que `cardeal_cliente::atualizador` procura, ver
-# `docs/build/atualizacao.md`) e o `.rpm` (`docs/build/empacotamento.md`).
+# Publica uma release do GitHub a cada tag `v*.*.*`, com:
 #
-# Rodar `cargo xtask empacotar-linux` exige `rpmbuild` — não vem no runner `ubuntu-latest`
-# por padrão, mas vem em qualquer imagem Fedora, então o job roda dentro de um container
-# `fedora:latest` em vez de instalar rpm-build por fora.
+# - Windows: `Lunno-Instalador.exe` (o que se manda ao cliente; link fixo em
+#   https://github.com/IgorGewehr/cardeal/releases/latest/download/Lunno-Instalador.exe) e o
+#   executável puro `cardeal-desktop-windows-x86_64.exe`, que o autoatualizador baixa.
+# - Linux: o `.rpm` e o binário puro `cardeal-desktop-linux-x86_64`.
+# - Um `<binário>.sha256` ao lado de cada binário puro: o autoatualizador só aplica uma
+#   atualização cujo hash confere (`docs/build/atualizacao.md`).
+#
+# Os dois builds sobem artefatos e um terceiro job publica a release uma vez só: dois jobs
+# criando a mesma release ao mesmo tempo podem duplicá-la.
+#
+# `cargo xtask empacotar-linux` exige `rpmbuild`, que vem em qualquer imagem Fedora: por isso o
+# job Linux roda num container `fedora:latest`.
 name: release
 
 on:
@@ -37,13 +44,49 @@ jobs:
       - name: Empacota o .rpm (cargo xtask empacotar-linux)
         run: cargo run -p xtask -- empacotar-linux --pular-build
 
-      - name: Prepara o binário puro que o autoatualizador espera
-        run: cp target/release/cardeal-desktop dist/cardeal-desktop-linux-x86_64
+      - name: Prepara o binário puro que o autoatualizador espera, com o hash
+        run: |
+          cp target/release/cardeal-desktop dist/cardeal-desktop-linux-x86_64
+          cd dist && sha256sum cardeal-desktop-linux-x86_64 > cardeal-desktop-linux-x86_64.sha256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: |
+            dist/*.rpm
+            dist/cardeal-desktop-linux-x86_64
+            dist/cardeal-desktop-linux-x86_64.sha256
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instala o Inno Setup (compilador do instalador)
+        run: choco install innosetup -y --no-progress
+
+      - name: Compila e empacota (cargo xtask empacotar-windows)
+        run: cargo run -p xtask -- empacotar-windows
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            dist/Lunno-Instalador.exe
+            dist/cardeal-desktop-windows-x86_64.exe
+            dist/cardeal-desktop-windows-x86_64.exe.sha256
+
+  publicar:
+    needs: [build-linux, build-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artefatos
+          merge-multiple: true
 
       - name: Publica a release com os artefatos
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            dist/*.rpm
-            dist/cardeal-desktop-linux-x86_64
+          files: artefatos/*
           generate_release_notes: true

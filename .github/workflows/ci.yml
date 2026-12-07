@@ -6,9 +6,11 @@
 # (`xtask/ui-baseline.toml`).
 name: ci
 
+# Todo push, em qualquer branch: o trabalho do dia a dia não fica na `master`, e é nele que um
+# erro precisa aparecer cedo.
 on:
   push:
-    branches: [master]
+    branches: ["**"]
   pull_request:
 
 permissions:
@@ -61,3 +63,19 @@ jobs:
 
       - name: Cliente web (cargo xtask construir-web)
         run: cargo run -p xtask -- construir-web
+
+  # O código só do Windows (`#[cfg(windows)]`: atualizador, cofre com DPAPI, impressora, ícone
+  # do executável) não compila no job Linux. Aqui ele compila, passa no clippy e nos testes dos
+  # crates que o têm.
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Lints (cargo clippy)
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Testes do que tem código do Windows
+        run: cargo test -p cardeal-cliente -p cardeal-storage -p cardeal-desktop

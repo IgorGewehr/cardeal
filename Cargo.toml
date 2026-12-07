@@ -167,6 +167,8 @@ base64      = "0.22"
 miniz_oxide = "0.8"
 # O gzip da DPS (`dpsXmlGZipB64`) — já no grafo pelo `tower-http`.
 flate2      = "1"
+# O ícone e a identificação do produto dentro do `.exe` do Windows (`cardeal-desktop/build.rs`).
+winresource = "0.1"
 
 # --- documentos / PDF -------------------------------------------------------
 # O escritor de PDF de `cardeal-pdf` é próprio (PDF 1.7 mínimo, fontes padrão) —

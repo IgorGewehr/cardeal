@@ -72,6 +72,11 @@ windows-sys.workspace = true
 # Vulkan nas máquinas sem ele, já que o OpenGL fica de fora (ver `main`).
 wgpu = { version = "22.1", default-features = false, features = ["dx12"] }
 
+# O ícone e a identificação do Lunno dentro do `.exe` do Windows (ver `build.rs`; fora do Windows
+# não faz nada).
+[build-dependencies]
+winresource.workspace = true
+
 [dev-dependencies]
 tempfile.workspace = true
 rusqlite.workspace = true

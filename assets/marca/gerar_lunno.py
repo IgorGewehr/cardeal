@@ -30,6 +30,15 @@ def icone(lado):
 for lado in (256, 512):
     icone(lado).save(f"{destino}/lunno-icone-{lado}.png")
 
+# ícone do Windows (.exe, atalho, instalador): cada tamanho desenhado no próprio tamanho, não
+# reduzido do 256, para a lua e a estrela continuarem nítidas em 16 e 24 px
+LADOS_ICO = (16, 20, 24, 32, 40, 48, 64, 128, 256)
+icone(256).save(
+    f"{destino}/lunno.ico",
+    sizes=[(lado, lado) for lado in LADOS_ICO],
+    append_images=[icone(lado) for lado in LADOS_ICO[:-1]],
+)
+
 # logo horizontal: marca + "Lunno"
 alt = 160
 logo = Image.new("RGBA", (alt * 4, alt), (0, 0, 0, 0))

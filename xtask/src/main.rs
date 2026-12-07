@@ -1,9 +1,8 @@
 //! Tarefas de build e empacotamento do Cardeal.
 //!
-//! Hoje: `cargo xtask empacotar-linux` — gera um instalador Linux (`.rpm` por padrão, ou
-//! `--formato appimage`) a partir do código-fonte, sem exigir que quem for instalar rode
-//! `cargo build` na mão. Ver `docs/build/empacotamento.md` para a escolha de formato e o que
-//! cada um cobre.
+//! Os instaladores: `cargo xtask empacotar-linux` (`.rpm` por padrão, ou `--formato appimage`)
+//! e `cargo xtask empacotar-windows` (instalador Inno Setup e o executável que o autoatualizador
+//! baixa). Ver `docs/build/empacotamento.md` para a escolha de formato e o que cada um cobre.
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -12,6 +11,7 @@ use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand, ValueEnum};
 
 mod construir_web;
+mod empacotar_windows;
 mod verificar_ui;
 mod verificar_wasm;
 
@@ -33,6 +33,13 @@ enum Comando {
         #[arg(long, value_enum, default_value_t = FormatoLinux::Rpm)]
         formato: FormatoLinux,
         /// Pula `cargo build --release` — usa o binário que já está em `target/release`.
+        #[arg(long)]
+        pular_build: bool,
+    },
+    /// Gera o instalador do Windows (`dist/Lunno-Instalador.exe`) e o executável puro que o
+    /// autoatualizador baixa, com o hash. Roda no Windows e exige o Inno Setup 6.
+    EmpacotarWindows {
+        /// Pula `cargo build --release` — usa o executável que já está em `target/release`.
         #[arg(long)]
         pular_build: bool,
     },
@@ -72,6 +79,9 @@ fn main() -> Result<()> {
             FormatoLinux::Rpm => empacotar_linux_rpm(&raiz, pular_build),
             FormatoLinux::Appimage => empacotar_linux_appimage(&raiz, pular_build),
         },
+        Comando::EmpacotarWindows { pular_build } => {
+            empacotar_windows::executar(&raiz, pular_build)
+        }
         Comando::VerificarUi { gerar_baseline } => verificar_ui::executar(&raiz, gerar_baseline),
         Comando::VerificarWasm => verificar_wasm::executar(&raiz),
         Comando::ConstruirWeb { sem_wasm_opt } => construir_web::executar(&raiz, sem_wasm_opt),
