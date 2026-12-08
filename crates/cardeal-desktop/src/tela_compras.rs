@@ -505,11 +505,17 @@ fn cabecalho_notas(
         estado.nova = form_nova_padrao();
         estado.dlg = Dlg::Nova;
     }
-    if ui.add(Botao::secundario("Importar XML")).clicked() {
-        importar_xml(ui.ctx(), motor, sessao, estado);
-    }
-    if ui.add(Botao::secundario("Importar pasta")).clicked() {
-        importar_pasta_xml(ui.ctx(), motor, sessao, estado);
+    // As duas importações num menu só: com quatro botões as abas não cabiam na linha das ações
+    // e desciam para uma segunda linha (só nesta aba — as abas pulavam ao trocar).
+    match cardeal_ui::molecules::MenuAcoes::novo("Importar…")
+        .id_salt("compras-importar")
+        .item_explicado("XML de notas…", "Um ou vários arquivos do fornecedor")
+        .item_explicado("Pasta de XML…", "Todos os XML de uma pasta")
+        .mostrar(ui)
+    {
+        Some(0) => importar_xml(ui.ctx(), motor, sessao, estado),
+        Some(1) => importar_pasta_xml(ui.ctx(), motor, sessao, estado),
+        _ => {}
     }
     if sessao.concede("compras.entrada.importar") {
         let rodando = crate::compras_fundo::rodando();

@@ -11,7 +11,7 @@ use cardeal_kernel::Id;
 use cardeal_ui::atoms::{Botao, Etiqueta, Rotulo};
 use cardeal_ui::molecules::{AcaoRegistro, AcoesRegistro, Campo, SeletorOpcao};
 use cardeal_ui::organisms::{notificar, ColunaGrade, Dialogo, Grade, Notificacao};
-use cardeal_ui::tokens::{Espaco, TemaUi};
+use cardeal_ui::tokens::Espaco;
 use eframe::egui;
 use mod_empresa::PapelDeFabrica;
 
@@ -188,12 +188,12 @@ pub fn secao(
                 ));
             });
             row.col(|ui| {
-                let (t, c) = if u.ativo {
-                    ("ativo", ui.cores().positivo)
+                // Situação em etiqueta, como em todas as grades.
+                ui.add(if u.ativo {
+                    Etiqueta::positiva("ativo")
                 } else {
-                    ("inativo", ui.cores().texto_fraco)
-                };
-                ui.add(Rotulo::interface(t).cor(c));
+                    Etiqueta::neutra("inativo")
+                });
             });
             row.col(|ui| {
                 if u.segundo_fator {
