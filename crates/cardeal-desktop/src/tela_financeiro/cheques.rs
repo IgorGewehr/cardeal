@@ -378,7 +378,7 @@ fn formulario(
         ui.add_space(Espaco::E8);
         ui.horizontal(|ui| {
             salvar = ui.add(Botao::primario("Receber cheque")).clicked();
-            cancelar = ui.add(Botao::fantasma("Cancelar")).clicked();
+            cancelar = ui.add(Botao::secundario("Cancelar")).clicked();
         });
     });
     if cancelar {
@@ -508,7 +508,7 @@ fn acao(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut EstadoTe
                 ui.add_space(Espaco::E8);
                 ui.horizontal(|ui| {
                     confirmar = ui.add(Botao::primario("Confirmar compensação")).clicked();
-                    cancelar = ui.add(Botao::fantasma("Cancelar")).clicked();
+                    cancelar = ui.add(Botao::secundario("Cancelar")).clicked();
                 });
             });
         }
@@ -542,7 +542,7 @@ fn acao(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut EstadoTe
                     confirmar = ui
                         .add(Botao::primario("Registrar devolução").tom(Tom::Negativo))
                         .clicked();
-                    cancelar = ui.add(Botao::fantasma("Cancelar")).clicked();
+                    cancelar = ui.add(Botao::secundario("Cancelar")).clicked();
                 });
             });
         }

@@ -106,10 +106,6 @@ fn celula_variacao(ui: &mut egui::Ui, v: Option<(String, bool)>) {
     }
 }
 
-fn nome_mes_cheio(c: Competencia) -> String {
-    nome_mes(c)
-}
-
 pub(super) fn painel_dre(
     ui: &mut egui::Ui,
     motor: &Motor,
@@ -119,22 +115,12 @@ pub(super) fn painel_dre(
     let mes = estado.mes_dre();
     let mut recarregar = false;
     ui.horizontal(|ui| {
-        ui.add(Rotulo::sobrelinha("Mês"));
-        ui.add_space(Espaco::E8);
-        if ui.add(Botao::secundario("‹").pequeno()).clicked() {
-            estado.dre_mes = Some(mes.anterior());
-            recarregar = true;
-        }
-        ui.add(Rotulo::titulo_secao(nome_mes_cheio(mes)));
-        if ui.add(Botao::secundario("›").pequeno()).clicked() {
-            estado.dre_mes = Some(mes.proxima());
-            recarregar = true;
-        }
-        if estado.dre_mes.is_some()
-            && mes != Data::hoje(Fuso::BRASILIA).competencia()
-            && ui.add(Botao::fantasma("Mês atual").pequeno()).clicked()
+        let atual = Data::hoje(Fuso::BRASILIA).competencia();
+        if let Some(m) = cardeal_ui::molecules::SeletorMes::novo(mes)
+            .com_atual(atual)
+            .mostrar(ui)
         {
-            estado.dre_mes = None;
+            estado.dre_mes = (m != atual).then_some(m);
             recarregar = true;
         }
         ui.add_space(Espaco::E16);

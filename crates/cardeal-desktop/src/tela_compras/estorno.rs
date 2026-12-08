@@ -133,7 +133,7 @@ pub(super) fn secao(
                 Err(e) => notificar(ui.ctx(), Notificacao::erro(e.mensagem)),
             }
         }
-        if ui.add(Botao::fantasma("Cancelar")).clicked() {
+        if ui.add(Botao::secundario("Cancelar")).clicked() {
             *estado = EstadoEstorno::default();
         }
     });

@@ -171,7 +171,7 @@ pub(super) fn dialogo_documento(ctx: &egui::Context, estado: &mut EstadoTelaOs) 
             {
                 acao = Some(true);
             }
-            if ui.add(Botao::fantasma("Cancelar")).clicked() {
+            if ui.add(Botao::secundario("Cancelar")).clicked() {
                 cancelar = true;
             }
         },

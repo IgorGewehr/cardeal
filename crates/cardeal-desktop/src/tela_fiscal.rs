@@ -753,7 +753,7 @@ fn formulario_instalacao(
         }
         if estado.trocando {
             ui.add_space(Espaco::E8);
-            if ui.add(Botao::fantasma("Cancelar")).clicked() {
+            if ui.add(Botao::secundario("Cancelar")).clicked() {
                 estado.trocando = false;
                 estado.arquivo = None;
                 estado.senha.clear();

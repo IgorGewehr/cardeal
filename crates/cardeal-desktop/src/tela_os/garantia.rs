@@ -281,7 +281,7 @@ fn formulario_acionar(
                         .habilitado(!estado.motivo.trim().is_empty()),
                     )
                     .clicked();
-                cancelar = ui.add(Botao::fantasma("Cancelar")).clicked();
+                cancelar = ui.add(Botao::secundario("Cancelar")).clicked();
             });
         });
     if cancelar {

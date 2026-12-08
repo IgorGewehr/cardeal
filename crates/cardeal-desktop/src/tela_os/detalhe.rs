@@ -65,7 +65,7 @@ pub(super) fn dialogo_detalhe(
                     let f = FormDocumento::novo(false, estado.ultimo_documento.as_deref());
                     estado.dlg = Dlg::Documento(Box::new(f));
                 }
-                if ui.add(Botao::fantasma("Fechar")).clicked() {
+                if ui.add(Botao::secundario("Fechar")).clicked() {
                     estado.dlg = Dlg::Fechado;
                 }
             },

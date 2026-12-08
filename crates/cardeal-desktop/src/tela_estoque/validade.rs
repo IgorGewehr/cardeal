@@ -317,7 +317,7 @@ fn baixa(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut EstadoT
                     Err(e) => notificar(ui.ctx(), Notificacao::erro(e)),
                 }
             }
-            if ui.add(Botao::fantasma("Cancelar")).clicked() {
+            if ui.add(Botao::secundario("Cancelar")).clicked() {
                 estado.val.baixa = None;
             }
         });

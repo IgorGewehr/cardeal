@@ -132,7 +132,7 @@ pub fn secao(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, e: &mut EstadoSe
                     Err(erro) => notificar(ui.ctx(), Notificacao::erro(erro.mensagem)),
                 }
             }
-            if ui.add(Botao::fantasma("Cancelar")).clicked() {
+            if ui.add(Botao::secundario("Cancelar")).clicked() {
                 e.desativando = false;
                 e.senha.clear();
                 e.codigo.clear();
@@ -188,7 +188,7 @@ pub fn secao(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, e: &mut EstadoSe
                 Err(erro) => notificar(ui.ctx(), Notificacao::erro(erro.mensagem)),
             }
         }
-        if ui.add(Botao::fantasma("Cancelar")).clicked() {
+        if ui.add(Botao::secundario("Cancelar")).clicked() {
             e.proposta = None;
             e.codigo.clear();
         }

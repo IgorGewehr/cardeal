@@ -283,7 +283,7 @@ fn editor(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut Estado
         ui.add_space(Espaco::E8);
         ui.horizontal(|ui| {
             salvar = ui.add(Botao::primario("Salvar régua")).clicked();
-            cancelar = ui.add(Botao::fantasma("Cancelar")).clicked();
+            cancelar = ui.add(Botao::secundario("Cancelar")).clicked();
         });
     });
     ui.add_space(Espaco::E12);

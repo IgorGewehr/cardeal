@@ -660,7 +660,7 @@ fn dialogo(ctx: &egui::Context, motor: &Motor, sessao: &Sessao, estado: &mut Est
                             f.modo = Modo::Editar;
                         }
                     }
-                    if ui.add(Botao::fantasma("Fechar")).clicked() {
+                    if ui.add(Botao::secundario("Fechar")).clicked() {
                         estado.form = None;
                     }
                 }

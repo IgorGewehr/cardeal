@@ -87,7 +87,7 @@ pub fn secao(ui: &mut egui::Ui, sessao: &Sessao, e: &mut EstadoCnpjs) -> Option<
                 pedido = Some((e.razao.trim().to_owned(), e.cnpj.trim().to_owned()));
             }
         }
-        if ui.add(Botao::fantasma("Cancelar")).clicked() {
+        if ui.add(Botao::secundario("Cancelar")).clicked() {
             e.aberto = false;
         }
     });

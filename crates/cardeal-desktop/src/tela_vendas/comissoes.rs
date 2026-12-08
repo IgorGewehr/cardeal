@@ -166,15 +166,12 @@ fn corpo(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, c: &mut EstadoComiss
     let mes = c.mes();
     let mut recarregar = false;
     ui.horizontal(|ui| {
-        ui.add(Rotulo::sobrelinha("Mês"));
-        ui.add_space(Espaco::E8);
-        if ui.add(Botao::secundario("‹").pequeno()).clicked() {
-            c.mes = Some(mes.anterior());
-            recarregar = true;
-        }
-        ui.add(Rotulo::titulo_secao(mes.formatar_extenso()));
-        if ui.add(Botao::secundario("›").pequeno()).clicked() {
-            c.mes = Some(mes.proxima());
+        let atual = cardeal_kernel::Data::hoje(cardeal_kernel::Fuso::BRASILIA).competencia();
+        if let Some(m) = cardeal_ui::molecules::SeletorMes::novo(mes)
+            .com_atual(atual)
+            .mostrar(ui)
+        {
+            c.mes = Some(m);
             recarregar = true;
         }
     });
@@ -328,7 +325,7 @@ fn pagamento(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, c: &mut EstadoCo
                     Err(e) => notificar(ui.ctx(), Notificacao::erro(e)),
                 }
             }
-            if ui.add(Botao::fantasma("Cancelar")).clicked() {
+            if ui.add(Botao::secundario("Cancelar")).clicked() {
                 c.pagar = None;
             }
         });

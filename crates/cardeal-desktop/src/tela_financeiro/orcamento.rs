@@ -221,7 +221,7 @@ fn editor(
     let mut fechar = false;
     ui.horizontal(|ui| {
         salvar = ui.add(Botao::primario("Salvar")).clicked();
-        fechar = ui.add(Botao::fantasma("Fechar")).clicked();
+        fechar = ui.add(Botao::secundario("Fechar")).clicked();
     });
     if fechar {
         estado.form_orcamento.conta = None;

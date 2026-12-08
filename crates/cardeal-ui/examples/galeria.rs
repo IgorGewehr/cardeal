@@ -12,7 +12,7 @@ use cardeal_ui::atoms::{
 use cardeal_ui::molecules::{
     Abas, AcaoRegistro, AcoesLinha, AcoesRegistro, BarraFiltros, CabecalhoTela, Campo, CampoBusca,
     CartaoAtalho, CartaoKpi, EstadoVazio, ItemDeLista, LinhaDeAcao, LinhaDoTempo, MenuAcoes,
-    PassoLinhaDoTempo, SeletorOpcao, Severidade, SituacaoPasso,
+    PassoLinhaDoTempo, SeletorMes, SeletorOpcao, Severidade, SituacaoPasso,
 };
 use cardeal_ui::organisms::{
     dialogo_confirmacao, dialogo_confirmacao_primaria, notificar, AbasEmGrupos, AcaoDaBarra,
@@ -270,6 +270,12 @@ impl Galeria {
                 let _ = CartaoAtalho::novo(t, d).mostrar(coluna);
             }
         });
+
+        // O mês em foco (DRE, comissões, SPED, finanças pessoais): sempre o mesmo seletor.
+        ui.add_space(Espaco::E16);
+        let _ = SeletorMes::novo(cardeal_kernel::Competencia::nova(2026, 11))
+            .com_atual(cardeal_kernel::Competencia::nova(2026, 12))
+            .mostrar(ui);
     }
 
     /// A grade de contas a receber: uma parcela quitada mantém o valor real e o quanto entrou;

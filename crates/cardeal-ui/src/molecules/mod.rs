@@ -19,6 +19,7 @@ mod mensagem_erro;
 mod menu_acoes;
 mod secao_expansivel;
 mod seletor_busca;
+mod seletor_mes;
 mod seletor_opcao;
 mod titulo_com_ajuda;
 
@@ -40,5 +41,6 @@ pub use mensagem_erro::MensagemErro;
 pub use menu_acoes::MenuAcoes;
 pub use secao_expansivel::SecaoExpansivel;
 pub use seletor_busca::{OpcaoBusca, SeletorBusca};
+pub use seletor_mes::SeletorMes;
 pub use seletor_opcao::SeletorOpcao;
 pub use titulo_com_ajuda::TituloComAjuda;

@@ -189,7 +189,7 @@ fn formulario(
         ui.add_space(Espaco::E8);
         ui.horizontal(|ui| {
             salvar = ui.add(Botao::primario("Salvar saldo")).clicked();
-            cancelar = ui.add(Botao::fantasma("Cancelar")).clicked();
+            cancelar = ui.add(Botao::secundario("Cancelar")).clicked();
         });
     });
     if cancelar {

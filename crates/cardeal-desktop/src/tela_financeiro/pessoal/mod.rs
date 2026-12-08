@@ -191,25 +191,12 @@ pub(crate) fn dialogos(
 fn navegador_mes(ui: &mut egui::Ui, estado: &mut EstadoPessoal) {
     let mes = estado.mes();
     let atual = Data::hoje(Fuso::BRASILIA).competencia();
-    ui.horizontal(|ui| {
-        if ui.add(Botao::fantasma("‹ Anterior").pequeno()).clicked() {
-            estado.mes = Some(mes.anterior());
-        }
-        ui.add(Rotulo::titulo_secao(capitalizar(&mes.formatar_extenso())));
-        if ui.add(Botao::fantasma("Próximo ›").pequeno()).clicked() {
-            estado.mes = Some(mes.proxima());
-        }
-        if mes != atual && ui.add(Botao::secundario("Hoje").pequeno()).clicked() {
-            estado.mes = None;
-        }
-    });
-}
-
-fn capitalizar(s: &str) -> String {
-    let mut c = s.chars();
-    c.next()
-        .map(|p| p.to_uppercase().collect::<String>() + c.as_str())
-        .unwrap_or_default()
+    if let Some(m) = cardeal_ui::molecules::SeletorMes::novo(mes)
+        .com_atual(atual)
+        .mostrar(ui)
+    {
+        estado.mes = (m != atual).then_some(m);
+    }
 }
 
 /// "out/26".

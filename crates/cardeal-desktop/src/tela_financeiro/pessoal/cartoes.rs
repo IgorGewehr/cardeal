@@ -57,7 +57,7 @@ pub(super) fn painel(
             )));
             if !aberto.e_zero()
                 && ui
-                    .add(Botao::primario("Marcar fatura paga").pequeno())
+                    .add(Botao::secundario("Marcar fatura paga").pequeno())
                     .clicked()
             {
                 pagar = Some(itens.iter().filter(|l| !l.pago()).map(|l| l.id).collect());

@@ -203,7 +203,7 @@ pub(super) fn dialogo_lancar(
                 if ui.add(Botao::secundario("Lançar e fechar")).clicked() {
                     lancar(ui.ctx(), motor, sessao, estado, false);
                 }
-                if ui.add(Botao::fantasma("Cancelar")).clicked() {
+                if ui.add(Botao::secundario("Cancelar")).clicked() {
                     estado.dlg = Dlg::Fechado;
                 }
             },

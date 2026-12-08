@@ -137,7 +137,7 @@ pub fn secao(
                     }
                 }
             }
-            if ui.add(Botao::fantasma("Cancelar")).clicked() {
+            if ui.add(Botao::secundario("Cancelar")).clicked() {
                 fechar_novo = true;
             }
         });

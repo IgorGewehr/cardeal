@@ -50,7 +50,7 @@ pub(super) fn dialogo_editar_servico(
         },
         |ui, _| {
             salvar = ui.add(Botao::primario("Salvar")).clicked();
-            cancelar = ui.add(Botao::fantasma("Cancelar")).clicked();
+            cancelar = ui.add(Botao::secundario("Cancelar")).clicked();
         },
     );
     if fechar || cancelar {

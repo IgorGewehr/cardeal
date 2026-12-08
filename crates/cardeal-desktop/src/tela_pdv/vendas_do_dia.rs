@@ -586,7 +586,7 @@ fn rodape(ui: &mut egui::Ui, v: &EstadoVendasDoDia, acao: &mut Option<AcaoVendas
     if falta_anular && ui.add(Botao::secundario("Anular NFC-e")).clicked() {
         *acao = Some(AcaoVendas::AnularNfce);
     }
-    if ui.add(Botao::fantasma("Fechar").atalho("Esc")).clicked() {
+    if ui.add(Botao::secundario("Fechar").atalho("Esc")).clicked() {
         *acao = Some(AcaoVendas::Fechar);
     }
 }

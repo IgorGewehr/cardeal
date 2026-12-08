@@ -710,7 +710,7 @@ fn detalhe(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut Estad
                         abrir_pedido = Some(PedidoDocumento::Inutilizar);
                     }
                 }
-                fechar = ui.add(Botao::fantasma("Fechar")).clicked();
+                fechar = ui.add(Botao::secundario("Fechar")).clicked();
             });
         });
     if let Some(p) = abrir_pedido {

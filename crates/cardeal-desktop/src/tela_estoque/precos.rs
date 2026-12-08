@@ -364,7 +364,7 @@ fn tabela(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut Estado
         })
         .acao(|ui| {
             if ui
-                .add(Botao::primario("Aplicar à tabela de preço…"))
+                .add(Botao::secundario("Aplicar à tabela de preço…"))
                 .clicked()
             {
                 abrir_aplicar = true;
@@ -382,14 +382,16 @@ fn tabela(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut Estado
 
     let linhas = estado.prc.filtradas();
     let resposta = Grade::nova(vec![
-        ColunaGrade::nova("Produto").largura(240.0),
+        // Produto leva o que sobra; as outras cabem em 1280 sem cortar (a origem de margem,
+        // imposto e comissão e o motivo da situação vão para a dica do mouse).
+        ColunaGrade::nova("Produto"),
         ColunaGrade::nova("Custo").largura(100.0).numero(),
-        ColunaGrade::nova("Margem").largura(150.0),
-        ColunaGrade::nova("Imposto por unidade").largura(190.0),
-        ColunaGrade::nova("Comissão").largura(130.0),
-        ColunaGrade::nova("Preço mínimo").largura(120.0).numero(),
-        ColunaGrade::nova("Preço sugerido").largura(130.0).numero(),
-        ColunaGrade::nova("Situação").largura(260.0),
+        ColunaGrade::nova("Margem").largura(90.0),
+        ColunaGrade::nova("Imposto").largura(90.0),
+        ColunaGrade::nova("Comissão").largura(90.0),
+        ColunaGrade::nova("Preço mínimo").largura(115.0).numero(),
+        ColunaGrade::nova("Preço sugerido").largura(125.0).numero(),
+        ColunaGrade::nova("Situação").largura(110.0),
     ])
     .id_salt("precos-sugeridos")
     .selecionavel(None)
@@ -408,25 +410,26 @@ fn tabela(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut Estado
                     OrigemMargem::Padrao => "padrão".to_owned(),
                     OrigemMargem::Nenhuma => String::new(),
                 };
-                ui.add(Rotulo::interface(format!("{}% {de}", pct(*m))));
+                ui.add(Rotulo::interface(format!("{}%", pct(*m))))
+                    .on_hover_text(format!("Margem {de}"));
             }
             _ => {
                 ui.add(Etiqueta::atencao("sem margem"));
             }
         });
         row.col(|ui| {
-            ui.horizontal(|ui| {
-                ui.add(Rotulo::interface(format!("{}%", pct(s.imposto))));
-                if let Some(r) = &s.resolvido {
-                    ui.add(Rotulo::apoio(format!(
-                        "= {}",
-                        r.imposto.formatar_com_simbolo()
-                    )));
-                }
-                if s.imposto_origem == OrigemDaCarga::PerfilFiscalDoProduto {
-                    ui.add(Etiqueta::info("do produto"));
-                }
-            });
+            let mut dica = String::from("Imposto sobre a venda");
+            if let Some(r) = &s.resolvido {
+                dica.push_str(&format!(
+                    ": {} por unidade",
+                    r.imposto.formatar_com_simbolo()
+                ));
+            }
+            if s.imposto_origem == OrigemDaCarga::PerfilFiscalDoProduto {
+                dica.push_str(" (do perfil fiscal do produto)");
+            }
+            ui.add(Rotulo::interface(format!("{}%", pct(s.imposto))))
+                .on_hover_text(dica);
         });
         row.col(|ui| {
             let de = match &s.origem_comissao {
@@ -434,13 +437,15 @@ fn tabela(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut Estado
                 OrigemComissao::Grupo(g) => format!("de {g}"),
                 OrigemComissao::Padrao => "padrão".to_owned(),
             };
-            ui.add(Rotulo::interface(format!("{}% {de}", pct(s.comissao))));
+            ui.add(Rotulo::interface(format!("{}%", pct(s.comissao))))
+                .on_hover_text(format!("Comissão {de}"));
         });
         row.col(|ui| celula(ui, s.minimo.map(|m| m.preco)));
         row.col(|ui| celula(ui, s.sugerido.map(|m| m.preco)));
         row.col(|ui| match &s.problema {
             Some(p) => {
-                ui.add(Rotulo::apoio(p.clone()).cor(ui.cores().atencao));
+                ui.add(Etiqueta::atencao("falta dado"))
+                    .on_hover_text(p.clone());
             }
             None => {
                 ui.add(Etiqueta::positiva("pronto"));

@@ -340,17 +340,10 @@ pub fn secao(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, f: &mut FormSped
         ui.add_space(Espaco::E16);
         ui.add(Rotulo::sobrelinha("Gerar o arquivo"));
         ui.add_space(Espaco::E4);
-        ui.horizontal(|ui| {
-            if ui.add(Botao::secundario("‹").pequeno()).clicked() {
-                f.mes = f.mes.anterior();
-                f.gerada = None;
-            }
-            ui.add(Rotulo::titulo_secao(f.mes.formatar_extenso()));
-            if ui.add(Botao::secundario("›").pequeno()).clicked() {
-                f.mes = f.mes.proxima();
-                f.gerada = None;
-            }
-        });
+        if let Some(m) = cardeal_ui::molecules::SeletorMes::novo(f.mes).mostrar(ui) {
+            f.mes = m;
+            f.gerada = None;
+        }
         ui.add_space(Espaco::E8);
         ui.columns(2, |col| {
             col[0].add(

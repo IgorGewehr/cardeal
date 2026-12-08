@@ -195,7 +195,7 @@ impl EstadoPagamento {
                 if ui.add(Botao::primario("Criar")).clicked() {
                     self.criar_conta(ui.ctx(), motor, sessao);
                 }
-                if ui.add(Botao::fantasma("Cancelar")).clicked() {
+                if ui.add(Botao::secundario("Cancelar")).clicked() {
                     self.criando_conta = false;
                 }
             });
