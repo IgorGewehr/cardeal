@@ -216,6 +216,23 @@ fn auditoria_encadeia_o_hash() {
         cadeia_ok,
         "a cadeia de auditoria deve encadear hash_anterior → hash"
     );
+
+    // A conferência recalcula cada hash: íntegra agora...
+    let conferir = || arm.leitor().consultar(crate::conferir_trilha).unwrap();
+    assert_eq!(conferir(), None);
+    // ...e, mexendo na ação da 2ª linha direto no banco, aponta para ela.
+    arm.escritor()
+        .executar(ctx(empresa), |uow| {
+            uow.conexao()
+                .execute(
+                    "UPDATE nucleo_auditoria SET acao = 'teste.outra' WHERE seq = 2",
+                    [],
+                )
+                .map_err(ErroArmazenamento::sqlite)?;
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(conferir(), Some(2));
 }
 
 #[test]

@@ -31,7 +31,7 @@
 //! `Ctx::contas()` (espera um resolvedor não-genérico em `cardeal-ledger`), o [`Registro`]
 //! para assinaturas de evento, tarefas agendadas e itens do Pulso (as portas chegam pelos
 //! [`Recursos`], com `Ctx::recurso`), o replay de
-//! idempotência e a auditoria automática de `Comando::AUDITA`, e a macro `#[comando(...)]`
+//! idempotência e a macro `#[comando(...)]`
 //! (virá com `cardeal-protocol`). As assinaturas estão em `docs/contratos-internos.md` §4.
 
 #![forbid(unsafe_code)]

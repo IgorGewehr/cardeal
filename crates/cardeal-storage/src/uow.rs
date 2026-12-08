@@ -217,27 +217,24 @@ impl<'a> UnidadeDeTrabalho<'a> {
             .map_err(ErroArmazenamento::sqlite)?;
 
         let seq = self.conn.last_insert_rowid();
-        let mut h = blake3::Hasher::new();
-        h.update(&anterior);
-        h.update(&seq.to_le_bytes());
-        h.update(&self.ctx.agora.em_micros().to_le_bytes());
-        h.update(&self.ctx.usuario.em_bytes());
-        h.update(r.acao.as_bytes());
-        if let Some(id) = r.entidade_id {
-            h.update(&id.em_bytes());
+        let usuario = self.ctx.usuario.em_bytes();
+        let entidade_id = r.entidade_id.map(Id::em_bytes);
+        let hash = crate::auditoria::LinhaParaHash {
+            anterior: &anterior,
+            seq,
+            quando_micros: self.ctx.agora.em_micros(),
+            usuario: &usuario,
+            acao: &r.acao,
+            entidade_id: entidade_id.as_ref().map(<[u8; 16]>::as_slice),
+            antes: antes.as_deref(),
+            depois: depois.as_deref(),
         }
-        if let Some(a) = &antes {
-            h.update(a);
-        }
-        if let Some(d) = &depois {
-            h.update(d);
-        }
-        let hash = h.finalize();
+        .hash();
 
         self.conn
             .execute(
                 "UPDATE nucleo_auditoria SET hash = ?1 WHERE seq = ?2",
-                rusqlite::params![hash.as_bytes().as_slice(), seq],
+                rusqlite::params![hash.as_slice(), seq],
             )
             .map_err(ErroArmazenamento::sqlite)?;
         Ok(())

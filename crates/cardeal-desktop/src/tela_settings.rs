@@ -15,6 +15,7 @@ use eframe::egui;
 
 mod grupo;
 mod impressora;
+mod registro;
 mod segundo_fator;
 mod tetos;
 mod usuarios;
@@ -30,6 +31,7 @@ enum Aba {
     Impressao,
     Aparencia,
     Acesso,
+    Registro,
     Backup,
 }
 
@@ -72,6 +74,10 @@ pub struct EstadoTelaSettings {
     pub pedido_cnpj: Option<(String, String)>,
     /// A restauração de uma cópia de segurança.
     restauracao: EstadoRestauracao,
+    /// O registro de ações (a trilha de auditoria).
+    registro: registro::EstadoRegistro,
+    /// Se a sessão pode ver o registro de ações.
+    ve_registro: bool,
 }
 
 /// Restaurar uma cópia: a escolha e a confirmação.
@@ -104,6 +110,8 @@ impl EstadoTelaSettings {
         self.segundo_fator = segundo_fator::EstadoSegundoFator::carregar(motor, sessao);
         self.cnpjs = grupo::EstadoCnpjs::carregar(motor, sessao);
         self.tetos = tetos::carregar(motor, sessao);
+        self.ve_registro = sessao.concede(registro::PERMISSAO);
+        self.registro = registro::EstadoRegistro::carregar(motor, sessao);
 
         match motor.identidade_visual() {
             Ok(id) => {
@@ -146,6 +154,15 @@ impl EstadoTelaSettings {
         self.carregar(motor, sessao);
     }
 
+    /// Abre direto no Registro de ações (a cena de demonstração `config-registro`).
+    #[cfg(feature = "demo")]
+    pub fn abrir_registro(&mut self, motor: &Motor, sessao: &Sessao) {
+        self.carregar(motor, sessao);
+        if self.ve_registro {
+            self.aba = Aba::Registro;
+        }
+    }
+
     /// Abre direto na aba Fiscal (o aviso do certificado na Visão geral leva para cá).
     pub fn abrir_fiscal(&mut self, motor: &Motor, sessao: &Sessao) {
         self.aba = Aba::Fiscal;
@@ -177,6 +194,15 @@ pub fn mostrar(
                 Aba::Impressao => secao_impressao(ui, motor, sessao, estado),
                 Aba::Aparencia => secao_aparencia(ui, tema),
                 Aba::Acesso => secao_acesso(ui, motor, sessao, estado),
+                Aba::Registro => {
+                    let mut atualizar = false;
+                    Painel::novo().amplo().mostrar(ui, |ui| {
+                        atualizar = registro::secao(ui, &mut estado.registro);
+                    });
+                    if atualizar {
+                        estado.registro = registro::EstadoRegistro::carregar(motor, sessao);
+                    }
+                }
                 Aba::Backup => secao_backup(ui, sessao, &mut estado.restauracao),
             }
         },
@@ -184,17 +210,21 @@ pub fn mostrar(
 }
 
 fn abas(ui: &mut egui::Ui, estado: &mut EstadoTelaSettings) {
-    if let Some(nova) = Abas::nova(&[
+    let mut itens = vec![
         (Aba::Empresa, "Empresa"),
         (Aba::Fiscal, "Fiscal"),
         (Aba::Impressao, "Impressão"),
         (Aba::Aparencia, "Aparência"),
         (Aba::Acesso, "Usuários e acesso"),
-        (Aba::Backup, "Cópia de segurança"),
-    ])
-    .navegacao()
-    .selecionada(estado.aba)
-    .mostrar(ui)
+    ];
+    if estado.ve_registro {
+        itens.push((Aba::Registro, "Registro de ações"));
+    }
+    itens.push((Aba::Backup, "Cópia de segurança"));
+    if let Some(nova) = Abas::nova(&itens)
+        .navegacao()
+        .selecionada(estado.aba)
+        .mostrar(ui)
     {
         estado.aba = nova;
     }

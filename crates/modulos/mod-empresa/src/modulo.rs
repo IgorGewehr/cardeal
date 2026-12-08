@@ -46,7 +46,8 @@ impl Modulo for ModuloEmpresa {
             .consulta::<DadosFiscaisDaEmpresa>("empresa.dados_fiscais.v1")
             .consulta::<UsuariosDaEmpresa>("empresa.usuarios.v1")
             .consulta::<PapeisDaEmpresa>("empresa.papeis.v1")
-            .consulta::<TetosDeDesconto>("empresa.tetos_desconto.v1");
+            .consulta::<TetosDeDesconto>("empresa.tetos_desconto.v1")
+            .consulta::<crate::RegistroDeAcoes>("empresa.registro_acoes.v1");
         Ok(())
     }
 }

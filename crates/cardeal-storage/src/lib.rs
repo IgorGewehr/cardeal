@@ -38,6 +38,7 @@
 #![allow(clippy::result_large_err)]
 
 mod armazenamento;
+mod auditoria;
 mod cofre;
 mod conexao;
 mod config;
@@ -55,6 +56,7 @@ mod sql;
 mod uow;
 
 pub use armazenamento::Armazenamento;
+pub use auditoria::conferir_trilha;
 pub use cofre::{Cofre, ErroCofre};
 pub use config::ConfigArmazenamento;
 pub use contexto::{Confirmado, ContextoEscrita};

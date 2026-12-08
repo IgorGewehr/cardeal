@@ -3328,6 +3328,31 @@ fn editar_e_encerrar_recorrencia_cancela_so_as_contas_futuras_sem_baixa() {
     )
     .unwrap();
     assert_eq!(enc.contas_canceladas, 1);
+
+    // Os dois comandos auditados que deram certo entraram na trilha (o recusado, não), sem
+    // a carga, e a corrente confere.
+    let (trilha, quebra): (Vec<String>, Option<i64>) = arm
+        .leitor()
+        .consultar(|c| {
+            let mut stmt = c
+                .prepare("SELECT acao FROM nucleo_auditoria ORDER BY seq")
+                .map_err(|e| ErroArmazenamento::Sqlite(e.to_string()))?;
+            let acoes = stmt
+                .query_map([], |r| r.get(0))
+                .map_err(|e| ErroArmazenamento::Sqlite(e.to_string()))?
+                .collect::<Result<Vec<String>, _>>()
+                .map_err(|e| ErroArmazenamento::Sqlite(e.to_string()))?;
+            Ok((acoes, cardeal_storage::conferir_trilha(c)?))
+        })
+        .unwrap();
+    assert_eq!(
+        trilha,
+        [
+            "financeiro.editar_recorrencia.v1",
+            "financeiro.encerrar_recorrencia.v1"
+        ]
+    );
+    assert_eq!(quebra, None);
     assert_eq!(enc.valor_cancelado, Dinheiro::reais(120));
     assert!(!regras(&arm)[0].ativa);
 

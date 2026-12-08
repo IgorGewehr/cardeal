@@ -538,6 +538,11 @@ impl EstadoAutenticado {
             self.settings.carregar(motor, s);
             return;
         }
+        if cena == "config-registro" {
+            self.area = Area::Configuracoes;
+            self.settings.abrir_registro(motor, s);
+            return;
+        }
         if cena == "config-fiscal" {
             self.area = Area::Configuracoes;
             self.settings.abrir_fiscal(motor, s);

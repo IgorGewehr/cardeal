@@ -21,8 +21,14 @@
 //!
 //! `Ctx::contas()` (espera um resolvedor não-genérico em `cardeal-ledger`), `Registro`
 //! para assinaturas de evento / tarefas agendadas / portas / itens do Pulso, replay de
-//! idempotência, e a gravação automática de auditoria quando `Comando::AUDITA` — hoje o
-//! flag é só metadado do registro.
+//! e replay de idempotência.
+//!
+//! ## Auditoria
+//!
+//! Comando com `Comando::AUDITA` grava, na mesma transação, uma linha na trilha encadeada por
+//! hash (`nucleo_auditoria`): quem, quando, o nome do comando e a permissão que ele exige.
+//! **Nunca a carga**: há comandos com hash de senha e certificado, e a trilha é lida por
+//! quem administra a empresa.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -584,6 +590,7 @@ impl Despachante {
         let ctx = montar_ctx(sessao, ambiente);
         let executor = Arc::clone(&entrada.executor);
         let carga = carga.to_vec();
+        let auditoria = entrada.audita.then_some(entrada.permissao);
 
         let mut cte = ContextoEscrita::novo(
             ambiente.empresa,
@@ -602,6 +609,15 @@ impl Despachante {
                 return Ok(resposta);
             }
             let resposta = executor(&ctx, uow, &carga)?;
+            if let Some(permissao) = auditoria {
+                uow.auditar(cardeal_storage::RegistroAuditoria {
+                    acao: nome.clone(),
+                    entidade: permissao.to_owned(),
+                    entidade_id: None,
+                    antes: None,
+                    depois: None,
+                })?;
+            }
             uow.gravar_resposta_idempotente(&nome, &resposta)?;
             // Toda alteração entra no fluxo de tempo real, na mesma transação.
             uow.registrar_alteracao(&nome)?;
