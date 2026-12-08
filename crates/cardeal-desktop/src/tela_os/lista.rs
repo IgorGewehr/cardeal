@@ -98,11 +98,11 @@ pub(super) fn lista(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &
     let colunas = vec![
         ColunaGrade::nova("Nº").largura(56.0).numero(),
         ColunaGrade::nova("Aparelho"),
-        ColunaGrade::nova("Cliente").largura(180.0),
+        ColunaGrade::nova("Cliente").largura(160.0),
         ColunaGrade::nova("Estado").largura(170.0),
-        ColunaGrade::nova("Previsão").largura(150.0),
+        ColunaGrade::nova("Previsão").largura(130.0),
         ColunaGrade::nova("Total").largura(110.0).numero(),
-        ColunaGrade::nova("Ações").largura(190.0),
+        ColunaGrade::nova("Ações").largura(AcoesRegistro::LARGURA_COLUNA),
     ];
     let mut acao_clicada = None;
     let resposta = Grade::nova(colunas)

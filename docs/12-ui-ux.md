@@ -15,6 +15,22 @@
    para entreter. E animação custa energia (Pilar I).
 6. **Números são tabulares.** Toda coluna monetária alinha as casas decimais. Sempre.
 7. **Erro é conversa, não código.** Ver [doc 09 §3](09-protocolo-api.md).
+8. **A marca fala alto num lugar só.** Dentro do programa ela fica quieta: botão principal, item
+   ativo, foco, aba ativa. Onde ela ocupa espaço é a entrada (`TelaEntrada`: painel noturno com a
+   lua crescente). Uma tela de trabalho não ganha fundo colorido, gradiente nem ilustração.
+
+### 1.1 O que deixa a tela com cara de modelo pronto (e o que fazemos no lugar)
+
+| Evite | Faça |
+|---|---|
+| Rótulo em CAIXA ALTA espaçada acima de todo valor | Caixa de frase (`Sobrelinha` já converte; siglas ficam: OS, CNPJ, NF-e) |
+| Quatro cartões iguais com borda **e** sombra lado a lado | Uma `FaixaKpi`: uma moldura, células separadas por fios |
+| Painel inteiro pintado de verde/laranja/rosa para dar "clima" | `Painel::realce(tom)`: superfície normal e um filete no tom à esquerda |
+| Total de OS, preço, valor de nota em verde | `ValorDinheiro` é neutro; `.por_sinal()` só em entrada/saída, saldo, lucro |
+| Botão principal vermelho/verde conforme o assunto | Principal sempre na cor da marca; o rótulo diz o assunto |
+| "Editar" roxo e "Excluir" vermelho em toda linha | `AcoesRegistro` em cinza; a cor acende na linha sob o ponteiro |
+| Linha vertical entre toda coluna da grade | Só fios entre linhas; o de redimensionar aparece sob o ponteiro |
+| Faixa de ações sozinha no topo e as abas numa segunda faixa | `LayoutTela::mostrar_com_abas`: abas e ações na mesma linha |
 
 ## 2. Paleta
 
@@ -98,20 +114,20 @@ tamanho, peso ou cor solto numa tela. Hierarquia por **três eixos juntos**: tam
 | `Acao` | Inter | 14 px | 500 | Rótulo de botão |
 | `RotuloCampo` (`campo`) | Inter | 13 px | 500, `texto-medio` | Nome de campo, cabeçalho de coluna, aba |
 | `Apoio` (`apoio`) | Inter | 13 px | 400, `texto-medio` | Explicação, dica, linha secundária (quebra linha) |
-| `Sobrelinha` (`sobrelinha`) | Inter | 11 px | 600, caixa alta +0,8 px, `texto-medio` | Rótulo acima de valor/grupo ("Período") |
+| `Sobrelinha` (`sobrelinha`) | Inter | 12 px | 500, caixa de frase, `texto-medio` | Rótulo acima de valor/grupo ("Período") |
 | `Numero` | JetBrains Mono | 13 px | 500 | Dinheiro em tabela (tabular) |
 | `Codigo` (`codigo`) | JetBrains Mono | 12 px | 400 | Chave de acesso, log, tecla |
 
 Regra prática: frase explicativa é `apoio`, nunca `campo`; rótulo curto acima de um valor é
-`sobrelinha` escrito em caixa normal (o papel converte). Escala global ajustável (90% a 150%)
+`sobrelinha` em caixa de frase (um rótulo escrito todo em maiúsculas é convertido). Escala global ajustável (90% a 150%)
 para telas de balcão e para acessibilidade.
 
 ## 4. Espaçamento, raio, elevação
 
 - Base **4 px**: `0, 4, 8, 12, 16, 24, 32, 48, 64`.
 - Raio: `4` (campo, botão), `8` (cartão), `14` (modal), `999` (pílula/badge).
-- Elevação por borda + sombra mínima; nada de sombras dramáticas.
-  `nivel-0` sem sombra; `nivel-1` = `0 1px 2px rgba(0,0,0,.06)`; `nivel-2` = `0 4px 12px rgba(0,0,0,.10)`.
+- Elevação por borda. Bloco em repouso (`Painel`, `CartaoKpi`, `FaixaKpi`, `Grade`) não tem sombra;
+  sombra só no que flutua (diálogo, menu, aviso).
 - Altura de linha de grade: **32 px** (compacta, era 28), 38 px (confortável, era 32), 44 px
   (toque, era 36). Configurável (aumentada junto da tipografia em 2026-09-11).
 
@@ -301,7 +317,7 @@ Todos em `cardeal-ui`, com galeria viva em `cargo run -p cardeal-ui --example ga
 |---|---|
 | atoms | `Botao`, `BotaoChevron`, `BotaoJanela`, `Caixa`, `CampoTexto` (`.numerico()` alinha à direita, `.compacto()` para editar dentro de uma célula de grade — a planilha do orçamento), `Divisor`, `Etiqueta` (com `.com_ponto()`), `Icone`, `Rotulo`, `Spinner`, `Tecla`, `ValorDinheiro` (`.neutro()` para colunas de medida, `.esmaecido()`), `superficie_clicavel` |
 | molecules | `Abas` (quebra em mais linhas quando não cabe — nunca alarga a tela; `.navegacao()` para as abas de primeiro nível da tela: traço sob a ativa e linha sob a barra, em vez de segmentos), `AcoesRegistro` (Editar · Excluir da linha), `BarraFiltros` (busca + filtros da listagem; `.acao()` à direita), `CabecalhoTela`, `Campo`, `CampoBusca`, `CampoSelecao` (caixa clicável de seletor com painel: valor ou marcador + chevron), `CartaoKpi` (com `.tom()` e `.icone()`), `Dado` (rótulo/valor de leitura; `dado()` e `dado_em_linha()`), `EstadoVazio`, `ItemDeLista` (com `.atalho()` e `.esmaecido()`), `LinhaDeAcao`, `LinhaDoTempo` (passos feito · atual · pendente — o andamento da OS), `MensagemErro` (a frase de erro da tela/seção, em negativo — nunca `Rotulo…cor(negativo)` à mão), `SecaoExpansivel`, `SeletorBusca`, `TituloComAjuda` (título de seção com o "?" que explica ao passar o mouse), `SeletorOpcao` (`.sem_rotulo()` para barras de ferramentas; com mais de 8 opções o painel abre com uma busca já focada — digitar filtra pelo começo do nome, depois pelo começo de qualquer palavra, sem acento; setas e Enter escolhem; o painel não fecha ao clicar dentro dele; ocupa a largura que sobra — numa linha com botões, dê a largura com `ui.allocate_ui`) |
-| organisms | `AbasEmGrupos` (módulo com mais de ~6 telas: grupos por assunto no topo — `Abas::navegacao` — e as subabas do grupo ativo; clicar no grupo abre a primeira tela dele; Financeiro e Estoque), `AgendaCalendario`, `AgendaMes`, `ArvoreHierarquia` (árvore de registros em pré-ordem, nós que recolhem), `Cartao`, `Dialogo` (`.descricao()`, `.pequeno()`/`.medio()`), `dialogo_confirmacao`, `FaixaKpi`, `Gaveta` (painel à direita com a lista visível atrás — detalhe de registro que é processo, como a OS; mesmo contrato do `Dialogo`), `Grade` (com `.vazio()`, `.carregando()`, `.com_acoes()`, `.rolagem_horizontal()` para tabelas largas como os 12 meses do DFC, e `Ordenacao`), `Grafico`, `Janela` (shell sem decoração nativa), `LayoutTela`, `Notificacoes`, `Painel` (elevado · plano · `.realce(Tom)`), `PaletaComandos`, `SeletorEmArvore` (escolhe um nó de uma hierarquia: o campo mostra o caminho "Grupo › Sub › Cat", o painel traz a árvore expansível com busca incremental; `.opcao_vazia()` limpa a escolha, `.sem_rotulo()` para barras de filtro — cadastro de produto, filtro de Preços e de Alteração em lote; galeria: `GALERIA_SELETOR=1` abre o painel), `SeletorPagamento` (à vista/a prazo, meio em pílulas, conta bancária — faturar OS e dar baixa usam o mesmo), `Sidebar` |
+| organisms | `AbasEmGrupos` (módulo com mais de ~6 telas: grupos por assunto no topo — `Abas::navegacao` — e as subabas do grupo ativo; clicar no grupo abre a primeira tela dele; Financeiro e Estoque), `AgendaCalendario`, `AgendaMes`, `ArvoreHierarquia` (árvore de registros em pré-ordem, nós que recolhem), `Cartao`, `Dialogo` (`.descricao()`, `.pequeno()`/`.medio()`), `dialogo_confirmacao`, `FaixaKpi`, `Gaveta` (painel à direita com a lista visível atrás — detalhe de registro que é processo, como a OS; mesmo contrato do `Dialogo`), `Grade` (com `.vazio()`, `.carregando()`, `.com_acoes()`, `.rolagem_horizontal()` para tabelas largas como os 12 meses do DFC, e `Ordenacao`), `Grafico`, `Janela` (shell sem decoração nativa), `LayoutTela` (`.mostrar_com_abas()` põe as abas do módulo na linha das ações; se não couberem, descem para uma linha própria), `Notificacoes`, `Painel` (elevado · plano · `.realce(Tom)`), `PaletaComandos`, `SeletorEmArvore` (escolhe um nó de uma hierarquia: o campo mostra o caminho "Grupo › Sub › Cat", o painel traz a árvore expansível com busca incremental; `.opcao_vazia()` limpa a escolha, `.sem_rotulo()` para barras de filtro — cadastro de produto, filtro de Preços e de Alteração em lote; galeria: `GALERIA_SELETOR=1` abre o painel), `SeletorPagamento` (à vista/a prazo, meio em pílulas, conta bancária — faturar OS e dar baixa usam o mesmo), `Sidebar`, `TelaEntrada` (login e telas antes de entrar: painel da marca + formulário) |
 
 `Tom::cores` é a **única** tabela tom → cor (`Etiqueta`, `Painel` e `CartaoKpi` a compartilham; nunca
 copie o `match`).

@@ -73,32 +73,60 @@ impl LayoutTela {
         let cores = ui.cores();
         let largura = ui.available_width();
         let esquerda = ui.cursor().left();
-        let mut base_abas = None;
-        let linha = ui
-            .allocate_ui_with_layout(
-                // Mais alta que os botões: eles ficam centrados com folga sobre o fio, e as abas
-                // assentam no fio.
-                egui::vec2(largura, Espaco::E48 + Espaco::E8),
+        let altura_linha = Espaco::E48 + Espaco::E8;
+        // Abas que não cabem ao lado das ações (janela estreita, muitas abas) quebravam em várias
+        // linhas espremidas à esquerda. Nesse caso elas descem para uma linha só delas, até a
+        // janela voltar a ficar mais larga do que quando quebraram.
+        let id_empilhar = ui.id().with("layout_tela_abas_empilhadas");
+        let empilhar = ui
+            .data(|d| d.get_temp::<f32>(id_empilhar))
+            .is_some_and(|quebrou_em| largura <= quebrou_em + 1.0);
+        if empilhar {
+            ui.allocate_ui_with_layout(
+                egui::vec2(largura, altura_linha),
                 egui::Layout::right_to_left(egui::Align::Center),
-                |ui| {
-                    acoes(ui, &mut *estado);
-                    ui.add_space(Espaco::E24);
-                    let filho =
-                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Max), |ui| {
-                            abas(ui, &mut *estado);
-                        });
-                    base_abas = Some(filho.response.rect.bottom());
-                },
-            )
-            .response
-            .rect;
-        // O fio das abas continua até a borda direita, sob as ações.
-        let y = base_abas.unwrap_or(linha.bottom()).max(linha.top());
-        ui.painter().hline(
-            esquerda..=esquerda + largura,
-            y - 0.5,
-            egui::Stroke::new(1.0_f32, cores.borda),
-        );
+                |ui| acoes(ui, &mut *estado),
+            );
+            ui.allocate_ui_with_layout(
+                egui::vec2(largura, 0.0),
+                egui::Layout::left_to_right(egui::Align::Max),
+                |ui| abas(ui, &mut *estado),
+            );
+        } else {
+            ui.data_mut(|d| d.remove::<f32>(id_empilhar));
+            let mut base_abas = None;
+            let linha = ui
+                .allocate_ui_with_layout(
+                    // Mais alta que os botões: eles ficam centrados com folga sobre o fio, e as
+                    // abas assentam no fio.
+                    egui::vec2(largura, altura_linha),
+                    egui::Layout::right_to_left(egui::Align::Center),
+                    |ui| {
+                        acoes(ui, &mut *estado);
+                        ui.add_space(Espaco::E24);
+                        let filho =
+                            ui.with_layout(egui::Layout::left_to_right(egui::Align::Max), |ui| {
+                                abas(ui, &mut *estado);
+                            });
+                        base_abas = Some(filho.response.rect);
+                    },
+                )
+                .response
+                .rect;
+            if base_abas.is_some_and(|r| r.height() > altura_linha + 1.0) {
+                ui.data_mut(|d| d.insert_temp(id_empilhar, largura));
+                ui.ctx().request_repaint();
+            }
+            // O fio das abas continua até a borda direita, sob as ações.
+            let y = base_abas
+                .map_or(linha.bottom(), |r| r.bottom())
+                .max(linha.top());
+            ui.painter().hline(
+                esquerda..=esquerda + largura,
+                y - 0.5,
+                egui::Stroke::new(1.0_f32, cores.borda),
+            );
+        }
         ui.add_space(Espaco::E16);
         ScrollArea::vertical()
             .auto_shrink([false, false])

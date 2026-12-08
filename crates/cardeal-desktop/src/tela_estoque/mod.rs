@@ -453,7 +453,7 @@ fn lista(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut EstadoT
         ColunaGrade::nova("Disponível").largura(130.0).numero(),
         ColunaGrade::nova("Reservado").largura(110.0).numero(),
         ColunaGrade::nova("Custo médio").largura(120.0).numero(),
-        ColunaGrade::nova("Ações").largura(190.0),
+        ColunaGrade::nova("Ações").largura(AcoesRegistro::LARGURA_COLUNA),
     ];
     let mut acao_clicada = None;
     let resposta = Grade::nova(colunas)

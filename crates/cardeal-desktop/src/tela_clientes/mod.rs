@@ -397,7 +397,7 @@ fn lista(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut EstadoT
     let colunas = vec![
         ColunaGrade::nova("Nome"),
         ColunaGrade::nova("WhatsApp").largura(220.0),
-        ColunaGrade::nova("Ações").largura(190.0),
+        ColunaGrade::nova("Ações").largura(AcoesRegistro::LARGURA_COLUNA),
     ];
     let mut acao_clicada = None;
     let resposta = Grade::nova(colunas)

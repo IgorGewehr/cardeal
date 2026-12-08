@@ -35,6 +35,10 @@ impl Default for AcoesRegistro {
 }
 
 impl AcoesRegistro {
+    /// A largura da coluna "Ações" que recebe estes botões. Era 190 em cada tela, e numa tela de
+    /// notebook (1280 px lógicos) o "Excluir" saía cortado na borda da grade.
+    pub const LARGURA_COLUNA: f32 = 150.0;
+
     /// Editar e Excluir.
     pub const fn novo() -> Self {
         Self {
