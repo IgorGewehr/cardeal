@@ -10,20 +10,17 @@
 //! - **Regime normal:** CST 00 (base = valor do item), 20 (base reduzida), 40, 41, 50 e 60 (sem
 //!   destaque). PIS/COFINS: CST 01/02 calculados pela alíquota do perfil; 04 a 09 sem valores;
 //!   os demais (49, 99...) com valores zerados.
-//! - **CFOP:** o de saída dentro da UF do perfil; sem ele, 5405 para ICMS já retido (CSOSN 500 /
-//!   CST 60) e 5102 para o resto. NFC-e é sempre operação interna: CFOP fora do 5xxx é recusado.
+//! - **CFOP:** não é daqui — vem das operações e regras (`crate::regras`, ADR-0023).
 
 use cardeal_fiscal::{ContribuicaoItem, Crt, IcmsItem, ImpostosItem};
 use cardeal_kernel::{Arredondamento, Dinheiro, Percentual};
 use mod_estoque::fiscal::CamposFiscais;
 
-/// Os impostos e o CFOP de um item.
+/// Os impostos de um item.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TributacaoDoItem {
     /// Os impostos.
     pub impostos: ImpostosItem,
-    /// O CFOP.
-    pub cfop: String,
 }
 
 const CSOSN_SEM_DESTAQUE: [&str; 5] = ["102", "103", "300", "400", "500"];
@@ -117,7 +114,7 @@ fn icms(crt: Crt, perfil: &CamposFiscais, base: Dinheiro) -> Result<(IcmsItem, b
     })
 }
 
-/// Calcula ICMS, PIS, COFINS e o CFOP de um item cujo valor líquido é `base`.
+/// Calcula ICMS, PIS e COFINS de um item cujo valor líquido é `base`.
 ///
 /// # Errors
 /// A frase do problema (sem o nome do item — quem chama acrescenta).
@@ -135,7 +132,7 @@ pub fn tributar(
             fcp.formatar_com_simbolo()
         ));
     }
-    let (icms, icms_retido) = icms(crt, perfil, base)?;
+    let (icms, _retido) = icms(crt, perfil, base)?;
 
     let contribuicao = |cst: &Option<String>, aliquota: Option<Percentual>, nome: &str| {
         let cst = cst.clone().unwrap_or_else(|| "49".to_string());
@@ -173,19 +170,8 @@ pub fn tributar(
     let pis = contribuicao(&perfil.cst_pis, perfil.aliquota_pis, "PIS")?;
     let cofins = contribuicao(&perfil.cst_cofins, perfil.aliquota_cofins, "COFINS")?;
 
-    let cfop = match &perfil.cfop_saida_dentro_uf {
-        Some(c) => c.clone(),
-        None if icms_retido => "5405".to_string(),
-        None => "5102".to_string(),
-    };
-    if !(cfop.len() == 4 && cfop.starts_with('5')) {
-        return Err(format!(
-            "o CFOP {cfop} não é de venda dentro do estado (5xxx), como a NFC-e exige"
-        ));
-    }
     Ok(TributacaoDoItem {
         impostos: ImpostosItem { icms, pis, cofins },
-        cfop,
     })
 }
 
@@ -198,22 +184,21 @@ mod testes {
     }
 
     #[test]
-    fn simples_sem_perfil_sai_102_cst_49_zerado_e_5102() {
+    fn simples_sem_perfil_sai_102_cst_49_zerado() {
         let t = tributar(Crt::SimplesNacional, &perfil(), Dinheiro::reais(100)).unwrap();
         assert_eq!(t.impostos.icms.csosn.as_deref(), Some("102"));
         assert_eq!(t.impostos.icms.valor, None);
         assert_eq!(t.impostos.pis.cst, "49");
         assert_eq!(t.impostos.pis.valor, Some(Dinheiro::ZERO));
-        assert_eq!(t.cfop, "5102");
     }
 
     #[test]
-    fn simples_com_st_sai_5405_e_recusa_cst_de_regime_normal() {
+    fn simples_com_st_sem_destaque_e_recusa_cst_de_regime_normal() {
         let mut p = perfil();
         p.cst_icms = Some("500".into());
         p.origem = Some(2);
         let t = tributar(Crt::SimplesNacional, &p, Dinheiro::reais(10)).unwrap();
-        assert_eq!(t.cfop, "5405");
+        assert_eq!(t.impostos.icms.csosn.as_deref(), Some("500"));
         assert_eq!(t.impostos.icms.origem, 2);
         p.cst_icms = Some("00".into());
         assert!(tributar(Crt::SimplesNacional, &p, Dinheiro::reais(10))
@@ -232,7 +217,6 @@ mod testes {
         p.aliquota_pis = Some(Percentual::milesimos(650));
         p.cst_cofins = Some("01".into());
         p.aliquota_cofins = Some(Percentual::pontos(3));
-        p.cfop_saida_dentro_uf = Some("5102".into());
         let t = tributar(Crt::RegimeNormal, &p, Dinheiro::centavos(12_345)).unwrap();
         let icms = &t.impostos.icms;
         assert_eq!(icms.base, Some(Dinheiro::centavos(12_345)));
@@ -265,12 +249,8 @@ mod testes {
             .contains("PIS"));
         p.cst_pis = Some("06".into());
         let t = tributar(Crt::RegimeNormal, &p, Dinheiro::reais(1)).unwrap();
-        assert_eq!(t.cfop, "5405");
+        assert_eq!(t.impostos.icms.cst.as_deref(), Some("60"));
         assert_eq!(t.impostos.pis.base, None);
-        p.cfop_saida_dentro_uf = Some("6102".into());
-        assert!(tributar(Crt::RegimeNormal, &p, Dinheiro::reais(1))
-            .unwrap_err()
-            .contains("5xxx"));
     }
 
     /// O ICMS (+FCP) que a nota destaca a um preço P é o que o motor de carga previu para P

@@ -217,7 +217,7 @@ pub(crate) mod sqlite {
         pedido: Id,
         serie: u32,
         numero: u64,
-    ) -> Resultado<(Dinheiro, Result<Nfe, Vec<String>>)> {
+    ) -> Resultado<(Dinheiro, Result<Nfe, Vec<String>>, crate::regras::Trilha)> {
         let p = mod_vendas::RepositorioVendas::novo(uow)
             .buscar_pedido(pedido)?
             .ok_or_else(|| Erro::nao_encontrado("pedido"))?;
@@ -270,6 +270,8 @@ pub(crate) mod sqlite {
         }
         let emitente = crate::nfce::sqlite::emitente(c, ctx.empresa)?;
         let destinatario = destinatario(c, ctx.organizacao, p.cliente)?;
+        let motor = crate::regras::MotorDaNota::da_sessao(c, ctx)?;
+        let mut trilha = crate::regras::Trilha::default();
         let nota = match (emitente, destinatario) {
             (Ok(e), Ok(d)) => montar_nfe(
                 e,
@@ -278,6 +280,8 @@ pub(crate) mod sqlite {
                 &produtos,
                 serie,
                 numero,
+                &motor,
+                &mut trilha,
             ),
             (Err(mut a), Err(mut b)) => {
                 a.append(&mut b);
@@ -309,7 +313,7 @@ pub(crate) mod sqlite {
                 Err(problemas)
             }
         };
-        Ok((total, nota))
+        Ok((total, nota, trilha))
     }
 
     pub(super) fn emitir_do_pedido(
@@ -330,7 +334,7 @@ pub(crate) mod sqlite {
             )
         };
         let numero = sqld::reservar_numero(uow.conexao(), ctx.empresa, MODELO, serie, ambiente)?;
-        let (total, nota) = montar_do_pedido(ctx, uow, pedido, serie, numero)?;
+        let (total, nota, trilha) = montar_do_pedido(ctx, uow, pedido, serie, numero)?;
         let (estado, blob, motivo) = match nota {
             Ok(n) => (
                 EstadoDocumento::Pendente,
@@ -360,6 +364,7 @@ pub(crate) mod sqlite {
                 motivo,
                 agora: ctx.agora,
                 substitui: None,
+                trilha: &trilha,
             },
         )?;
         sqld::documento_da_origem(c, ctx.empresa, ORIGEM_VENDAS, pedido)?

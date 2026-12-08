@@ -569,7 +569,11 @@ pub(crate) mod sqlite {
         serie: u32,
         numero: u64,
         ambiente: AmbienteFiscal,
-    ) -> Resultado<(cardeal_kernel::Dinheiro, Result<Nfce, Vec<String>>)> {
+    ) -> Resultado<(
+        cardeal_kernel::Dinheiro,
+        Result<Nfce, Vec<String>>,
+        crate::regras::Trilha,
+    )> {
         let cupom = mod_pdv::RepositorioPdv::novo(uow)
             .buscar_cupom(cupom)?
             .ok_or_else(|| Erro::nao_encontrado("cupom"))?;
@@ -613,6 +617,8 @@ pub(crate) mod sqlite {
         let ids: Vec<Id> = itens.iter().map(|i| i.produto).collect();
         let produtos = mod_estoque::produtos_para_nota(c, ctx.organizacao, &ids)?;
         let mut problemas = pendencias_de_configuracao(ctx, c)?;
+        let motor = crate::regras::MotorDaNota::da_sessao(c, ctx)?;
+        let mut trilha = crate::regras::Trilha::default();
         let nota = match emitente(c, ctx.empresa)? {
             Ok(emitente) => montar_nfce(
                 emitente,
@@ -624,6 +630,8 @@ pub(crate) mod sqlite {
                 &produtos,
                 serie,
                 numero,
+                &motor,
+                &mut trilha,
             ),
             Err(p) => Err(p),
         };
@@ -640,7 +648,7 @@ pub(crate) mod sqlite {
                 Err(problemas)
             }
         };
-        Ok((cupom.total, nota))
+        Ok((cupom.total, nota, trilha))
     }
 
     pub(crate) fn consumidor(
@@ -706,7 +714,7 @@ pub(crate) mod sqlite {
             )
         };
         let numero = sqld::reservar_numero(uow.conexao(), ctx.empresa, MODELO, serie, ambiente)?;
-        let (total, nota) = montar_do_cupom(ctx, uow, cupom, serie, numero, ambiente)?;
+        let (total, nota, trilha) = montar_do_cupom(ctx, uow, cupom, serie, numero, ambiente)?;
         let (estado, blob, motivo) = match nota {
             Ok(n) => (
                 EstadoDocumento::Pendente,
@@ -737,6 +745,7 @@ pub(crate) mod sqlite {
                 motivo,
                 agora: ctx.agora,
                 substitui: None,
+                trilha: &trilha,
             },
         )?;
         sqld::documento_da_origem(c, ctx.empresa, ORIGEM_PDV, cupom)?
@@ -767,8 +776,8 @@ pub(crate) mod sqlite {
                 "Esta nota não se reenvia: a venda foi desfeita ou o número já vai ser inutilizado",
             ));
         }
-        let (total, blob, motivo) = if origem_modulo == ORIGEM_PDV {
-            let (total, nota) = montar_do_cupom(
+        let (total, blob, motivo, trilha) = if origem_modulo == ORIGEM_PDV {
+            let (total, nota, trilha) = montar_do_cupom(
                 ctx,
                 uow,
                 resumo.origem,
@@ -777,9 +786,9 @@ pub(crate) mod sqlite {
                 resumo.ambiente,
             )?;
             let (blob, motivo) = blob_ou_motivo(nota)?;
-            (total, blob, motivo)
+            (total, blob, motivo, trilha)
         } else if origem_modulo == crate::nfce_os::ORIGEM_OS_PECAS {
-            let (total, nota) = crate::nfce_os::sqlite::montar(
+            let (total, nota, trilha) = crate::nfce_os::sqlite::montar(
                 ctx,
                 uow,
                 resumo.origem,
@@ -788,9 +797,9 @@ pub(crate) mod sqlite {
                 resumo.ambiente,
             )?;
             let (blob, motivo) = blob_ou_motivo(nota)?;
-            (total, blob, motivo)
+            (total, blob, motivo, trilha)
         } else if origem_modulo == crate::nfce_os::ORIGEM_OS_PECAS_NFE {
-            let (total, nota) = crate::nfce_os::sqlite::remontar_nfe(
+            let (total, nota, trilha) = crate::nfce_os::sqlite::remontar_nfe(
                 ctx,
                 uow,
                 resumo.origem,
@@ -798,9 +807,9 @@ pub(crate) mod sqlite {
                 resumo.numero,
             )?;
             let (blob, motivo) = blob_ou_motivo(nota)?;
-            (total, blob, motivo)
+            (total, blob, motivo, trilha)
         } else if origem_modulo == crate::nfe_venda::ORIGEM_VENDAS {
-            let (total, nota) = crate::nfe_venda::sqlite::montar_do_pedido(
+            let (total, nota, trilha) = crate::nfe_venda::sqlite::montar_do_pedido(
                 ctx,
                 uow,
                 resumo.origem,
@@ -808,9 +817,9 @@ pub(crate) mod sqlite {
                 resumo.numero,
             )?;
             let (blob, motivo) = blob_ou_motivo(nota)?;
-            (total, blob, motivo)
+            (total, blob, motivo, trilha)
         } else if origem_modulo == crate::devolucao_venda::ORIGEM_DEVOLUCAO_VENDA {
-            let nota = crate::devolucao_venda::sqlite::montar(
+            let (nota, trilha) = crate::devolucao_venda::sqlite::montar(
                 ctx,
                 uow,
                 resumo.origem,
@@ -821,7 +830,7 @@ pub(crate) mod sqlite {
                 .as_ref()
                 .map_or(resumo.total, cardeal_fiscal::Nfe::total);
             let (blob, motivo) = blob_ou_motivo(nota)?;
-            (total, blob, motivo)
+            (total, blob, motivo, trilha)
         } else if origem_modulo == crate::transferencia::ORIGEM_TRANSFERENCIA {
             // Os dados da transferência são do compras: a nota se remonta por lá.
             return Err(Erro::novo(
@@ -850,6 +859,7 @@ pub(crate) mod sqlite {
             total,
             motivo.as_deref(),
             ctx.agora,
+            &trilha,
         )?;
         sqld::documento(c, ctx.empresa, documento)?
             .map(|d| d.resumo)
@@ -1449,8 +1459,10 @@ pub(crate) mod sqlite {
                 )),
                 agora,
                 substitui: Some(doc.id),
+                trilha: &crate::regras::Trilha::default(),
             },
         )?;
+        crate::regras::sqlite::copiar_trilha(c, doc.id, id_da_substituta)?;
         Ok(true)
     }
 

@@ -219,6 +219,8 @@ pub(crate) struct NovoDocumento<'a> {
     pub agora: Instante,
     /// A nota que esta substitui.
     pub substitui: Option<Id>,
+    /// A operação e de onde veio o CFOP de cada item (gravadas junto).
+    pub trilha: &'a crate::regras::Trilha,
 }
 
 pub(crate) fn inserir_documento(c: &Connection, d: &NovoDocumento<'_>) -> Resultado<()> {
@@ -244,8 +246,8 @@ pub(crate) fn inserir_documento(c: &Connection, d: &NovoDocumento<'_>) -> Result
             d.substitui.map(|s| s.em_bytes().to_vec()),
         ],
     )
-    .map(|_| ())
-    .map_err(falha)
+    .map_err(falha)?;
+    crate::regras::sqlite::gravar_trilha(c, d.id, d.trilha)
 }
 
 /// A nota passa a ser substituída por `por` (só se ainda não era): deixa de ser a vigente da
@@ -867,6 +869,7 @@ pub(crate) fn pedir(
 
 /// Troca a nota de um documento rejeitado (reenvio): volta para a fila, ou continua rejeitado
 /// com os problemas novos.
+#[allow(clippy::too_many_arguments)] // a nota e onde ela vai (série, número, motor, trilha)
 pub(crate) fn remontar(
     c: &Connection,
     empresa: Id,
@@ -875,6 +878,7 @@ pub(crate) fn remontar(
     total: Dinheiro,
     motivo: Option<&str>,
     agora: Instante,
+    trilha: &crate::regras::Trilha,
 ) -> Resultado<()> {
     let estado = if nota.is_some() {
         EstadoDocumento::Pendente
@@ -896,8 +900,8 @@ pub(crate) fn remontar(
             agora.em_micros()
         ],
     )
-    .map(|_| ())
-    .map_err(falha)
+    .map_err(falha)?;
+    crate::regras::sqlite::gravar_trilha(c, id, trilha)
 }
 
 /// O resumo da fila; "hoje" começa em `inicio_do_dia`; as buscas de XML contam se a hora

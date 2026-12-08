@@ -354,7 +354,10 @@ pub(crate) mod sqlite {
             total_sem_nota,
             ctx,
             uow,
-            |ctx, uow, serie, numero| montar(uow.conexao(), ctx, fornecedor, dados, serie, numero),
+            |ctx, uow, serie, numero| {
+                montar(uow.conexao(), ctx, fornecedor, dados, serie, numero)
+                    .map(|n| (n, crate::regras::Trilha::default()))
+            },
         )
     }
 
@@ -372,7 +375,10 @@ pub(crate) mod sqlite {
             &mut UnidadeDeTrabalho,
             u32,
             u64,
-        ) -> Resultado<Result<cardeal_fiscal::Nfe, Vec<String>>>,
+        ) -> Resultado<(
+            Result<cardeal_fiscal::Nfe, Vec<String>>,
+            crate::regras::Trilha,
+        )>,
     ) -> Resultado<DocumentoResumo> {
         let existente =
             sqld::documento_da_origem(uow.conexao(), ctx.empresa, origem_modulo, origem)?;
@@ -394,7 +400,7 @@ pub(crate) mod sqlite {
                 sqld::reservar_numero(c, ctx.empresa, MODELO, serie, ambiente)?,
             )
         };
-        let nota = montar(ctx, uow, serie, numero)?;
+        let (nota, trilha) = montar(ctx, uow, serie, numero)?;
         let total = nota
             .as_ref()
             .map_or(total_sem_nota, cardeal_fiscal::Nfe::total);
@@ -419,6 +425,7 @@ pub(crate) mod sqlite {
                 total,
                 motivo.as_deref(),
                 ctx.agora,
+                &trilha,
             )?,
             None => sqld::inserir_documento(
                 c,
@@ -437,6 +444,7 @@ pub(crate) mod sqlite {
                     motivo,
                     agora: ctx.agora,
                     substitui: None,
+                    trilha: &trilha,
                 },
             )?,
         }

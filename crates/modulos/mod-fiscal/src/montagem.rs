@@ -12,8 +12,10 @@ use cardeal_fiscal::{
     FinalidadeNfe, IndicadorIe, ItemDocumento, MeioPagamento, Nfce, Nfe, PagamentoDocumento,
 };
 use cardeal_kernel::{Data, Dinheiro, Id, Preco, Quantidade};
+use cardeal_regras_fiscais::biblioteca::chave;
 use mod_estoque::ProdutoParaNota;
 
+use crate::regras::{MotorDaNota, Trilha, MOTIVO_REGRA};
 use crate::tributacao::tributar;
 
 /// Um item da venda, como o PDV o congelou.
@@ -76,8 +78,11 @@ pub fn montar_nfce(
     produtos: &HashMap<Id, ProdutoParaNota>,
     serie: u32,
     numero: u64,
+    motor: &MotorDaNota,
+    trilha: &mut Trilha,
 ) -> Result<Nfce, Vec<String>> {
-    let (itens, mut problemas) = itens_da_nota(&emitente, &venda.itens, produtos, false);
+    let (itens, mut problemas) =
+        itens_da_nota(&emitente, None, &venda.itens, produtos, motor, trilha);
     if venda.itens.is_empty() {
         problemas.insert(0, "a venda não tem itens".to_string());
     }
@@ -114,27 +119,30 @@ pub fn montar_nfce(
     })
 }
 
-/// O CFOP de saída para outra UF: o `5` vira `6` — e a venda de mercadoria com ST já retida
-/// (`5405`) vira `6404`, que é o equivalente interestadual.
-#[must_use]
-pub fn cfop_interestadual(cfop: &str) -> String {
-    match cfop {
-        "5405" => "6404".to_string(),
-        c if c.starts_with('5') => format!("6{}", &c[1..]),
-        c => c.to_string(),
-    }
-}
-
-/// Os itens da nota com a tributação — e os problemas de cada um. `interestadual`: o CFOP vai
-/// para o de outra UF.
+/// Os itens da nota com a tributação — e os problemas de cada um. Sem destinatário é a NFC-e
+/// (operação "Venda a consumidor"); com ele, a NF-e de venda. O CFOP vem do motor, e cada
+/// decisão vai para a `trilha`.
 fn itens_da_nota(
     emitente: &Emitente,
+    destinatario: Option<&Destinatario>,
     venda: &[ItemDaVenda],
     produtos: &HashMap<Id, ProdutoParaNota>,
-    interestadual: bool,
+    motor: &MotorDaNota,
+    trilha: &mut Trilha,
 ) -> (Vec<ItemDocumento>, Vec<String>) {
     let mut problemas = Vec::new();
     let mut itens = Vec::with_capacity(venda.len());
+    let chave_da_operacao = if destinatario.is_some() {
+        chave::VENDA
+    } else {
+        chave::VENDA_CONSUMIDOR
+    };
+    let operacao = match motor.regras.operacao(chave_da_operacao) {
+        Ok(o) => o,
+        Err(e) => return (itens, vec![e]),
+    };
+    trilha.operacao = Some(operacao.id);
+    let contexto = crate::cfop::contexto(emitente, destinatario, operacao, motor.data);
     for (i, item) in venda.iter().enumerate() {
         let n = i + 1;
         let Some(p) = produtos.get(&item.produto) else {
@@ -156,6 +164,33 @@ fn itens_da_nota(
             problemas.push(format!("{rotulo}: o CEST precisa ter 7 dígitos"));
         }
         let liquido = item.valor_bruto - item.desconto;
+        let com_st = cardeal_regras_fiscais::com_st(p.fiscal.cst_icms.as_deref());
+        let decisao = motor.regras.cfop(
+            operacao,
+            &contexto,
+            &crate::cfop::item_do_contexto(p, &ncm, com_st),
+            &crate::cfop::regras_do_cadastro(p, operacao),
+        );
+        let cfop = match decisao {
+            Ok(d) if destinatario.is_none() && !d.resultado.valor().starts_with('5') => {
+                problemas.push(format!(
+                    "{rotulo}: o CFOP {} não é de venda dentro do estado (5xxx), como a NFC-e exige",
+                    d.resultado.valor()
+                ));
+                continue;
+            }
+            Ok(d) => {
+                let cfop = d.resultado.valor().to_string();
+                trilha
+                    .itens
+                    .push((u32::try_from(n).unwrap_or(u32::MAX), d, MOTIVO_REGRA));
+                cfop
+            }
+            Err(e) => {
+                problemas.push(format!("{rotulo}: {e}"));
+                continue;
+            }
+        };
         match tributar(emitente.crt, &p.fiscal, liquido) {
             Ok(t) => itens.push(ItemDocumento {
                 codigo: codigo_do_produto(p.id),
@@ -163,11 +198,7 @@ fn itens_da_nota(
                 descricao: p.nome.trim().chars().take(120).collect(),
                 ncm,
                 cest,
-                cfop: if interestadual {
-                    cfop_interestadual(&t.cfop)
-                } else {
-                    t.cfop
-                },
+                cfop,
                 unidade: p.unidade.trim().chars().take(6).collect(),
                 quantidade: item.quantidade,
                 valor_unitario: item.preco_unitario,
@@ -308,12 +339,13 @@ pub fn destinatario_do_cliente(
 
 /// Monta a NF-e de venda de um pedido.
 ///
-/// Venda para outra UF: o CFOP vai para o interestadual (`6xxx`). No **regime normal** ela ainda
+/// Venda para outra UF: o CFOP vem do motor (o interestadual da operação 100). No **regime normal** ela ainda
 /// não sai — a alíquota interestadual e o DIFAL não estão no cálculo; no Simples Nacional, sim (o
 /// ICMS vai no DAS, sem destaque).
 ///
 /// # Errors
 /// As frases de tudo o que impede a nota (todas de uma vez).
+#[allow(clippy::too_many_arguments)] // a nota e onde ela vai (série, número, motor, trilha)
 pub fn montar_nfe(
     emitente: Emitente,
     destinatario: Destinatario,
@@ -321,9 +353,18 @@ pub fn montar_nfe(
     produtos: &HashMap<Id, ProdutoParaNota>,
     serie: u32,
     numero: u64,
+    motor: &MotorDaNota,
+    trilha: &mut Trilha,
 ) -> Result<Nfe, Vec<String>> {
     let interestadual = destinatario.endereco.uf != emitente.endereco.uf;
-    let (itens, mut problemas) = itens_da_nota(&emitente, &pedido.itens, produtos, interestadual);
+    let (itens, mut problemas) = itens_da_nota(
+        &emitente,
+        Some(&destinatario),
+        &pedido.itens,
+        produtos,
+        motor,
+        trilha,
+    );
     if pedido.itens.is_empty() {
         problemas.insert(0, "o pedido não tem itens".to_string());
     }
@@ -362,7 +403,10 @@ pub fn montar_nfe(
         itens,
         devolvidos: Vec::new(),
         transporte: cardeal_fiscal::Transporte::default(),
-        natureza: "Venda de mercadoria".into(),
+        natureza: motor
+            .regras
+            .operacao(chave::VENDA)
+            .map_or_else(|_| "Venda de mercadoria".into(), |o| o.natureza.clone()),
         saida: true,
         finalidade: FinalidadeNfe::Normal,
         referencias: Vec::new(),
@@ -396,6 +440,14 @@ mod testes {
     use mod_estoque::fiscal::CamposFiscais;
 
     use super::*;
+    use crate::regras::{ConjuntoDeRegras, MotorDaNota, Trilha};
+
+    fn motor() -> MotorDaNota {
+        MotorDaNota {
+            regras: ConjuntoDeRegras::da_biblioteca(),
+            data: Data::de_ymd(2026, 12, 8).unwrap(),
+        }
+    }
 
     fn emitente() -> Emitente {
         Emitente {
@@ -454,7 +506,16 @@ mod testes {
             pagamentos: vec![(MeioPagamento::Dinheiro, Dinheiro::reais(50))],
             consumidor: None,
         };
-        let nota = montar_nfce(emitente(), &venda, &produtos, 1, 7).unwrap();
+        let nota = montar_nfce(
+            emitente(),
+            &venda,
+            &produtos,
+            1,
+            7,
+            &motor(),
+            &mut Trilha::default(),
+        )
+        .unwrap();
         assert_eq!(nota.total(), Dinheiro::centavos(4_000));
         assert_eq!(nota.troco, Dinheiro::reais(10));
         assert_eq!(nota.itens[0].ncm, "85444200");
@@ -536,9 +597,6 @@ mod testes {
 
     #[test]
     fn a_venda_para_outra_uf_muda_o_cfop_e_no_regime_normal_nao_sai() {
-        assert_eq!(cfop_interestadual("5102"), "6102");
-        assert_eq!(cfop_interestadual("5405"), "6404");
-        assert_eq!(cfop_interestadual("6102"), "6102");
         let a = Id::novo();
         let produtos = HashMap::from([(a, produto(a, "Cabo", "85444200"))]);
         let pedido = DadosDoPedido {
@@ -558,18 +616,37 @@ mod testes {
             None,
         )
         .unwrap();
-        // Simples, RS → SC: sai, com o CFOP de fora.
-        let nota = montar_nfe(emitente(), destinatario.clone(), &pedido, &produtos, 1, 9).unwrap();
-        assert_eq!(nota.itens[0].cfop, "6102");
+        // Simples, RS → SC: sai, com o CFOP de fora — o CNPJ sem IE é não contribuinte (6108).
+        let nota = montar_nfe(
+            emitente(),
+            destinatario.clone(),
+            &pedido,
+            &produtos,
+            1,
+            9,
+            &motor(),
+            &mut Trilha::default(),
+        )
+        .unwrap();
+        assert_eq!(nota.itens[0].cfop, "6108");
         assert_eq!(nota.informacoes.as_deref(), Some(TEXTO_DO_SIMPLES));
         assert_eq!(nota.duplicatas[0].numero, "001");
         assert!(nota.a_prazo && nota.consumidor_final);
         // Regime normal, para fora: ainda não.
         let mut normal = emitente();
         normal.crt = cardeal_fiscal::Crt::RegimeNormal;
-        let problemas = montar_nfe(normal, destinatario.clone(), &pedido, &produtos, 1, 9)
-            .unwrap_err()
-            .join(" | ");
+        let problemas = montar_nfe(
+            normal,
+            destinatario.clone(),
+            &pedido,
+            &produtos,
+            1,
+            9,
+            &motor(),
+            &mut Trilha::default(),
+        )
+        .unwrap_err()
+        .join(" | ");
         assert!(
             problemas.contains("regime normal ainda não sai"),
             "{problemas}"
@@ -582,9 +659,18 @@ mod testes {
             )],
             ..pedido
         };
-        let problemas = montar_nfe(emitente(), destinatario, &errado, &produtos, 1, 9)
-            .unwrap_err()
-            .join(" | ");
+        let problemas = montar_nfe(
+            emitente(),
+            destinatario,
+            &errado,
+            &produtos,
+            1,
+            9,
+            &motor(),
+            &mut Trilha::default(),
+        )
+        .unwrap_err()
+        .join(" | ");
         assert!(problemas.contains("não fecham com o total"), "{problemas}");
     }
 
@@ -603,7 +689,16 @@ mod testes {
             pagamentos: vec![(MeioPagamento::Pix, Dinheiro::reais(5))],
             consumidor: None,
         };
-        let problemas = montar_nfce(emitente(), &venda, &produtos, 1, 1).unwrap_err();
+        let problemas = montar_nfce(
+            emitente(),
+            &venda,
+            &produtos,
+            1,
+            1,
+            &motor(),
+            &mut Trilha::default(),
+        )
+        .unwrap_err();
         let texto = problemas.join(" | ");
         assert!(
             texto.contains("Item 2 (Peça): o produto está sem NCM"),
@@ -615,5 +710,111 @@ mod testes {
         );
         assert!(texto.contains("Item 3: o produto não existe"), "{texto}");
         assert!(texto.contains("não cobrem o total"), "{texto}");
+    }
+
+    fn cliente(documento_tipo: mod_clientes::TipoDocumento, numero: &str, uf: Uf) -> Destinatario {
+        destinatario_do_cliente(
+            "CLIENTE",
+            &[documento(documento_tipo, numero)],
+            &[endereco("Florianópolis", uf)],
+            None,
+        )
+        .unwrap()
+    }
+
+    fn pedido_de(a: Id) -> DadosDoPedido {
+        DadosDoPedido {
+            itens: vec![item(a, 10_000, 0)],
+            parcelas: vec![],
+        }
+    }
+
+    #[test]
+    fn nao_contribuinte_interestadual_sai_6108() {
+        let a = Id::novo();
+        let produtos = HashMap::from([(a, produto(a, "Cabo", "85444200"))]);
+        let pf = cliente(mod_clientes::TipoDocumento::Cpf, "52998224725", Uf::Sc);
+        let mut trilha = Trilha::default();
+        let nota = montar_nfe(
+            emitente(),
+            pf,
+            &pedido_de(a),
+            &produtos,
+            1,
+            9,
+            &motor(),
+            &mut trilha,
+        )
+        .unwrap();
+        assert_eq!(nota.itens[0].cfop, "6108");
+        assert_eq!(trilha.itens.len(), 1);
+        assert_eq!(trilha.itens[0].0, 1);
+        assert_eq!(trilha.itens[0].1.regra, "bib:venda:inter_nao_contrib");
+    }
+
+    #[test]
+    fn cfop_do_cadastro_vence_a_biblioteca() {
+        let a = Id::novo();
+        let mut p = produto(a, "Refri", "22021000");
+        p.fiscal.cfop_saida_dentro_uf = Some("5405".into());
+        let produtos = HashMap::from([(a, p)]);
+        let venda = DadosDaVenda {
+            itens: vec![item(a, 1_000, 0)],
+            pagamentos: vec![(MeioPagamento::Pix, Dinheiro::reais(10))],
+            consumidor: None,
+        };
+        let mut trilha = Trilha::default();
+        let nota = montar_nfce(emitente(), &venda, &produtos, 1, 1, &motor(), &mut trilha).unwrap();
+        assert_eq!(nota.itens[0].cfop, "5405");
+        assert_eq!(
+            trilha.itens[0].1.fonte,
+            cardeal_regras_fiscais::FonteRegra::CadastroDoProduto
+        );
+        // Na NF-e para outra UF, o 5405 do cadastro vira 6404, como antes.
+        let pj = cliente(mod_clientes::TipoDocumento::Cnpj, "11222333000181", Uf::Sc);
+        let nota = montar_nfe(
+            emitente(),
+            pj,
+            &pedido_de(a),
+            &produtos,
+            1,
+            9,
+            &motor(),
+            &mut Trilha::default(),
+        )
+        .unwrap();
+        assert_eq!(nota.itens[0].cfop, "6404");
+    }
+
+    #[test]
+    fn sem_regra_recusa_a_nota() {
+        let a = Id::novo();
+        let produtos = HashMap::from([(a, produto(a, "Cabo", "85444200"))]);
+        let venda = DadosDaVenda {
+            itens: vec![item(a, 1_000, 0)],
+            pagamentos: vec![(MeioPagamento::Pix, Dinheiro::reais(10))],
+            consumidor: None,
+        };
+        let mut m = motor();
+        for r in &mut m.regras.regras {
+            if r.id == "bib:venda_consumidor:interna" {
+                r.estado = cardeal_regras_fiscais::EstadoRegra::Inativa;
+            }
+        }
+        let problemas = montar_nfce(
+            emitente(),
+            &venda,
+            &produtos,
+            1,
+            1,
+            &m,
+            &mut Trilha::default(),
+        )
+        .unwrap_err()
+        .join(" | ");
+        assert!(
+            problemas.contains("Item 1 (Cabo): Não há regra de CFOP para Venda a consumidor (NFC-e) + interna + sem ST"),
+            "{problemas}"
+        );
     }
 }

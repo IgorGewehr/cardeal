@@ -231,7 +231,7 @@ pub(crate) mod sqlite {
         devolucao: Id,
         serie: u32,
         numero: u64,
-    ) -> Resultado<Result<Nfe, Vec<String>>> {
+    ) -> Resultado<(Result<Nfe, Vec<String>>, crate::regras::Trilha)> {
         let d = mod_vendas::devolucao_por_id(uow.conexao(), ctx.empresa, devolucao)?;
         if d.estado != mod_vendas::EstadoDevolucao::Concluida {
             return Err(Erro::novo(
@@ -247,9 +247,12 @@ pub(crate) mod sqlite {
             sqld::documento_da_origem(c, ctx.empresa, crate::nfe_venda::ORIGEM_VENDAS, pedido.id)?
                 .filter(|v| v.estado == EstadoDocumento::Autorizada)
         else {
-            return Ok(Err(vec![
-                "a venda não saiu em NF-e autorizada: sem ela não há NF-e de devolução".into(),
-            ]));
+            return Ok((
+                Err(vec![
+                    "a venda não saiu em NF-e autorizada: sem ela não há NF-e de devolução".into(),
+                ]),
+                crate::regras::Trilha::default(),
+            ));
         };
         let guardada = sqld::documento(c, ctx.empresa, venda.id)?
             .ok_or_else(|| Erro::nao_encontrado("NF-e de venda"))?;
@@ -258,8 +261,9 @@ pub(crate) mod sqlite {
             .as_deref()
             .and_then(|b| Nfe::de_postcard(b).ok())
         else {
-            return Ok(Err(
-                vec!["a NF-e de venda guardada não está legível".into()],
+            return Ok((
+                Err(vec!["a NF-e de venda guardada não está legível".into()]),
+                crate::regras::Trilha::default(),
             ));
         };
         let emissao = crate::fechamento::dia_da_emissao(
@@ -279,7 +283,7 @@ pub(crate) mod sqlite {
             .collect();
         let emitente = match crate::nfce::sqlite::emitente(c, ctx.empresa)? {
             Ok(e) => e,
-            Err(p) => return Ok(Err(p)),
+            Err(p) => return Ok((Err(p), crate::regras::Trilha::default())),
         };
         let mut problemas = Vec::new();
         if crate::sql::certificado(c, ctx.empresa)?.is_none() {
@@ -297,14 +301,17 @@ pub(crate) mod sqlite {
             serie,
             numero,
         );
-        Ok(match nota {
-            Ok(n) if problemas.is_empty() => Ok(n),
-            Ok(_) => Err(problemas),
-            Err(mut p) => {
-                problemas.append(&mut p);
-                Err(problemas)
-            }
-        })
+        Ok((
+            match nota {
+                Ok(n) if problemas.is_empty() => Ok(n),
+                Ok(_) => Err(problemas),
+                Err(mut p) => {
+                    problemas.append(&mut p);
+                    Err(problemas)
+                }
+            },
+            crate::regras::Trilha::default(),
+        ))
     }
 
     pub(super) fn emitir(

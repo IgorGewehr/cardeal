@@ -261,7 +261,7 @@ pub(crate) mod sqlite {
             )
         };
         let numero = sqld::reservar_numero(uow.conexao(), ctx.empresa, MODELO, serie, ambiente)?;
-        let (total, nota) = montar(ctx, uow, lancamento, serie, numero, ambiente)?;
+        let (total, nota, trilha) = montar(ctx, uow, lancamento, serie, numero, ambiente)?;
         let (estado, blob, motivo) = match nota {
             Ok(n) => (
                 EstadoDocumento::Pendente,
@@ -291,6 +291,7 @@ pub(crate) mod sqlite {
                 motivo,
                 agora: ctx.agora,
                 substitui: None,
+                trilha: &trilha,
             },
         )?;
         sqld::documento_da_origem(c, ctx.empresa, ORIGEM_OS_PECAS, lancamento)?
@@ -305,7 +306,7 @@ pub(crate) mod sqlite {
         serie: u32,
         numero: u64,
         ambiente: AmbienteFiscal,
-    ) -> Resultado<(Dinheiro, Result<Nfce, Vec<String>>)> {
+    ) -> Resultado<(Dinheiro, Result<Nfce, Vec<String>>, crate::regras::Trilha)> {
         let (ordem, meio): (Vec<u8>, String) = uow
             .conexao()
             .query_row(
@@ -331,6 +332,8 @@ pub(crate) mod sqlite {
         let ids: Vec<Id> = itens.iter().map(|i| i.produto).collect();
         let produtos = mod_estoque::produtos_para_nota(c, ctx.organizacao, &ids)?;
         let mut problemas = pendencias_de_configuracao(ctx, c)?;
+        let motor = crate::regras::MotorDaNota::da_sessao(c, ctx)?;
+        let mut trilha = crate::regras::Trilha::default();
         let nota = match emitente(c, ctx.empresa)? {
             Ok(emitente) => montar_nfce(
                 emitente,
@@ -342,6 +345,8 @@ pub(crate) mod sqlite {
                 &produtos,
                 serie,
                 numero,
+                &motor,
+                &mut trilha,
             ),
             Err(p) => Err(p),
         };
@@ -358,7 +363,7 @@ pub(crate) mod sqlite {
                 Err(problemas)
             }
         };
-        Ok((total, nota))
+        Ok((total, nota, trilha))
     }
 
     /// A nota existe e vale (ou ainda pode valer): não anulada nem cancelada, inutilizada,
@@ -441,7 +446,7 @@ pub(crate) mod sqlite {
         };
         let modelo = cardeal_fiscal::ModeloFiscal::Nfe;
         let numero = sqld::reservar_numero(uow.conexao(), ctx.empresa, modelo, serie, ambiente)?;
-        let (total, nota) = montar_nfe_da_os(ctx, uow, ordem, serie, numero)?;
+        let (total, nota, trilha) = montar_nfe_da_os(ctx, uow, ordem, serie, numero)?;
         let (estado, blob, motivo) = match nota {
             Ok(n) => (
                 EstadoDocumento::Pendente,
@@ -471,6 +476,7 @@ pub(crate) mod sqlite {
                 motivo,
                 agora: ctx.agora,
                 substitui: None,
+                trilha: &trilha,
             },
         )?;
         sqld::documento_da_origem(c, ctx.empresa, ORIGEM_OS_PECAS_NFE, lancamento)?
@@ -506,7 +512,11 @@ pub(crate) mod sqlite {
         lancamento: Id,
         serie: u32,
         numero: u64,
-    ) -> Resultado<(Dinheiro, Result<cardeal_fiscal::Nfe, Vec<String>>)> {
+    ) -> Resultado<(
+        Dinheiro,
+        Result<cardeal_fiscal::Nfe, Vec<String>>,
+        crate::regras::Trilha,
+    )> {
         let ordem = ordem_do_lancamento(uow.conexao(), ctx.empresa, lancamento)?;
         montar_nfe_da_os(ctx, uow, ordem, serie, numero)
     }
@@ -519,7 +529,11 @@ pub(crate) mod sqlite {
         ordem: Id,
         serie: u32,
         numero: u64,
-    ) -> Resultado<(Dinheiro, Result<cardeal_fiscal::Nfe, Vec<String>>)> {
+    ) -> Resultado<(
+        Dinheiro,
+        Result<cardeal_fiscal::Nfe, Vec<String>>,
+        crate::regras::Trilha,
+    )> {
         let os = mod_os::RepositorioOs::novo(uow)
             .buscar_ordem(ordem)?
             .ok_or_else(|| Erro::nao_encontrado("ordem de serviço"))?;
@@ -549,6 +563,8 @@ pub(crate) mod sqlite {
         }
         let emitente = emitente(c, ctx.empresa)?;
         let destinatario = crate::nfe_venda::sqlite::destinatario(c, ctx.organizacao, os.cliente)?;
+        let motor = crate::regras::MotorDaNota::da_sessao(c, ctx)?;
+        let mut trilha = crate::regras::Trilha::default();
         let nota = match (emitente, destinatario) {
             (Ok(e), Ok(d)) => crate::montagem::montar_nfe(
                 e,
@@ -557,6 +573,8 @@ pub(crate) mod sqlite {
                 &produtos,
                 serie,
                 numero,
+                &motor,
+                &mut trilha,
             ),
             (Err(mut a), Err(mut b)) => {
                 a.append(&mut b);
@@ -572,7 +590,7 @@ pub(crate) mod sqlite {
                 Err(problemas)
             }
         };
-        Ok((total, nota))
+        Ok((total, nota, trilha))
     }
 
     /// [`super::notas_fiscais_da_os`].

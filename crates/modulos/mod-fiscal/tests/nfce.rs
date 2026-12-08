@@ -2945,6 +2945,43 @@ mod regras {
         Data::de_ymd(2026, 12, 8).unwrap()
     }
 
+    fn trilha(m: &Mundo, documento: Id) -> Vec<mod_fiscal::LinhaDaTrilha> {
+        m.consultar(
+            "fiscal.trilha_do_documento.v1",
+            &mod_fiscal::TrilhaDoDocumento { documento },
+        )
+    }
+
+    #[test]
+    fn empresa_sem_linhas_sai_igual_e_a_nota_guarda_o_por_que() {
+        let m = Mundo::novo();
+        let cen = m.cenario();
+        // Sem configuração a nota nasce rejeitada sem chegar ao motor: trilha vazia.
+        let doc = m.emitir(m.vender(&cen, cen.produto, 1, false));
+        assert_eq!(doc.estado, EstadoDocumento::Rejeitada);
+        assert!(trilha(&m, doc.id).is_empty());
+        // Configurada, o reenvio remonta e grava a trilha: o 5102 da biblioteca.
+        m.configurar(2);
+        let doc = m
+            .executar::<DocumentoResumo>(
+                "fiscal.reenviar_documento.v1",
+                &ReenviarDocumento { documento: doc.id },
+            )
+            .unwrap();
+        assert_eq!(doc.estado, EstadoDocumento::Pendente, "{:?}", doc.motivo);
+        let linhas = trilha(&m, doc.id);
+        assert_eq!(linhas.len(), 1, "{linhas:?}");
+        assert_eq!(linhas[0].item, 1);
+        assert_eq!(linhas[0].cfop, "5102");
+        assert!(
+            linhas[0]
+                .explicacao
+                .contains("bib:venda_consumidor:interna"),
+            "{}",
+            linhas[0].explicacao
+        );
+    }
+
     fn regras(m: &Mundo, op: &str) -> Vec<RegraNaLista> {
         m.consultar(
             "fiscal.regras_da_operacao.v1",

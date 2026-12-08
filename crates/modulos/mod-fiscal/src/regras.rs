@@ -81,6 +81,33 @@ impl ConjuntoDeRegras {
     }
 }
 
+/// O que o montador de uma nota precisa para pedir a tributação: o conjunto da empresa e a
+/// data da nota (a vigência das regras).
+#[derive(Debug, Clone)]
+pub struct MotorDaNota {
+    /// As operações e as regras da empresa.
+    pub regras: ConjuntoDeRegras,
+    /// A data da nota.
+    pub data: Data,
+}
+
+#[cfg(feature = "sqlite")]
+impl MotorDaNota {
+    /// O motor da empresa da sessão, na data de hoje.
+    ///
+    /// # Errors
+    /// Falha do SQLite.
+    pub fn da_sessao(
+        c: &rusqlite::Connection,
+        ctx: &cardeal_modkit::Ctx,
+    ) -> cardeal_kernel::Resultado<Self> {
+        Ok(Self {
+            regras: sqlite::conjunto_da_empresa(c, ctx.empresa)?,
+            data: ctx.agora.data(ctx.fuso),
+        })
+    }
+}
+
 /// O primeiro dígito do CFOP combina com o tipo da operação.
 ///
 /// # Errors
@@ -250,8 +277,15 @@ pub const MOTIVO_REGRA: &str = "regra";
 /// produção própria).
 pub const MOTIVO_COPIA_DA_ORIGEM: &str = "copiado da nota de origem";
 
-/// A trilha que o montador vai juntando: (nº do item, decisão, motivo).
-pub type Trilha = Vec<(u32, Decisao, &'static str)>;
+/// A trilha que o montador vai juntando: a operação da nota e, por item, (nº do item,
+/// decisão, motivo). Quem grava o documento grava a trilha junto.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Trilha {
+    /// A operação da nota.
+    pub operacao: Option<Id>,
+    /// As decisões, item a item.
+    pub itens: Vec<(u32, Decisao, &'static str)>,
+}
 
 /// A descrição de uma regra na lista.
 #[must_use]

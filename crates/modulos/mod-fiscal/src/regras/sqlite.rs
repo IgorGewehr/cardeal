@@ -538,11 +538,18 @@ pub(crate) fn simular(cmd: &SimularCfop, ctx: &Ctx, c: &Connection) -> Resultado
 ///
 /// # Errors
 /// [`CodigoErro::FALHA_INTERNA`] em erro do SQLite.
-#[allow(dead_code)] // as notas passam a gravar na próxima fatia
 pub fn gravar_trilha(c: &Connection, documento: Id, trilha: &Trilha) -> Resultado<()> {
     c.execute(
         "DELETE FROM fiscal_documento_trilha WHERE documento = ?1",
         [documento.em_bytes().as_slice()],
+    )
+    .map_err(falha)?;
+    c.execute(
+        "UPDATE fiscal_documento SET operacao = ?2 WHERE id = ?1",
+        params![
+            documento.em_bytes().as_slice(),
+            trilha.operacao.map(|o| o.em_bytes().to_vec())
+        ],
     )
     .map_err(falha)?;
     let mut stmt = c
@@ -552,7 +559,7 @@ pub fn gravar_trilha(c: &Connection, documento: Id, trilha: &Trilha) -> Resultad
              VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
         )
         .map_err(falha)?;
-    for (item, d, motivo) in trilha {
+    for (item, d, motivo) in &trilha.itens {
         stmt.execute(params![
             documento.em_bytes().as_slice(),
             item,
@@ -596,4 +603,26 @@ pub(crate) fn trilha(c: &Connection, documento: Id) -> Resultado<Vec<LinhaDaTril
         })
         .map_err(falha)?;
     linhas.collect::<rusqlite::Result<Vec<_>>>().map_err(falha)
+}
+
+/// Copia a trilha de um documento para outro (a substituta da NFC-e é a mesma nota).
+///
+/// # Errors
+/// [`CodigoErro::FALHA_INTERNA`] em erro do SQLite.
+pub fn copiar_trilha(c: &Connection, de: Id, para: Id) -> Resultado<()> {
+    c.execute(
+        "INSERT INTO fiscal_documento_trilha
+           (documento, item, tributo, regra, versao, valor, motivo, fonte)
+         SELECT ?2, item, tributo, regra, versao, valor, motivo, fonte
+         FROM fiscal_documento_trilha WHERE documento = ?1",
+        params![de.em_bytes().as_slice(), para.em_bytes().as_slice()],
+    )
+    .map_err(falha)?;
+    c.execute(
+        "UPDATE fiscal_documento SET operacao = (SELECT operacao FROM fiscal_documento WHERE id = ?1)
+         WHERE id = ?2",
+        params![de.em_bytes().as_slice(), para.em_bytes().as_slice()],
+    )
+    .map_err(falha)?;
+    Ok(())
 }

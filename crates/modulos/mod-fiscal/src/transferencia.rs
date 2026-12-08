@@ -379,7 +379,10 @@ pub(crate) mod sqlite {
             total,
             ctx,
             uow,
-            |ctx, uow, serie, numero| montar(uow.conexao(), ctx, dados, serie, numero),
+            |ctx, uow, serie, numero| {
+                montar(uow.conexao(), ctx, dados, serie, numero)
+                    .map(|n| (n, crate::regras::Trilha::default()))
+            },
         )
     }
 }
