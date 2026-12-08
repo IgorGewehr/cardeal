@@ -67,7 +67,7 @@ onde se faz a devolução e se emite a NF-e de devolução, que aparece em Notas
 - **Domínio puro**: crate novo `cardeal-regras-fiscais` (sem I/O, como `cardeal-tributos`). Contém
   `Operacao`, `Tributo`, `Condicoes`, `Resultado`, `Regra`, `Contexto`, a resolução, o cálculo da
   especificidade, a checagem de empate e a biblioteca padrão (dados em código, com testes).
-- **Persistência e comandos**: `mod-fiscal` (tabelas, migração, semeadura, comandos e consultas, e
+- **Persistência e comandos**: `mod-fiscal` (tabelas, migração, comandos e consultas, e
   a resolução sobre a base).
 - **Uso**: cada montador do `mod-fiscal` (`montagem`, `nfe_venda`, `nfce_os`, `devolucao_compra`,
   `devolucao_venda`, `transferencia`) monta o `Contexto` do item e pede o CFOP. As funções
@@ -92,8 +92,8 @@ quando a nota avulsa por operação existir.
 `destinatario` (contribuinte, não contribuinte, consumidor final), `regime_emitente`,
 `regime_destinatario`, `com_st`; e `resultado` (blob postcard de um `enum Resultado`, hoje só
 `Cfop(String)`), `prioridade`, `vigencia_inicio`, `vigencia_fim`, `estado` (rascunho, aprovada,
-inativa), `criada_por`, `criada_em`, `aprovada_por`, `aprovada_em`, `origem` (biblioteca,
-migração ou usuário).
+inativa), `criada_por`, `criada_em`, `aprovada_por`, `aprovada_em`, `origem` (usuário ou
+replicada) e `substitui` (o id da regra da biblioteca que ela troca, ou vazio).
 
 - Uma regra **nunca é apagada nem alterada**. Editar grava uma linha nova com `versao + 1` e
   encerra a anterior (`vigencia_fim` = início da nova). A chave é `(id, versao)`.
@@ -155,9 +155,15 @@ interestadual está vazia, a operação não tem regra interestadual e o motor r
 - Exterior (7xxx) fica sem regra: o motor recusa com a frase (sem exportação no MVP).
 - Os códigos são os da especificação: ilustrativos, **a validar com o contador**. A tela mostra
   "Biblioteca padrão do Lunno" em cada regra que veio dela.
-- A semeadura usa o gancho `Modulo::semeadura_da_empresa`. Para a empresa que já existe, a
-  migração semeia também. Se a biblioteca ganhar regra nova, ela entra por migração (nunca
-  sobrescreve uma regra que o cliente editou: compara pela `chave` da operação e pela `origem`).
+- **A biblioteca vive no código, com versão** (`BIBLIOTECA_VERSAO`), não semeada no banco. Cada
+  regra da biblioteca tem id estável (`bib:<chave da operação>:<caso>`) e versão = a da biblioteca.
+  O conjunto efetivo de uma empresa = biblioteca − o que a empresa encerrou ou substituiu + as
+  regras gravadas da empresa. Assim a empresa que já existe ganha a biblioteca sem migração, e a
+  versão nova do app traz a biblioteca nova sem pisar no que o cliente mudou. Editar uma regra da
+  biblioteca grava uma regra da empresa com `substitui = <id da biblioteca>`, que tira a original
+  do conjunto. Encerrar grava o mesmo, com estado inativa. O mesmo vale para as operações: as da
+  biblioteca vêm do código; `fiscal_operacao` guarda os ajustes da empresa (ativa, natureza) e as
+  operações que ela criar.
 
 ### 4.4 Que operação cada fluxo usa
 
@@ -176,11 +182,17 @@ recusa com a frase clara. O documento fiscal grava a operação usada (coluna no
 
 ### 4.5 O que acontece com os CFOPs do cadastro do produto
 
-Os campos `cfop_saida_dentro_uf` e `cfop_saida_fora_uf` saem da tela do produto e do grupo. A
-migração converte cada valor preenchido numa regra aprovada (`origem = migração`) das operações 100
-e 102, com a condição `produto` ou `grupo_produto` e o destino correspondente. Assim nenhuma nota
-muda de CFOP no dia da atualização. Os campos continuam no `CamposFiscais` (compatibilidade do blob
-postcard), sem uso. `cfop_entrada` fica como está (entrada fora do escopo).
+Os campos `cfop_saida_dentro_uf` e `cfop_saida_fora_uf` continuam valendo, como **regra do produto
+lida na hora da nota**: o perfil fiscal efetivo (já herdado do grupo) vira uma regra virtual das
+operações 100 e 102, com a especificidade de uma regra com condição `produto` e o destino
+correspondente (interna ou interestadual). A trilha diz "CFOP do cadastro do produto". Assim
+nenhuma nota muda de CFOP no dia da atualização, sem converter blob em migração SQL. Na tela do
+produto e do grupo, os dois campos saem do formulário de edição e só aparecem, em leitura e com
+"Remover", quando estão preenchidos, com a frase "prefira uma regra em Configurações › Fiscal".
+`cfop_entrada` fica como está (entrada fora do escopo).
+
+**Mudança intencional:** a venda interestadual para **não contribuinte** passa de 6102 para 6108
+(o 6102 é para contribuinte). Hoje o código só troca o 5 por 6.
 
 ### 4.6 Telas
 
@@ -201,7 +213,7 @@ postcard), sem uso. `cfop_entrada` fica como está (entrada fora do escopo).
 **Configurações › Fiscal › Operações e regras** (passo novo na navegação em passos):
 - Lista das operações (código, nome, tipo, finalidade, ativa). Ativar/desativar; renomear a natureza.
 - Regras de CFOP da operação escolhida, numa `Grade`: condições em português ("interestadual, com
-  ST, para contribuinte"), CFOP, vigência, origem (biblioteca, migração, sua). Ações: nova regra,
+  ST, para contribuinte"), CFOP, vigência, origem (biblioteca, cadastro do produto, sua). Ações: nova regra,
   editar (gera versão), encerrar.
 - **Simular**: escolhe operação, produto e destinatário e mostra o CFOP e a regra que venceu, ou a
   frase da falta de regra.
@@ -220,8 +232,9 @@ ou o rótulo da operação, e o detalhe mostra o "por quê" do CFOP de cada item
 - **Casos da biblioteca**: uma tabela de cenários (operação + destino + destinatário + ST → CFOP)
   que roda sempre. É o "casos de teste das regras" da especificação.
 - **Integração** (`mod-fiscal`): cada montador sai com o mesmo CFOP de antes nos testes atuais
+  (exceto a mudança intencional do 6108, §4.5)
   (5102, 6102, 5405, 6404, 5202, 6202, 5411, 6411, 5152, 6152, 1202, 2202, 1411, 2411); a
-  migração converte o CFOP do produto e do grupo em regra e a nota sai igual; a trilha é gravada.
+  o CFOP do cadastro do produto e do grupo continua valendo e vai na trilha; a trilha é gravada.
 - **Compras**: devolução pela aba nova e NF-e emitida com a operação 120; nota sem regra recusa
   com a frase.
 - **Telas**: `verificar-ui` e a skill `conferir-e-polir-tela` nos três tamanhos, com cenas de demo
@@ -234,8 +247,9 @@ ou o rótulo da operação, e o detalhe mostra o "por quê" do CFOP de cada item
    (carga sobre preço); juntar os dois misturaria "quanto custa" com "o que vai na nota".
 2. Condições em colunas, não JSON: o empate é checado por SQL e a tela filtra sem decodificar.
    O resultado fica em blob, porque muda por tributo.
-3. Condições `produto` e `grupo_produto` a mais que a especificação, para a migração não mudar
-   nenhum CFOP.
+3. Condições `produto` e `grupo_produto` a mais que a especificação; o CFOP do cadastro do produto
+   vira regra virtual (§4.5), sem migração de dados.
+9. A biblioteca vive no código, versionada; o banco guarda só o que é da empresa (§4.3).
 4. Efeitos de estoque/financeiro da operação só declarativos nesta fase.
 5. Devolução de venda de produção própria pela nota de origem (exceção documentada, §4.3).
 6. Sem seletor de operação na nota de venda nesta fase.
@@ -253,7 +267,7 @@ no Portal da NF-e):
    no DANFE/DANFCE e na NFS-e nacional.
 2. Tributo ICMS por regra (CST/CSOSN, base, redução, alíquota "da tabela") e a tabela de alíquotas
    por UF/NCM e interestadual por par de UFs e origem. O perfil fiscal do produto perde CST e
-   alíquota, que viram regras (migração como a do §4.5).
+   alíquota, que viram regras (com a mesma ponte do §4.5).
 3. PIS/COFINS e IPI por regra.
 4. Grupo tributário do produto (5 a 15 por empresa), substituindo `grupo_produto` nas regras.
 5. Seletor de operação na nota e nota avulsa por operação (remessa para conserto, bonificação),
