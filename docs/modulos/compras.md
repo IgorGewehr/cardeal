@@ -583,3 +583,21 @@ O item do pedido diz quais peças de OS ele atende (`ItemDoPedido::para_os`, tab
   PIS/COFINS no não cumulativo (menos monofásico) saem do custo; o Razão recebe
   `D Impostos a recuperar / C Estoque` (origem `compras/credito`), e o estorno desfaz. Simples e
   MEI não creditam.
+
+## 17. A aba Devoluções (2026-12-08, ADR-0023)
+
+Compras › **Devoluções**, entre Notas de entrada e Pedidos: KPIs (devolvido no mês, crédito com
+fornecedores em aberto — títulos a receber de origem `compras_devolucao`, para quem vê o
+financeiro —, NF-e a emitir), busca por fornecedor ou nota, situação da NF-e, o mês, e a grade
+(data, fornecedor, nota, itens, valor, crédito, NF-e). **Nova devolução** escolhe a nota
+confirmada que ainda tem o que devolver (`compras.notas_devolviveis.v1`, busca por fornecedor,
+número ou chave) e mostra o mesmo formulário de itens e motivo do diálogo da nota. A **ficha**
+mostra itens, valores, abatimento e crédito, e a NF-e: a operação "120 — Devolução de compra", o
+CFOP de cada item com "Ver por quê", emitir/emitir de novo, DANFE e "Ver em Notas fiscais".
+
+- Consultas novas: `compras.devolucoes_do_periodo.v1` (`DevolucoesDoPeriodo { de, ate }` →
+  `DevolucaoNaLista`, com a NF-e lida por função pública do fiscal) e
+  `compras.notas_devolviveis.v1` (`NotasDevolviveis { busca }` → até 50 `NotaDevolvivel`), ambas
+  com `compras.entrada.ver`.
+- O diálogo da nota continua com "Devolver ao fornecedor"; os dois usam
+  `tela_compras/devolucao.rs` (formulário e bloco da NF-e), sem cópia.

@@ -670,3 +670,25 @@ e o ICMS do fornecedor, e a nota própria leva C170 — as duas coisas fora do G
 gestão-raiz corrigiu em 13/11 depois do PVA (data de Brasília no DT_DOC, ISO-8859-1, pipe no texto,
 cancelada com COD_SIT 02, COD_MUN do participante) já estava certo aqui; o Latin-1 agora
 translitera aspas curvas, travessão e reticências em vez de pôr "?".
+
+## Operações e regras de CFOP (2026-12-08, ADR-0023)
+
+- **Motor:** `MotorDaNota { regras, data }` monta o CFOP de cada item (`cfop_do_item`) e anota a
+  `Trilha` (operação + decisão por item), que `inserir_documento`/`remontar` gravam em
+  `fiscal_documento_trilha` e em `fiscal_documento.operacao`. A substituta da NFC-e copia a trilha.
+- **Montagem:** NFC-e e NF-e de venda (VENDA_CONSUMIDOR/VENDA), devolução de compra (120),
+  devolução de venda (x101/x401 copiam a origem; o resto pela operação), transferência
+  (`com_st = false` até a fase do ICMS). Sem regra, regra empatada ou operação desativada: a nota
+  nasce rejeitada com a frase do que falta.
+- **Comandos:** `fiscal.gravar_regra_de_cfop.v1`, `fiscal.encerrar_regra.v1`,
+  `fiscal.ajustar_operacao.v1`, `fiscal.copiar_regra_de_outra_empresa.v1`
+  (permissão `fiscal.regras.editar`).
+- **Consultas:** `fiscal.operacoes.v1`, `fiscal.regras_da_operacao.v1`,
+  `fiscal.regras_de_outra_empresa.v1`, `fiscal.simular_cfop.v1` (`fiscal.regras.ver`);
+  `fiscal.trilha_do_documento.v1` e `fiscal.operacao_do_documento.v1` (`fiscal.ver`).
+- **Telas:** Configurações › Fiscal › **Operações e regras** (operações, regras com origem
+  Biblioteca/Produto/Sua/Copiada, editar = nova versão, encerrar, simular); Notas fiscais: o
+  detalhe mostra a operação e o CFOP de cada item com "Ver por quê"; o cadastro do produto mostra
+  o CFOP de saída antigo só em leitura, com "Remover".
+- **Função pública para outros módulos:** `devolucao_compra::documento_da_devolucao_comum`
+  (a NF-e de uma devolução, sem ler a tabela do fiscal).

@@ -5,12 +5,12 @@
 > Mantenha este arquivo curto: estado e pendências, não diário. Se ele mentir sobre o
 > repositório, é pior que não existir.
 
-## 0. Estado em 2026-12-07
+## 0. Estado em 2026-12-08
 
 **Produto:** o app se chama **Lunno** (crates, binário e pacotes seguem "Cardeal"). Foco: comércio e
 serviços de pequeno porte (MVP: fiscal forte, financeiro para leigos, módulos básicos uniformes; sem
-IA, Open Banking ou integrações). Branch de trabalho: `gustavo` (a partir da `lunno`; uma branch
-só, rumo à produção).
+IA, Open Banking ou integrações). Branch de trabalho: `lunno` (uma branch só, rumo à produção;
+compartilhada com o gust-code — `git fetch` antes de enviar).
 
 **O que está em uso:**
 - Desktop (Windows e Linux/RPM) com o motor no processo; servidor multi-tenant numa VPS atrás do
@@ -26,6 +26,9 @@ só, rumo à produção).
 - Fiscal: NF-e, NFC-e (com contingência offline assinada pelo Cardeal) e DF-e pelo `sefaz-api`;
   NFS-e nacional emitida direto (primeira autorizada em produção em 2026-12-02); SPED EFD
   (regime normal e Simples quando a UF obriga); manifestação do destinatário.
+- **Motor fiscal por operações, fase CFOP** (ADR-0023): toda nota tira o CFOP das regras da
+  operação e guarda o porquê; Configurações › Fiscal › Operações e regras; Compras › Devoluções
+  com a NF-e pela operação 120.
 - Grupo de CNPJs numa base (ADR-0017): clientes e catálogo são da organização; o resto é de cada
   CNPJ, e os carregamentos por id filtram a empresa da sessão.
 - Segurança: Argon2id, TOTP, cofre AES-256-GCM (chave protegida pelo DPAPI no Windows), permissão
@@ -48,16 +51,19 @@ compilações ao mesmo tempo (o rust-analyzer conta como uma).
      outra) — pede um `Tecla` com legenda que não se separa;
    - `cargo clippy -p cardeal-desktop --features demo --all-targets` não compila: um exemplo inclui
      arquivos do PDV por caminho e não acha `crate::danfce`, `crate::pessoa`…
-1. **Tributos aproximados (Lei 12.741)** na NF-e e na NFC-e: falta decidir a fonte (IBPT ou a
+1. **Motor fiscal, próxima fase: IBS/CBS** no mesmo formato de regras (spec
+   `docs/especificacoes/2026-12-05-motor-fiscal-por-operacoes.md`); depois ICMS e PIS/COFINS, e o
+   markup lendo o motor. A transferência usa `com_st = false` até o ICMS por item.
+2. **Tributos aproximados (Lei 12.741)** na NF-e e na NFC-e: falta decidir a fonte (IBPT ou a
    alíquota efetiva do Simples).
-2. **Uniformizar os módulos** no padrão da tela de OS (listagem, ficha, ações).
-3. **Auditoria fiscal ponta a ponta** (contingência, DF-e automático) contra o `sefaz-api`; conferir
+3. **Uniformizar os módulos** no padrão da tela de OS (listagem, ficha, ações).
+4. **Auditoria fiscal ponta a ponta** (contingência, DF-e automático) contra o `sefaz-api`; conferir
    o SPED gerado no PVA com dados reais; conferir com o contador as tabelas do Simples, MVAs e
    alíquotas.
-4. **Modo remoto do desktop:** as chamadas ao servidor são síncronas na thread da tela; o disjuntor
+5. **Modo remoto do desktop:** as chamadas ao servidor são síncronas na thread da tela; o disjuntor
    limita o travamento a um pedido, mas um transporte assíncrono por canal seria o certo se o
    remoto virar o uso principal.
-5. **Comentários com histórico** no código ("antes/agora", datas de revisão): mover para o git
+6. **Comentários com histórico** no código ("antes/agora", datas de revisão): mover para o git
    quando tocar no arquivo.
 
 ## 2. Decisão estratégica registrada: por que Rust, não C#/.NET

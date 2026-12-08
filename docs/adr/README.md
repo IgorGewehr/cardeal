@@ -36,6 +36,7 @@ deliberadamente honestas — um ADR sem trade-off real não está fazendo seu tr
 | [0020](0020-nfse-nacional-emitida-pelo-cardeal.md) | A NFS-e do padrão nacional é emitida pelo próprio Cardeal, direto na Sefin Nacional | Aceita | 2026-11-23 |
 | [0021](0021-nfce-em-contingencia-assinada-pelo-cardeal.md) | A NFC-e em contingência é montada e assinada pelo próprio Cardeal | Aceita | 2026-11-23 |
 | [0022](0022-markup-pela-carga-tributaria-real.md) | Markup pela carga tributária real de cada produto | Aceita | 2026-11-24 |
+| [0023](0023-motor-fiscal-por-operacoes.md) | Motor fiscal por operações (regras por tributo; fase CFOP) | Aceita | 2026-12-08 |
 
 ## Como usar
 

@@ -168,6 +168,18 @@ inteira é uma edição, não uma migração de dados.
 O cálculo local é a **estimativa** (mostrada no PDV em tempo real, sem rede); a API fiscal é a
 **autoridade** no momento da emissão. Divergência entre os dois gera alerta de perfil desatualizado.
 
+### 6.1 O motor por operações (2026-12-08, ADR-0023)
+
+O **CFOP** de toda nota sai do motor de regras (`cardeal-regras-fiscais`): a **operação**
+(100 venda, NFC-e, 120 devolução de compra, devolução de venda, transferência…) mais o contexto
+(UF de origem e destino, regime, tipo de destinatário, ST) e o item (produto, grupo, NCM, origem)
+escolhem a regra mais específica. A biblioteca vem no código; a empresa guarda só as suas regras
+(novas, substitutas, encerradas) e o ajuste das operações. Cada documento grava a operação e a
+trilha (regra, versão, origem) por item: "Ver por quê" em Notas fiscais e na ficha da devolução.
+Os CFOPs de saída do cadastro do produto continuam valendo como regra do produto, só nas vendas.
+Próximas fases no mesmo formato: IBS/CBS, depois ICMS e PIS/COFINS (o perfil acima migra para
+regras).
+
 ## 7. Conciliação fiscal × razão
 
 Tarefa diária que compara:
