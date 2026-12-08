@@ -58,6 +58,56 @@ impl LayoutTela {
             });
     }
 
+    /// Tela com abas de primeiro nível: as abas (`Abas::navegacao`) ficam à esquerda **na mesma
+    /// linha** das ações, e o fio sob elas corre a largura toda. Antes a linha das ações vinha
+    /// sozinha, com a esquerda vazia, e as abas numa segunda linha: duas faixas para o que cabe
+    /// numa.
+    pub fn mostrar_com_abas<T>(
+        self,
+        ui: &mut Ui,
+        estado: &mut T,
+        abas: impl FnOnce(&mut Ui, &mut T),
+        acoes: impl FnOnce(&mut Ui, &mut T),
+        corpo: impl FnOnce(&mut Ui, &mut T),
+    ) {
+        let cores = ui.cores();
+        let largura = ui.available_width();
+        let esquerda = ui.cursor().left();
+        let mut base_abas = None;
+        let linha = ui
+            .allocate_ui_with_layout(
+                // Mais alta que os botões: eles ficam centrados com folga sobre o fio, e as abas
+                // assentam no fio.
+                egui::vec2(largura, Espaco::E48 + Espaco::E8),
+                egui::Layout::right_to_left(egui::Align::Center),
+                |ui| {
+                    acoes(ui, &mut *estado);
+                    ui.add_space(Espaco::E24);
+                    let filho =
+                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Max), |ui| {
+                            abas(ui, &mut *estado);
+                        });
+                    base_abas = Some(filho.response.rect.bottom());
+                },
+            )
+            .response
+            .rect;
+        // O fio das abas continua até a borda direita, sob as ações.
+        let y = base_abas.unwrap_or(linha.bottom()).max(linha.top());
+        ui.painter().hline(
+            esquerda..=esquerda + largura,
+            y - 0.5,
+            egui::Stroke::new(1.0_f32, cores.borda),
+        );
+        ui.add_space(Espaco::E16);
+        ScrollArea::vertical()
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width().max(0.0));
+                corpo(ui, &mut *estado);
+            });
+    }
+
     /// Tela mestre-detalhe responsiva.
     pub fn mostrar_com_detalhe<T>(
         self,

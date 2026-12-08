@@ -1,7 +1,7 @@
 //! Camada 3 (organisms) — `Sidebar`. `docs/12-ui-ux.md` §5.
 //!
 //! Navegação **agrupada** (referência: `develop/gestao-raiz`): o primeiro grupo sem título,
-//! os demais com cabeçalho em caixa alta + divisória. Cada entrada é uma
+//! os demais com um título discreto. Cada entrada é uma
 //! [`superficie_clicavel`](crate::atoms::superficie_clicavel) — a linha inteira responde ao
 //! clique. Item ativo: fundo `rubro_ativo` (tint 10%) + barra `rubro` à esquerda + ícone e
 //! texto na cor da marca.
@@ -29,7 +29,7 @@ pub struct ItemSidebar {
 
 /// Um grupo de entradas — `titulo: None` para o primeiro grupo (sem cabeçalho).
 pub struct GrupoSidebar<'a> {
-    /// Cabeçalho do grupo, em caixa alta (`None` = sem cabeçalho).
+    /// Cabeçalho do grupo (`None` = sem cabeçalho).
     pub titulo: Option<&'a str>,
     /// As entradas do grupo.
     pub itens: &'a [ItemSidebar],
@@ -64,22 +64,16 @@ impl<'a> Sidebar<'a> {
             for (gi, grupo) in self.grupos.iter().enumerate() {
                 if let Some(titulo) = grupo.titulo {
                     if self.expandida {
-                        ui.add_space(if gi == 0 { Espaco::E4 } else { Espaco::E8 });
+                        // O título do grupo alinha com os ícones dos itens e
+                        // fica no cinza fraco: organiza sem competir com o que se clica.
+                        ui.add_space(if gi == 0 { Espaco::E8 } else { Espaco::E16 });
                         ui.horizontal(|ui| {
-                            let (tick, _) = ui.allocate_exact_size(
-                                egui::vec2(Espaco::E12, 14.0),
-                                egui::Sense::hover(),
+                            ui.add_space(Espaco::E12);
+                            ui.label(
+                                Papel::Sobrelinha
+                                    .texto(titulo, &cores)
+                                    .color(cores.texto_fraco),
                             );
-                            let barra = egui::Rect::from_center_size(
-                                egui::pos2(tick.left() + 4.5, tick.center().y),
-                                egui::vec2(3.0, 11.0),
-                            );
-                            ui.painter().rect_filled(
-                                barra,
-                                999.0,
-                                cores.rubro.gamma_multiply(0.55),
-                            );
-                            ui.label(Papel::Sobrelinha.texto(titulo, &cores));
                         });
                         ui.add_space(Espaco::E4);
                     } else if gi > 0 {

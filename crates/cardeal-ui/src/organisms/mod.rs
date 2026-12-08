@@ -23,6 +23,7 @@ mod paleta_comandos;
 mod seletor_em_arvore;
 mod seletor_pagamento;
 mod sidebar;
+mod tela_entrada;
 
 pub use abas_em_grupos::{AbasEmGrupos, Grupo};
 pub use agenda_calendario::{AcaoAgenda, AgendaCalendario, BlocoAgenda, ModoCalendario, TagAgenda};
@@ -46,3 +47,4 @@ pub use paleta_comandos::{ItemComando, PaletaComandos};
 pub use seletor_em_arvore::{caminho_do_no, filtrar_nos, EstadoSeletorArvore, SeletorEmArvore};
 pub use seletor_pagamento::{CondicaoPagamento, RespostaPagamento, SeletorPagamento};
 pub use sidebar::{GrupoSidebar, ItemSidebar, Sidebar};
+pub use tela_entrada::TelaEntrada;

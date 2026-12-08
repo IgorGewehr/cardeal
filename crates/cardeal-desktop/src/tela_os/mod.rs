@@ -531,9 +531,33 @@ impl EstadoTelaOs {
 
 /// Desenha a tela inteira.
 pub fn mostrar(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut EstadoTelaOs) {
-    LayoutTela::nova("Ordens de Serviço").mostrar(
+    LayoutTela::nova("Ordens de Serviço").mostrar_com_abas(
         ui,
         estado,
+        |ui, estado| {
+            let rotulo_compras = match estado.pecas_a_comprar.len() {
+                0 => "Peças a comprar".to_owned(),
+                n => format!("Peças a comprar ({n})"),
+            };
+            if let Some(nova) = Abas::nova(&[
+                (AbaOs::Ordens, "Ordens de serviço"),
+                (AbaOs::Orcamentos, "Orçamentos"),
+                (AbaOs::Compras, rotulo_compras.as_str()),
+                (AbaOs::Rendimento, "Rendimento"),
+            ])
+            .navegacao()
+            .selecionada(estado.aba)
+            .mostrar(ui)
+            {
+                estado.aba = nova;
+                if nova == AbaOs::Compras {
+                    estado.estrutura_compras.carregar(motor, sessao);
+                }
+                if nova == AbaOs::Rendimento {
+                    estado.rendimento.carregar(motor, sessao);
+                }
+            }
+        },
         |ui, estado| match estado.aba {
             AbaOs::Ordens => {
                 if ui
@@ -558,47 +582,21 @@ pub fn mostrar(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut E
             }
             AbaOs::Compras | AbaOs::Rendimento => {}
         },
-        |ui, estado| {
-            let rotulo_compras = match estado.pecas_a_comprar.len() {
-                0 => "Peças a comprar".to_owned(),
-                n => format!("Peças a comprar ({n})"),
-            };
-            if let Some(nova) = Abas::nova(&[
-                (AbaOs::Ordens, "Ordens de serviço"),
-                (AbaOs::Orcamentos, "Orçamentos"),
-                (AbaOs::Compras, rotulo_compras.as_str()),
-                (AbaOs::Rendimento, "Rendimento"),
-            ])
-            .navegacao()
-            .selecionada(estado.aba)
-            .mostrar(ui)
-            {
-                estado.aba = nova;
-                if nova == AbaOs::Compras {
-                    estado.estrutura_compras.carregar(motor, sessao);
+        |ui, estado| match estado.aba {
+            AbaOs::Ordens => {
+                if let Some(erro) = &estado.erro {
+                    ui.add(cardeal_ui::molecules::MensagemErro::nova(erro.clone()));
+                    ui.add_space(Espaco::E12);
                 }
-                if nova == AbaOs::Rendimento {
-                    estado.rendimento.carregar(motor, sessao);
-                }
+                lista(ui, motor, sessao, estado);
             }
-            ui.add_space(Espaco::E16);
-
-            match estado.aba {
-                AbaOs::Ordens => {
-                    if let Some(erro) = &estado.erro {
-                        ui.add(cardeal_ui::molecules::MensagemErro::nova(erro.clone()));
-                        ui.add_space(Espaco::E12);
-                    }
-                    lista(ui, motor, sessao, estado);
-                }
-                AbaOs::Orcamentos => {
-                    crate::tela_orcamentos::corpo(ui, motor, sessao, &mut estado.orc);
-                }
-                AbaOs::Compras => aba_compras(ui, estado),
-                AbaOs::Rendimento => {
-                    let usuarios = estado.usuarios.clone();
-                    rendimento::aba(ui, motor, sessao, &mut estado.rendimento, &usuarios);
-                }
+            AbaOs::Orcamentos => {
+                crate::tela_orcamentos::corpo(ui, motor, sessao, &mut estado.orc);
+            }
+            AbaOs::Compras => aba_compras(ui, estado),
+            AbaOs::Rendimento => {
+                let usuarios = estado.usuarios.clone();
+                rendimento::aba(ui, motor, sessao, &mut estado.rendimento, &usuarios);
             }
         },
     );

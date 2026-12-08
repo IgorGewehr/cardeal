@@ -376,7 +376,7 @@ pub(super) fn aba(
                 ui.add(ValorDinheiro::novo(o.encargos).neutro());
             });
             row.col(|ui| {
-                ui.add(ValorDinheiro::novo(o.lucro()));
+                ui.add(ValorDinheiro::novo(o.lucro()).por_sinal());
             });
             row.col(|ui| {
                 ui.add(Etiqueta::nova(pct(o.margem()), tom_da_margem(o.margem())));
@@ -416,7 +416,7 @@ pub(super) fn aba(
                     ui.add(ValorDinheiro::novo(t.receita).neutro());
                 });
                 row.col(|ui| {
-                    ui.add(ValorDinheiro::novo(t.lucro));
+                    ui.add(ValorDinheiro::novo(t.lucro).por_sinal());
                 });
                 row.col(|ui| {
                     ui.add(Etiqueta::nova(pct(t.margem()), tom_da_margem(t.margem())));
@@ -497,7 +497,7 @@ pub(super) fn aba(
                 ui.add(ValorDinheiro::novo(p.custo).neutro());
             });
             row.col(|ui| {
-                ui.add(ValorDinheiro::novo(p.lucro()));
+                ui.add(ValorDinheiro::novo(p.lucro()).por_sinal());
             });
             row.col(|ui| {
                 ui.add(Rotulo::interface(multiplicador(p.markup())));

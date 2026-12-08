@@ -8,7 +8,7 @@ use cardeal_cliente::{Motor, Sessao};
 use cardeal_kernel::Id;
 use cardeal_ui::atoms::{Botao, Rotulo};
 use cardeal_ui::molecules::{Abas, Campo};
-use cardeal_ui::organisms::Cartao;
+use cardeal_ui::organisms::TelaEntrada;
 use cardeal_ui::tokens::{Espaco, TemaUi};
 use eframe::egui;
 
@@ -96,18 +96,13 @@ pub fn mostrar(
     e: &mut EstadoLogin,
 ) -> Option<Entrada> {
     let mut entrada = None;
-    ui.add_space(Espaco::E64);
-    Cartao::novo().largura(380.0).mostrar(ui, |ui| {
-        ui.vertical_centered(|ui| {
-            ui.add(
-                egui::Image::from_bytes("bytes://lunno-logo.png", crate::LOGO_PNG)
-                    .max_height(56.0)
-                    .fit_to_original_size(1.0),
-            );
-            ui.add_space(Espaco::E8);
-            ui.add(Rotulo::titulo_tela("Lunno"));
-        });
-        ui.add_space(Espaco::E16);
+    let marca = egui::ImageSource::Bytes {
+        uri: "bytes://lunno-logo.png".into(),
+        bytes: crate::LOGO_PNG.into(),
+    };
+    TelaEntrada::nova("Lunno").marca(marca).mostrar(ui, |ui| {
+        ui.add(Rotulo::titulo_tela("Entrar"));
+        ui.add_space(Espaco::E24);
 
         if e.trocando.is_some() {
             entrada = trocar_senha(ui, motor_local, e);
@@ -133,17 +128,13 @@ pub fn mostrar(
             return;
         }
 
-        let onde = ui
-            .vertical_centered(|ui| {
-                Abas::nova(&[
-                    (Onde::Local, "Neste computador"),
-                    (Onde::Servidor, "No servidor"),
-                ])
-                .selecionada(e.onde)
-                .id_salt("login-onde")
-                .mostrar(ui)
-            })
-            .inner;
+        let onde = Abas::nova(&[
+            (Onde::Local, "Neste computador"),
+            (Onde::Servidor, "No servidor"),
+        ])
+        .selecionada(e.onde)
+        .id_salt("login-onde")
+        .mostrar(ui);
         if let Some(onde) = onde {
             e.onde = onde;
             e.erro = None;

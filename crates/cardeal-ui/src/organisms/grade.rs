@@ -381,6 +381,10 @@ impl Grade {
                     v.widgets.hovered.bg_fill = cores.superficie_hover;
                     v.selection.bg_fill = cores.rubro_ativo;
                     v.selection.stroke = Stroke::new(1.0_f32, cores.rubro);
+                    // O fio de redimensionar coluna só aparece sob o ponteiro: uma linha
+                    // vertical entre toda coluna, de cima a baixo, fazia a lista parecer uma
+                    // planilha. As colunas continuam redimensionáveis.
+                    v.widgets.noninteractive.bg_stroke = Stroke::NONE;
                 }
 
                 // Fundo do cabeçalho + linha divisória, pintados **antes** da tabela: o
@@ -426,16 +430,7 @@ impl Grade {
                     })
                     .cell_layout(egui::Layout::left_to_right(egui::Align::Center));
 
-                // A que absorve a sobra entra com a largura pedida como mínimo: senão sobrava uma
-                // faixa vazia à direita da grade.
-                let flexivel = coluna_que_absorve(&self.colunas);
-                for (i, coluna) in self.colunas.iter().enumerate() {
-                    builder = builder.column(match coluna.largura_inicial {
-                        None => Column::remainder().at_least(LARGURA_MINIMA_FLEXIVEL),
-                        Some(px) if flexivel == Some(i) => Column::remainder().at_least(px),
-                        Some(px) => Column::initial(px),
-                    });
-                }
+                builder = com_colunas(builder, &self.colunas);
 
                 let colunas = &self.colunas;
                 let selecionada = self.selecionada;
@@ -617,6 +612,27 @@ fn pintar_faixa_do_cabecalho(ui: &Ui, cores: &crate::tokens::Cores) {
 
 /// Sem nenhuma coluna flexível, qual delas absorve a sobra: a mais larga de texto (a descrição,
 /// o nome; no empate, a primeira) — só números, a última. `None` se já há uma flexível.
+/// As colunas da tabela, com a que absorve a sobra (ver [`coluna_que_absorve`]).
+fn com_colunas<'a>(mut builder: TableBuilder<'a>, colunas: &[ColunaGrade]) -> TableBuilder<'a> {
+    // A que absorve a sobra entra com a largura pedida como mínimo: senão sobrava uma
+    // faixa vazia à direita da grade. Ela não se redimensiona à mão: o `egui_extras`
+    // guarda a largura de coluna redimensionável e só recalcula as outras quando a
+    // janela muda — na primeira abertura (janela pequena, depois maximizada) a grade
+    // ficava estreita, com a sobra vazia à direita, até reabrir o programa.
+    let flexivel = coluna_que_absorve(colunas);
+    for (i, coluna) in colunas.iter().enumerate() {
+        builder = builder.column(match coluna.largura_inicial {
+            None => Column::remainder()
+                .at_least(LARGURA_MINIMA_FLEXIVEL)
+                .resizable(false),
+            Some(px) if flexivel == Some(i) => Column::remainder().at_least(px).resizable(false),
+            Some(px) => Column::initial(px),
+        });
+    }
+
+    builder
+}
+
 fn coluna_que_absorve(colunas: &[ColunaGrade]) -> Option<usize> {
     if colunas.iter().any(|c| c.largura_inicial.is_none()) {
         return None;

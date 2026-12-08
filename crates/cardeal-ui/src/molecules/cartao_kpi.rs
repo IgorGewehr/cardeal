@@ -2,7 +2,7 @@
 //! rótulo, valor em destaque, variação opcional. Largura flexível — pensado para viver
 //! dentro de um layout de colunas responsivo (ver `organisms::FaixaKpi`).
 
-use cardeal_kernel::{Dinheiro, Sinal};
+use cardeal_kernel::Dinheiro;
 use cardeal_modkit::Icone;
 use egui::{Ui, Widget};
 
@@ -27,6 +27,7 @@ pub struct CartaoKpi {
     icone: Option<Icone>,
     compacto: bool,
     altura_minima: f32,
+    celula: bool,
 }
 
 impl CartaoKpi {
@@ -40,6 +41,7 @@ impl CartaoKpi {
             icone: None,
             compacto: false,
             altura_minima: 0.0,
+            celula: false,
         }
     }
 
@@ -53,6 +55,7 @@ impl CartaoKpi {
             icone: None,
             compacto: false,
             altura_minima: 0.0,
+            celula: false,
         }
     }
 
@@ -82,6 +85,13 @@ impl CartaoKpi {
         self
     }
 
+    /// Desenha como célula de uma [`FaixaKpi`](crate::organisms::FaixaKpi): sem moldura
+    /// própria — a faixa é uma régua só, com fios entre as células.
+    pub(crate) const fn em_celula(mut self) -> Self {
+        self.celula = true;
+        self
+    }
+
     /// Um ícone num chip tingido, no canto direito. Usa o tom do cartão (neutro se não houver).
     pub const fn icone(mut self, icone: Icone) -> Self {
         self.icone = Some(icone);
@@ -95,8 +105,7 @@ impl CartaoKpi {
     }
 }
 
-/// O valor em destaque. Colorido pelo tom do cartão (neutro = texto forte); sem tom, pelo sinal
-/// (entrada verde, saída vermelha). Dinheiro **sobe contando** até o número novo (420 ms, só
+/// O valor em destaque, colorido pelo tom do cartão (sem tom ou neutro = texto forte). Dinheiro **sobe contando** até o número novo (420 ms, só
 /// enquanto anima — `perseguir` não repinta parado): entrar na tela com os mesmos números não
 /// re-anima, e mudar de verdade se percebe sem piscar.
 fn desenhar_valor(
@@ -114,14 +123,9 @@ fn desenhar_valor(
             let mostrado = perseguir(ui, id, alvo, Mov::CONTAGEM);
             #[allow(clippy::cast_possible_truncation)]
             let exibido = Dinheiro::centavos(mostrado.round() as i64);
-            let cor = tom.map_or_else(
-                || match valor.sinal() {
-                    Sinal::Positivo => cores.positivo,
-                    Sinal::Negativo => cores.negativo,
-                    Sinal::Zero => cores.texto_forte,
-                },
-                |t| cor_do_tom(t, cores),
-            );
+            // Sem tom, o texto forte: "Serviços no mês" é uma medida, não uma entrada. Quem
+            // quer verde/vermelho diz o tom.
+            let cor = tom.map_or(cores.texto_forte, |t| cor_do_tom(t, cores));
             ui.add(Rotulo::novo(papel, exibido.formatar_com_simbolo()).cor(cor));
         }
         ConteudoKpi::Texto(texto) => {
@@ -144,15 +148,22 @@ impl Widget for CartaoKpi {
     fn ui(self, ui: &mut Ui) -> egui::Response {
         let cores = ui.cores();
         let id = ui.id().with(("kpi", self.rotulo.clone()));
-        let resp = egui::Frame::none()
-            .fill(cores.superficie)
-            .stroke(egui::Stroke::new(1.0_f32, cores.borda))
-            .rounding(Raio::CARTAO)
-            .shadow(crate::tokens::sombra_cartao(ui.ctx()))
-            .inner_margin(Espaco::E16)
+        // Sozinho, um cartão com borda (sem sombra: borda e sombra juntas pesavam). Na faixa, só
+        // o miolo — a moldura é da faixa.
+        let moldura = if self.celula {
+            egui::Frame::none().inner_margin(egui::Margin::symmetric(Espaco::E16, Espaco::E12))
+        } else {
+            egui::Frame::none()
+                .fill(cores.superficie)
+                .stroke(egui::Stroke::new(1.0_f32, cores.borda))
+                .rounding(Raio::CARTAO)
+                .inner_margin(Espaco::E16)
+        };
+        let margem_vertical = moldura.inner_margin.top + moldura.inner_margin.bottom;
+        moldura
             .show(ui, |ui| {
                 ui.set_min_width(ui.available_width().max(0.0));
-                ui.set_min_height((self.altura_minima - Espaco::E16 * 2.0).max(0.0));
+                ui.set_min_height((self.altura_minima - margem_vertical).max(0.0));
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
                         rotulo_com_acento(ui, self.rotulo, self.tom, &cores);
@@ -180,9 +191,7 @@ impl Widget for CartaoKpi {
                     }
                 });
             })
-            .response;
-
-        resp
+            .response
     }
 }
 

@@ -375,9 +375,32 @@ pub fn mostrar(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut E
             .carregar(motor, sessao, estado.lista_fornecedores.clone());
         pedidos::abrir_pedido(&mut estado.pedidos, motor, sessao, p);
     }
-    LayoutTela::nova("Compras").mostrar(
+    LayoutTela::nova("Compras").mostrar_com_abas(
         ui,
         estado,
+        |ui, estado| {
+            let mut abas = vec![(AbaCompras::Notas, "Notas de entrada")];
+            if sessao.concede("compras.pedido.ver") {
+                abas.push((AbaCompras::Pedidos, "Pedidos"));
+            }
+            if sessao.concede("compras.cotacao.ver") {
+                abas.push((AbaCompras::Cotacoes, "Cotações"));
+            }
+            abas.push((AbaCompras::Fornecedores, "Fornecedores"));
+            if sessao.concede("estoque.abc.ver") {
+                abas.push((AbaCompras::Analise, "Análise"));
+            }
+            if abas.len() > 1 {
+                if let Some(nova) = Abas::nova(&abas)
+                    .navegacao()
+                    .selecionada(estado.aba)
+                    .mostrar(ui)
+                {
+                    estado.aba = nova;
+                    estado.carregar(motor, sessao);
+                }
+            }
+        },
         |ui, estado| match estado.aba {
             AbaCompras::Pedidos => {
                 if sessao.concede("compras.pedido.criar")
@@ -401,28 +424,6 @@ pub fn mostrar(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut E
             AbaCompras::Analise | AbaCompras::Fornecedores => {}
         },
         |ui, estado| {
-            let mut abas = vec![(AbaCompras::Notas, "Notas de entrada")];
-            if sessao.concede("compras.pedido.ver") {
-                abas.push((AbaCompras::Pedidos, "Pedidos"));
-            }
-            if sessao.concede("compras.cotacao.ver") {
-                abas.push((AbaCompras::Cotacoes, "Cotações"));
-            }
-            abas.push((AbaCompras::Fornecedores, "Fornecedores"));
-            if sessao.concede("estoque.abc.ver") {
-                abas.push((AbaCompras::Analise, "Análise"));
-            }
-            if abas.len() > 1 {
-                if let Some(nova) = Abas::nova(&abas)
-                    .navegacao()
-                    .selecionada(estado.aba)
-                    .mostrar(ui)
-                {
-                    estado.aba = nova;
-                    estado.carregar(motor, sessao);
-                }
-                ui.add_space(Espaco::E16);
-            }
             if matches!(estado.aba, AbaCompras::Notas | AbaCompras::Pedidos) {
                 let pendencias = hoje::contar(estado, Data::hoje(FUSO));
                 match hoje::painel(ui, pendencias) {

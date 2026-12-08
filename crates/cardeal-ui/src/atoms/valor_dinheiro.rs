@@ -10,9 +10,10 @@ use crate::tokens::{Papel, TemaUi};
 /// De onde vem a cor do valor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Coloracao {
-    /// Verde/vermelho/neutro conforme o sinal (o padrão).
+    /// Verde/vermelho/neutro conforme o sinal: entrada e saída de dinheiro.
     PorSinal,
-    /// Sempre a cor de texto — o valor é uma medida, não um ganho ou uma perda.
+    /// Sempre a cor de texto (o padrão) — preço, total de uma OS, valor de uma nota: uma
+    /// medida, não um ganho ou uma perda.
     Neutra,
     /// Texto fraco — um valor que existe mas não é o foco (saldo zerado, por exemplo).
     Esmaecida,
@@ -28,18 +29,25 @@ pub struct ValorDinheiro {
 }
 
 impl ValorDinheiro {
-    /// Tamanho de tabela (`Papel::Numero`), sem seta de sinal.
+    /// Tamanho de tabela (`Papel::Numero`), na cor do texto e sem seta de sinal. Um total de
+    /// OS em verde dizia "entrou dinheiro" sem que nada tivesse entrado; a cor do sinal é só
+    /// para o que é entrada ou saída ([`ValorDinheiro::por_sinal`]).
     pub const fn novo(valor: Dinheiro) -> Self {
         Self {
             valor,
             papel: Papel::Numero,
             com_sinal: false,
-            coloracao: Coloracao::PorSinal,
+            coloracao: Coloracao::Neutra,
         }
     }
 
-    /// Não pinta pelo sinal: para colunas de medida ("Valor", "Saldo") em que verde
-    /// significaria "entrou dinheiro" sem que nada tenha entrado.
+    /// Verde se positivo, vermelho se negativo: movimento de caixa, saldo, lucro, resultado.
+    pub const fn por_sinal(mut self) -> Self {
+        self.coloracao = Coloracao::PorSinal;
+        self
+    }
+
+    /// Na cor do texto (já é o padrão; fica para as telas que o pediam explicitamente).
     pub const fn neutro(mut self) -> Self {
         self.coloracao = Coloracao::Neutra;
         self
@@ -64,9 +72,10 @@ impl ValorDinheiro {
         self
     }
 
-    /// Antepõe `▲`/`▼` ao valor, além da cor.
+    /// Antepõe `▲`/`▼` ao valor e pinta pelo sinal.
     pub const fn com_sinal(mut self) -> Self {
         self.com_sinal = true;
+        self.coloracao = Coloracao::PorSinal;
         self
     }
 }

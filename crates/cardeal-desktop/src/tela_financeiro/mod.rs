@@ -559,27 +559,28 @@ pub fn mostrar(
         Modo::Empresa => "Financeiro",
         Modo::Pessoal => "Financeiro pessoal",
     };
-    LayoutTela::nova(titulo).mostrar(
+    LayoutTela::nova(titulo).mostrar_com_abas(
         ui,
         estado,
+        // A chave empresa/pessoal abre o cabeçalho; no da empresa, os grupos de abas vêm ao
+        // lado, na mesma linha das ações.
         |ui, estado| {
-            match estado.modo {
-                Modo::Empresa => acoes_empresa(ui, motor, sessao, estado),
-                Modo::Pessoal => pessoal::acoes(ui, &mut estado.pessoal),
+            chave_modo(ui, estado);
+            if estado.modo == Modo::Empresa {
+                ui.add_space(Espaco::E24);
+                abas(ui, motor, sessao, estado, Nivel::Grupos);
             }
-            // A chave empresa/pessoal ocupa a ponta esquerda do cabeçalho, que ficava vazia —
-            // e o corpo começa direto nas abas, uma faixa a menos.
-            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                chave_modo(ui, estado);
-            });
+        },
+        |ui, estado| match estado.modo {
+            Modo::Empresa => acoes_empresa(ui, motor, sessao, estado),
+            Modo::Pessoal => pessoal::acoes(ui, &mut estado.pessoal),
         },
         |ui, estado| {
             if estado.modo == Modo::Pessoal {
                 pessoal::corpo(ui, motor, sessao, &mut estado.pessoal);
                 return;
             }
-            abas(ui, motor, sessao, estado);
-            ui.add_space(Espaco::E16);
+            abas(ui, motor, sessao, estado, Nivel::Subabas);
 
             if let Some(erro) = &estado.erro {
                 ui.add(cardeal_ui::molecules::MensagemErro::nova(erro.clone()));
@@ -660,16 +661,12 @@ fn acoes_empresa(
         } else {
             "+ A pagar"
         };
-        // Verde = dinheiro que entra, vermelho = que sai: o botão já diz o lado do caixa.
-        let tom = if a_receber {
-            Tom::Positivo
-        } else {
-            Tom::Negativo
-        };
+        // Na cor da marca, como todo botão principal: um botão vermelho cheio lia como "apagar"
+        // numa tela em que pagar conta é rotina. O rótulo já diz o lado do caixa.
         let b = if a_receber == !pagar_primeiro {
-            Botao::primario(rot).tom(tom).tecla(ATALHO_NOVO)
+            Botao::primario(rot).tecla(ATALHO_NOVO)
         } else {
-            Botao::secundario(rot).tom(tom)
+            Botao::secundario(rot)
         };
         if ui.add(b).clicked() {
             estado.dlg = Dlg::Lancar(FormLancar::novo(a_receber));
@@ -718,7 +715,19 @@ fn acoes_empresa(
 
 /// As abas em 6 grupos (eram 13 soltas): quem não é do financeiro acha "onde está" pelo
 /// assunto. O componente é o `AbasEmGrupos` do design system.
-fn abas(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut EstadoTelaFinanceiro) {
+#[derive(Clone, Copy)]
+enum Nivel {
+    Grupos,
+    Subabas,
+}
+
+fn abas(
+    ui: &mut egui::Ui,
+    motor: &Motor,
+    sessao: &Sessao,
+    estado: &mut EstadoTelaFinanceiro,
+    nivel: Nivel,
+) {
     let mut resultados = vec![
         (Aba::Resultado, "DRE e caixa"),
         (Aba::Custos, "Por categoria"),
@@ -753,10 +762,12 @@ fn abas(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut EstadoTe
         Grupo::novo("Resultados", resultados),
         Grupo::novo("Plano e contador", plano),
     ];
-    if let Some(nova) = AbasEmGrupos::novas(&grupos, estado.aba)
-        .id_salt("financeiro-abas")
-        .mostrar(ui)
-    {
+    let barra = AbasEmGrupos::novas(&grupos, estado.aba).id_salt("financeiro-abas");
+    let nova = match nivel {
+        Nivel::Grupos => barra.mostrar_grupos(ui),
+        Nivel::Subabas => barra.mostrar_subabas(ui),
+    };
+    if let Some(nova) = nova {
         estado.aba = nova;
         estado.carregar(motor, sessao);
     }

@@ -91,7 +91,7 @@ pub(super) fn painel_bancos(ui: &mut egui::Ui, sessao: &Sessao, estado: &mut Est
                         ui.add(Rotulo::campo(if c.e_caixa { "Caixa" } else { "Banco" }));
                     });
                     row.col(|ui| {
-                        ui.add(ValorDinheiro::novo(c.saldo));
+                        ui.add(ValorDinheiro::novo(c.saldo).por_sinal());
                     });
                     if editar {
                         row.col(|ui| {
@@ -165,7 +165,7 @@ fn lista_transferencias(ui: &mut egui::Ui, pode_cancelar: bool, estado: &mut Est
                         ui.add(Rotulo::interface(t.destino.clone()));
                     });
                     row.col(|ui| {
-                        ui.add(ValorDinheiro::novo(t.valor));
+                        ui.add(ValorDinheiro::novo(t.valor).por_sinal());
                     });
                     row.col(|ui| {
                         if t.cancelada_em.is_some() {

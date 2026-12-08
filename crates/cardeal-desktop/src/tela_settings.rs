@@ -161,14 +161,12 @@ pub fn mostrar(
     estado: &mut EstadoTelaSettings,
     tema: &mut Tema,
 ) {
-    LayoutTela::nova("Configurações").mostrar(
+    LayoutTela::nova("Configurações").mostrar_com_abas(
         ui,
         estado,
+        abas,
         |_ui, _estado| {},
         |ui, estado| {
-            abas(ui, estado);
-            ui.add_space(Espaco::E16);
-
             if let Some(e) = &estado.erro {
                 ui.add(cardeal_ui::molecules::MensagemErro::nova(e.clone()));
                 ui.add_space(Espaco::E12);

@@ -42,9 +42,9 @@ pub enum Papel {
     RotuloCampo,
     /// Rótulo de botão. 14px / Medium.
     Acao,
-    /// Sobrelinha: o rótulo curto em CAIXA ALTA espaçada acima de um valor ou grupo
-    /// ("A RECEBER EM ABERTO", "PERÍODO", grupos da barra lateral). 11px / semibold,
-    /// `texto_medio`. Use [`Papel::preparar`] (ou `Rotulo::sobrelinha`) para a caixa alta.
+    /// Sobrelinha: o rótulo curto acima de um valor ou grupo ("A receber em aberto",
+    /// "Período", grupos da barra lateral). 12px / Medium, `texto_medio`, em caixa de frase:
+    /// caixa alta espaçada em todo rótulo deixava a tela com cara de modelo pronto, e lê pior.
     Sobrelinha,
     /// Texto de apoio: explicação, dica, descrição de diálogo, linha secundária de um cartão.
     /// 13px / Regular, `texto_medio`.
@@ -67,25 +67,29 @@ impl Papel {
             Self::TituloSecao => 16.0,
             Self::Interface | Self::Acao => 14.0,
             Self::RotuloCampo | Self::Apoio | Self::Numero => 13.0,
-            Self::Codigo => 12.0,
-            Self::Sobrelinha => 11.0,
+            Self::Codigo | Self::Sobrelinha => 12.0,
         }
     }
 
-    /// Espaço extra entre letras (px) — só a sobrelinha, que é caixa alta pequena.
+    /// Espaço extra entre letras (px). Nenhum papel usa hoje; fica para um título grande que
+    /// peça aperto.
     #[must_use]
     pub const fn espacamento(self) -> f32 {
-        match self {
-            Self::Sobrelinha => 0.8,
-            _ => 0.0,
-        }
+        0.0
     }
 
-    /// O texto como o papel o escreve (a sobrelinha é sempre caixa alta).
+    /// O texto como o papel o escreve. A sobrelinha deixa a caixa como veio, mas leva à caixa
+    /// de frase o rótulo escrito todo em maiúsculas ("PREVISTO" vira "Previsto"), para as telas
+    /// antigas não destoarem.
     #[must_use]
     pub fn preparar(self, texto: String) -> String {
         match self {
-            Self::Sobrelinha => texto.to_uppercase(),
+            Self::Sobrelinha
+                if texto.chars().any(char::is_alphabetic)
+                    && !texto.chars().any(char::is_lowercase) =>
+            {
+                caixa_de_frase(&texto)
+            }
             _ => texto,
         }
     }
@@ -103,10 +107,12 @@ impl Papel {
             // As colunas de tabela usam algarismos tabulares (alinham a vírgula). O valor de
             // destaque é grande e único — proporcional, com peso.
             Self::Numero => FontFamily::Name(FAMILIA_NUM.into()),
-            Self::TituloTela | Self::TituloSecao | Self::ValorDestaque | Self::Sobrelinha => {
+            Self::TituloTela | Self::TituloSecao | Self::ValorDestaque => {
                 FontFamily::Name(FAMILIA_FORTE.into())
             }
-            Self::RotuloCampo | Self::Acao => FontFamily::Name(FAMILIA_MEDIA.into()),
+            Self::RotuloCampo | Self::Acao | Self::Sobrelinha => {
+                FontFamily::Name(FAMILIA_MEDIA.into())
+            }
             Self::Interface | Self::Apoio => FontFamily::Proportional,
         }
     }
@@ -135,6 +141,45 @@ impl Papel {
             _ => cores.texto,
         }
     }
+}
+
+/// "A RECEBER EM ABERTO" → "A receber em aberto". Siglas conhecidas do domínio continuam em
+/// maiúsculas ("CNPJ", "OS", "NF-e" não viram "Cnpj").
+fn caixa_de_frase(texto: &str) -> String {
+    const SIGLAS: &[&str] = &[
+        "OS", "CNPJ", "CPF", "NCM", "CFOP", "CST", "ICMS", "PIS", "COFINS", "IPI", "ISS", "PDV",
+        "NF-E", "NFC-E", "NFS-E", "SPED", "EBITDA", "DRE", "CMV", "PIX", "TEF", "XML", "SEFAZ",
+    ];
+    let mut saida = String::with_capacity(texto.len());
+    for (i, palavra) in texto.split(' ').enumerate() {
+        if i > 0 {
+            saida.push(' ');
+        }
+        let nua: String = palavra
+            .chars()
+            .filter(|c| c.is_alphanumeric() || *c == '-')
+            .collect();
+        if SIGLAS.contains(&nua.as_str()) {
+            saida.push_str(match nua.as_str() {
+                "NF-E" => "NF-e",
+                "NFC-E" => "NFC-e",
+                "NFS-E" => "NFS-e",
+                _ => palavra,
+            });
+            continue;
+        }
+        let minusc = palavra.to_lowercase();
+        if i == 0 {
+            let mut c = minusc.chars();
+            if let Some(p) = c.next() {
+                saida.extend(p.to_uppercase());
+                saida.push_str(c.as_str());
+            }
+        } else {
+            saida.push_str(&minusc);
+        }
+    }
+    saida
 }
 
 /// Instala as fontes embutidas e as famílias de peso. Os glifos que a Inter não tem (setas,
@@ -197,4 +242,20 @@ pub fn instalar_fontes(ctx: &egui::Context) {
         com_reserva("inter-tabular", &reserva_prop),
     );
     ctx.set_fonts(defs);
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn sobrelinha_em_maiusculas_vira_caixa_de_frase_e_mantem_as_siglas() {
+        let p = |t: &str| Papel::Sobrelinha.preparar(t.to_owned());
+        assert_eq!(p("A RECEBER EM ABERTO"), "A receber em aberto");
+        assert_eq!(p("MARGEM DAS OS NO MÊS"), "Margem das OS no mês");
+        assert_eq!(p("NOTAS NFC-E"), "Notas NFC-e");
+        // Já em caixa mista: fica como veio.
+        assert_eq!(p("Saldo do mês"), "Saldo do mês");
+        assert_eq!(p("2026"), "2026");
+    }
 }

@@ -57,24 +57,35 @@ impl AcoesRegistro {
     }
 
     /// Desenha os botões; devolve o que foi clicado neste quadro.
+    ///
+    /// Em repouso os dois ficam no cinza fraco; com o ponteiro na linha, "Editar" ganha a cor da
+    /// marca e "Excluir" o vermelho. Uma lista de vinte linhas com vinte "Excluir" vermelhos
+    /// gritava perigo o tempo todo; assim a cor aparece só na linha em que se vai agir.
     pub fn mostrar(self, ui: &mut Ui) -> Option<AcaoRegistro> {
-        let rubro = ui.cores().rubro;
+        let cores = ui.cores();
+        let faixa = ui.max_rect().y_range();
+        let na_linha = ui
+            .ctx()
+            .pointer_hover_pos()
+            .is_some_and(|p| faixa.contains(p.y) && ui.clip_rect().x_range().contains(p.x));
         let mut acao = None;
         ui.horizontal(|ui| {
-            if self.pode_editar
-                && ui
-                    .add(Botao::fantasma("Editar").pequeno().cor(rubro))
-                    .clicked()
-            {
+            let editar = Botao::fantasma("Editar").pequeno();
+            let editar = if na_linha {
+                editar.cor(cores.rubro)
+            } else {
+                editar.cor(cores.texto_medio)
+            };
+            if self.pode_editar && ui.add(editar).clicked() {
                 acao = Some(AcaoRegistro::Editar);
             }
-            // Os dois de texto, sem contorno: a coluna de ações de uma lista longa não vira
-            // uma fileira de pílulas vermelhas. O vermelho do texto basta (e a tela confirma).
-            if self.pode_excluir
-                && ui
-                    .add(Botao::fantasma("Excluir").pequeno().tom(Tom::Negativo))
-                    .clicked()
-            {
+            let excluir = Botao::fantasma("Excluir").pequeno();
+            let excluir = if na_linha {
+                excluir.tom(Tom::Negativo)
+            } else {
+                excluir.cor(cores.texto_fraco)
+            };
+            if self.pode_excluir && ui.add(excluir).clicked() {
                 acao = Some(AcaoRegistro::Excluir);
             }
         });

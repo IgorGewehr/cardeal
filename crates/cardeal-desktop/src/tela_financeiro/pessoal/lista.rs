@@ -71,7 +71,7 @@ pub(super) fn painel(ui: &mut egui::Ui, estado: &mut EstadoPessoal) {
             ui.add(Rotulo::interface(l.cartao.clone().unwrap_or_default()));
         });
         row.col(|ui| {
-            ui.add(ValorDinheiro::novo(valor_com_sinal(l)));
+            ui.add(ValorDinheiro::novo(valor_com_sinal(l)).por_sinal());
         });
         row.col(|ui| {
             ui.add(etiqueta_situacao(l, hoje));

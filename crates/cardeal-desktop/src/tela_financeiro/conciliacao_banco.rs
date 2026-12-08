@@ -302,7 +302,7 @@ fn tabela(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut Estado
             ui.add(Rotulo::interface(l.descricao.clone()));
         });
         row.col(|ui| {
-            ui.add(ValorDinheiro::novo(l.valor));
+            ui.add(ValorDinheiro::novo(l.valor).por_sinal());
         });
         row.col(|ui| match (l.estado, l.sugestoes.first()) {
             (EstadoItem::Conciliado, _) => {

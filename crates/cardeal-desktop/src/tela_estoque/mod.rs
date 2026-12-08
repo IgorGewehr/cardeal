@@ -285,9 +285,18 @@ impl EstadoTelaEstoque {
 
 /// Desenha a tela inteira.
 pub fn mostrar(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut EstadoTelaEstoque) {
-    LayoutTela::nova("Estoque").mostrar(
+    LayoutTela::nova("Estoque").mostrar_com_abas(
         ui,
         estado,
+        |ui, estado| {
+            let grupos = grupos_de_abas(estado);
+            if let Some(nova) = AbasEmGrupos::novas(&grupos, estado.aba)
+                .id_salt("estoque-abas")
+                .mostrar_grupos(ui)
+            {
+                trocar_aba(motor, sessao, estado, nova);
+            }
+        },
         |ui, estado| {
             if ui
                 .add(Botao::primario("+ Novo produto").tecla(ATALHO_NOVO))
@@ -306,71 +315,13 @@ pub fn mostrar(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut E
             }
         },
         |ui, estado| {
-            // 11 telas em 4 assuntos (o `AbasEmGrupos`, como no Financeiro).
-            let mut movimento = vec![
-                (AbaEstoque::Inventario, "Inventário"),
-                (AbaEstoque::Transferencias, "Transferências"),
-            ];
-            if estado.filiais.ha_grupo() {
-                movimento.push((AbaEstoque::Filiais, "Entre filiais"));
-            }
-            movimento.push((AbaEstoque::Validade, "Validade"));
-            let grupos = [
-                Grupo::novo(
-                    "Produtos",
-                    vec![
-                        (AbaEstoque::Produtos, "Produtos"),
-                        (AbaEstoque::Estrutura, "Estrutura mercadológica"),
-                    ],
-                ),
-                Grupo::novo(
-                    "Preços",
-                    vec![
-                        (AbaEstoque::Precos, "Preços"),
-                        (AbaEstoque::Lote, "Alteração em lote"),
-                    ],
-                ),
-                Grupo::novo("Movimento", movimento),
-                Grupo::novo(
-                    "Análise",
-                    vec![
-                        (AbaEstoque::Analise, "Giro e curva ABC"),
-                        (AbaEstoque::Rentabilidade, "Rentabilidade"),
-                        (AbaEstoque::Radar, "Radar de reposição"),
-                    ],
-                ),
-            ];
+            let grupos = grupos_de_abas(estado);
             if let Some(nova) = AbasEmGrupos::novas(&grupos, estado.aba)
                 .id_salt("estoque-abas")
-                .mostrar(ui)
+                .mostrar_subabas(ui)
             {
-                estado.aba = nova;
-                if nova == AbaEstoque::Precos {
-                    estado.prc.carregar(motor, sessao);
-                }
-                if nova == AbaEstoque::Lote {
-                    estado.lote.carregar(motor, sessao);
-                }
-                if nova == AbaEstoque::Analise {
-                    estado.analise.carregar(motor, sessao);
-                }
-                if nova == AbaEstoque::Rentabilidade {
-                    estado.rent.carregar(motor, sessao);
-                }
-                if nova == AbaEstoque::Inventario {
-                    estado.inv.carregar(motor, sessao);
-                }
-                if nova == AbaEstoque::Transferencias {
-                    estado.transf.carregar(motor, sessao);
-                }
-                if nova == AbaEstoque::Filiais {
-                    estado.filiais.carregar(motor, sessao);
-                }
-                if nova == AbaEstoque::Validade {
-                    estado.val.carregar(motor, sessao);
-                }
+                trocar_aba(motor, sessao, estado, nova);
             }
-            ui.add_space(Espaco::E16);
 
             if let Some(erro) = &estado.erro {
                 ui.add(cardeal_ui::molecules::MensagemErro::nova(erro.clone()));
@@ -1424,4 +1375,70 @@ fn cadastrar(ctx: &egui::Context, motor: &Motor, sessao: &Sessao, estado: &mut E
     estado.dlg = Dlg::Fechado;
     estado.carregar(motor, sessao);
     notificar(ctx, Notificacao::sucesso("Produto cadastrado"));
+}
+
+/// As 11 telas do Estoque em 4 assuntos (o `AbasEmGrupos`, como no Financeiro).
+fn grupos_de_abas(estado: &EstadoTelaEstoque) -> Vec<Grupo<'static, AbaEstoque>> {
+    let mut movimento = vec![
+        (AbaEstoque::Inventario, "Inventário"),
+        (AbaEstoque::Transferencias, "Transferências"),
+    ];
+    if estado.filiais.ha_grupo() {
+        movimento.push((AbaEstoque::Filiais, "Entre filiais"));
+    }
+    movimento.push((AbaEstoque::Validade, "Validade"));
+    vec![
+        Grupo::novo(
+            "Produtos",
+            vec![
+                (AbaEstoque::Produtos, "Produtos"),
+                (AbaEstoque::Estrutura, "Estrutura mercadológica"),
+            ],
+        ),
+        Grupo::novo(
+            "Preços",
+            vec![
+                (AbaEstoque::Precos, "Preços"),
+                (AbaEstoque::Lote, "Alteração em lote"),
+            ],
+        ),
+        Grupo::novo("Movimento", movimento),
+        Grupo::novo(
+            "Análise",
+            vec![
+                (AbaEstoque::Analise, "Giro e curva ABC"),
+                (AbaEstoque::Rentabilidade, "Rentabilidade"),
+                (AbaEstoque::Radar, "Radar de reposição"),
+            ],
+        ),
+    ]
+}
+
+/// Abre a aba e carrega o que ela mostra.
+fn trocar_aba(motor: &Motor, sessao: &Sessao, estado: &mut EstadoTelaEstoque, nova: AbaEstoque) {
+    estado.aba = nova;
+    if nova == AbaEstoque::Precos {
+        estado.prc.carregar(motor, sessao);
+    }
+    if nova == AbaEstoque::Lote {
+        estado.lote.carregar(motor, sessao);
+    }
+    if nova == AbaEstoque::Analise {
+        estado.analise.carregar(motor, sessao);
+    }
+    if nova == AbaEstoque::Rentabilidade {
+        estado.rent.carregar(motor, sessao);
+    }
+    if nova == AbaEstoque::Inventario {
+        estado.inv.carregar(motor, sessao);
+    }
+    if nova == AbaEstoque::Transferencias {
+        estado.transf.carregar(motor, sessao);
+    }
+    if nova == AbaEstoque::Filiais {
+        estado.filiais.carregar(motor, sessao);
+    }
+    if nova == AbaEstoque::Validade {
+        estado.val.carregar(motor, sessao);
+    }
 }

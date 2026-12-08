@@ -125,10 +125,10 @@ pub(super) fn painel(ui: &mut egui::Ui, estado: &mut EstadoPessoal) {
             ui.add(Rotulo::interface(mes_curto(m.competencia)));
         });
         row.col(|ui| {
-            ui.add(ValorDinheiro::novo(m.receitas));
+            ui.add(ValorDinheiro::novo(m.receitas).por_sinal());
         });
         row.col(|ui| {
-            ui.add(ValorDinheiro::novo(Dinheiro::ZERO - m.despesas));
+            ui.add(ValorDinheiro::novo(Dinheiro::ZERO - m.despesas).por_sinal());
         });
         row.col(|ui| {
             if m.cartao.e_zero() {
@@ -138,10 +138,10 @@ pub(super) fn painel(ui: &mut egui::Ui, estado: &mut EstadoPessoal) {
             }
         });
         row.col(|ui| {
-            ui.add(ValorDinheiro::novo(m.saldo()));
+            ui.add(ValorDinheiro::novo(m.saldo()).por_sinal());
         });
         row.col(|ui| {
-            ui.add(ValorDinheiro::novo(acumulados[i]));
+            ui.add(ValorDinheiro::novo(acumulados[i]).por_sinal());
         });
     });
     // Clique num mês: abre os lançamentos dele.

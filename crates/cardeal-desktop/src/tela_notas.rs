@@ -277,9 +277,10 @@ pub fn mostrar(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut E
     if estado.geracao_vista != fiscal_fundo::geracao() {
         estado.carregar(motor, sessao);
     }
-    LayoutTela::nova("Notas fiscais").mostrar(
+    LayoutTela::nova("Notas fiscais").mostrar_com_abas(
         ui,
         estado,
+        abas,
         |ui, _| {
             if fiscal_fundo::rodando() {
                 ui.add(Etiqueta::info("transmitindo…").com_ponto());
@@ -289,11 +290,7 @@ pub fn mostrar(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut E
     );
 }
 
-fn corpo(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut EstadoNotas) {
-    if let Some(e) = &estado.erro {
-        EstadoVazio::novo(Icone::Nota, e.clone()).mostrar(ui);
-        return;
-    }
+fn abas(ui: &mut egui::Ui, estado: &mut EstadoNotas) {
     if let Some(t) = Abas::nova(&[
         (TipoDeNota::Mercadoria, "NFC-e e NF-e"),
         (TipoDeNota::Servico, "NFS-e (serviços)"),
@@ -305,7 +302,13 @@ fn corpo(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut EstadoN
     {
         estado.tipo = t;
     }
-    ui.add_space(Espaco::E12);
+}
+
+fn corpo(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut EstadoNotas) {
+    if let Some(e) = &estado.erro {
+        EstadoVazio::novo(Icone::Nota, e.clone()).mostrar(ui);
+        return;
+    }
     if estado.tipo == TipoDeNota::Servico {
         crate::tela_notas_nfse::corpo(ui, motor, sessao, estado);
         return;

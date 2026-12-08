@@ -67,6 +67,32 @@ impl<'a, T: PartialEq + Copy> AbasEmGrupos<'a, T> {
 
     /// Desenha; devolve a aba nova quando o usuário trocou (grupo ou subaba).
     pub fn mostrar(self, ui: &mut Ui) -> Option<T> {
+        let grupo = self.desenhar_grupos(ui);
+        let sub = self.desenhar_subabas(ui, true);
+        grupo.or(sub).filter(|a| *a != self.selecionada)
+    }
+
+    /// Só o primeiro nível (os grupos) — para o cabeçalho da tela
+    /// ([`LayoutTela::mostrar_com_abas`](crate::organisms::LayoutTela::mostrar_com_abas)).
+    /// As subabas vão no corpo, com [`AbasEmGrupos::mostrar_subabas`].
+    pub fn mostrar_grupos(self, ui: &mut Ui) -> Option<T> {
+        self.desenhar_grupos(ui).filter(|a| *a != self.selecionada)
+    }
+
+    /// Só as subabas do grupo ativo (nada quando ele tem uma tela só), com o espaço que as
+    /// separa do conteúdo.
+    pub fn mostrar_subabas(self, ui: &mut Ui) -> Option<T> {
+        let nova = self.desenhar_subabas(ui, false);
+        if self
+            .grupo_atual()
+            .is_some_and(|g| self.grupos[g].abas.len() > 1)
+        {
+            ui.add_space(Espaco::E16);
+        }
+        nova.filter(|a| *a != self.selecionada)
+    }
+
+    fn desenhar_grupos(&self, ui: &mut Ui) -> Option<T> {
         let visiveis: Vec<(usize, &str)> = self
             .grupos
             .iter()
@@ -83,10 +109,17 @@ impl<'a, T: PartialEq + Copy> AbasEmGrupos<'a, T> {
         if let Some(g) = barra.mostrar(ui) {
             nova = self.grupos[g].abas.first().map(|(a, _)| *a);
         }
-        if let Some(g) = atual {
+        nova
+    }
+
+    fn desenhar_subabas(&self, ui: &mut Ui, depois_dos_grupos: bool) -> Option<T> {
+        let mut nova = None;
+        if let Some(g) = self.grupo_atual() {
             let subs = &self.grupos[g].abas;
             if subs.len() > 1 {
-                ui.add_space(Espaco::E12);
+                if depois_dos_grupos {
+                    ui.add_space(Espaco::E12);
+                }
                 let sub = format!("{}-sub", self.id_salt);
                 if let Some(a) = Abas::nova(subs)
                     .selecionada(self.selecionada)
@@ -97,7 +130,7 @@ impl<'a, T: PartialEq + Copy> AbasEmGrupos<'a, T> {
                 }
             }
         }
-        nova.filter(|a| *a != self.selecionada)
+        nova
     }
 }
 

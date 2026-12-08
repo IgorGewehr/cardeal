@@ -152,7 +152,7 @@ pub(super) fn painel_fluxo(
             ui.add(ValorDinheiro::novo(*valor).com_sinal());
         });
         row.col(|ui| {
-            ui.add(ValorDinheiro::novo(*acumulado));
+            ui.add(ValorDinheiro::novo(*acumulado).por_sinal());
         });
     });
 }

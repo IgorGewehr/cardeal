@@ -166,7 +166,7 @@ fn linha(motor: &Motor, sessao: &Sessao, e: &EmpresaDoGrupo, periodo: Periodo) -
 fn valor(ui: &mut egui::Ui, v: Option<Dinheiro>) {
     match v {
         Some(v) => {
-            ui.add(ValorDinheiro::novo(v));
+            ui.add(ValorDinheiro::novo(v).por_sinal());
         }
         None => {
             ui.add(Rotulo::apoio("sem acesso"));

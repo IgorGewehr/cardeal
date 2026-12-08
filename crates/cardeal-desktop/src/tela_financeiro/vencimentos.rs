@@ -53,7 +53,7 @@ fn linha(ui: &mut egui::Ui, rotulo: &str, valor: Dinheiro, saldo: bool) {
             ui.add(Rotulo::interface(rotulo));
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let v = ValorDinheiro::novo(valor);
+            let v = ValorDinheiro::novo(valor).por_sinal();
             ui.add(if saldo { v.destaque() } else { v });
         });
     });

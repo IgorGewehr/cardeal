@@ -6,15 +6,18 @@
 //! isso — a aparência de "um bloco de conteúdo" tem um único dono.
 //!
 //! Três aparências:
-//! - **elevado** (padrão): superfície + borda + sombra mínima — um cartão em repouso;
-//! - **plano**: sem sombra — bloco dentro de outro bloco, ou lista densa;
-//! - **realce(`Tom`)**: fundo `*_suave` e borda no tom — avisos, resultado de venda,
-//!   "caixa fechado". O tom nunca substitui o texto (§9: nenhuma informação só por cor).
+//! - **elevado** (padrão): superfície + borda — um bloco em repouso. Sem sombra: a borda já
+//!   separa, e a mesma sombra cinza sob todo bloco deixava a tela com cara de kit pronto;
+//! - **plano**: o mesmo (o nome fica pelas telas que já o pedem);
+//! - **realce(`Tom`)**: superfície + um filete no tom à esquerda — avisos, saúde financeira,
+//!   "em atraso". Antes o painel inteiro pintava de verde/laranja/rosa, e uma tela com três
+//!   avisos virava um arco-íris. O neutro fica no cinza de `superficie_2`, sem filete. O tom
+//!   nunca substitui o texto (§9: nenhuma informação só por cor).
 
 use egui::{Stroke, Ui};
 
 use crate::atoms::{Ajuda, Rotulo, Tom};
-use crate::tokens::{sombra_cartao, Espaco, Raio, TemaUi};
+use crate::tokens::{Espaco, Raio, TemaUi};
 
 /// Um bloco de conteúdo com moldura.
 #[must_use]
@@ -79,7 +82,7 @@ impl Painel {
         self
     }
 
-    /// Realça o painel num tom semântico (fundo suave + borda no tom). Sem sombra.
+    /// Realça o painel num tom semântico: um filete no tom à esquerda.
     pub const fn realce(mut self, tom: Tom) -> Self {
         self.tom = Some(tom);
         self.elevado = false;
@@ -100,39 +103,44 @@ impl Painel {
         corpo: impl FnOnce(&mut Ui) -> R,
     ) -> R {
         let cores = ui.cores();
-        let (fundo, borda) = match self.tom {
-            None => (cores.superficie, cores.borda),
-            Some(tom) => {
-                let (fg, bg) = tom.cores(&cores);
-                (bg, fg.gamma_multiply(0.35_f32))
-            }
+        let _ = self.elevado;
+        let (fundo, filete) = match self.tom {
+            None => (cores.superficie, None),
+            Some(Tom::Neutro) => (cores.superficie_2, None),
+            Some(tom) => (cores.superficie, Some(tom.cores(&cores).0)),
         };
-        let mut moldura = egui::Frame::none()
+        let moldura = egui::Frame::none()
             .fill(fundo)
-            .stroke(Stroke::new(1.0_f32, borda))
+            .stroke(Stroke::new(1.0_f32, cores.borda))
             .rounding(Raio::CARTAO)
             .inner_margin(self.margem);
-        if self.elevado {
-            moldura = moldura.shadow(sombra_cartao(ui.ctx()));
+        let resposta = moldura.show(ui, |ui| {
+            // Ocupa a largura toda (painéis lado a lado ficam alinhados), salvo `.largura()`.
+            let disponivel = ui.available_width().max(0.0);
+            ui.set_width(self.largura.map_or(disponivel, |w| w.min(disponivel)));
+            if let Some(titulo) = self.titulo {
+                ui.horizontal(|ui| {
+                    ui.add(Rotulo::titulo_secao(titulo));
+                    if let Some(ajuda) = self.ajuda {
+                        ui.add(Ajuda::nova(ajuda));
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), acoes);
+                });
+                ui.add_space(Espaco::E12);
+            }
+            corpo(ui)
+        });
+        if let Some(cor) = filete {
+            // Um filete dentro da moldura, longe dos cantos arredondados (no canto, a barra
+            // reta escaparia pela curva).
+            let r = resposta.response.rect;
+            let barra = egui::Rect::from_min_max(
+                egui::pos2(r.left() + 1.0, r.top() + Espaco::E12),
+                egui::pos2(r.left() + 4.0, r.bottom() - Espaco::E12),
+            );
+            ui.painter().rect_filled(barra, Raio::PILULA, cor);
         }
-        moldura
-            .show(ui, |ui| {
-                // Ocupa a largura toda (painéis lado a lado ficam alinhados), salvo `.largura()`.
-                let disponivel = ui.available_width().max(0.0);
-                ui.set_width(self.largura.map_or(disponivel, |w| w.min(disponivel)));
-                if let Some(titulo) = self.titulo {
-                    ui.horizontal(|ui| {
-                        ui.add(Rotulo::titulo_secao(titulo));
-                        if let Some(ajuda) = self.ajuda {
-                            ui.add(Ajuda::nova(ajuda));
-                        }
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), acoes);
-                    });
-                    ui.add_space(Espaco::E12);
-                }
-                corpo(ui)
-            })
-            .inner
+        resposta.inner
     }
 }
 
