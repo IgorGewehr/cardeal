@@ -37,6 +37,18 @@ const PERMISSOES: &[Permissao] = &[
         risco: Risco::Alto,
         requer_submodulo: None,
     },
+    Permissao {
+        chave: "fiscal.regras.ver",
+        descricao: "Ver as operações fiscais e as regras que escolhem o CFOP das notas",
+        risco: Risco::Baixo,
+        requer_submodulo: None,
+    },
+    Permissao {
+        chave: "fiscal.regras.editar",
+        descricao: "Criar, editar e encerrar regras fiscais e ativar ou desativar operações",
+        risco: Risco::Alto,
+        requer_submodulo: None,
+    },
 ];
 
 /// O manifesto.

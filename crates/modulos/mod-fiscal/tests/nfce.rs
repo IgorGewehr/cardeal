@@ -144,6 +144,8 @@ impl Mundo {
             "fiscal.emitir",
             "fiscal.cancelar",
             "fiscal.configurar",
+            "fiscal.regras.ver",
+            "fiscal.regras.editar",
             "vendas.pedido.criar",
             "vendas.pedido.editar",
             "vendas.pedido.confirmar",
@@ -2926,4 +2928,206 @@ fn a_nfce_das_pecas_que_saiu_barra_a_nfe_e_a_rejeitada_da_lugar_a_ela() {
         )
         .unwrap();
     assert!(m.documento(rejeitada.id).resumo.anulada);
+}
+
+// --- Operações e regras (motor fiscal, ADR-0023) -------------------------------------------
+
+mod regras {
+    use super::*;
+    use mod_fiscal::motor::biblioteca::{chave, id_da_operacao};
+    use mod_fiscal::motor::{Condicoes, Destino, EstadoRegra, FonteRegra, Operacao};
+    use mod_fiscal::{
+        AjustarOperacao, EncerrarRegra, GravarRegraDeCfop, OperacoesFiscais, RegraGravada,
+        RegraNaLista, RegrasDaOperacao, SimulacaoCfop, SimularCfop,
+    };
+
+    fn hoje() -> Data {
+        Data::de_ymd(2026, 12, 8).unwrap()
+    }
+
+    fn regras(m: &Mundo, op: &str) -> Vec<RegraNaLista> {
+        m.consultar(
+            "fiscal.regras_da_operacao.v1",
+            &RegrasDaOperacao {
+                operacao: id_da_operacao(op),
+            },
+        )
+    }
+
+    fn gravar(
+        m: &Mundo,
+        id: Option<&str>,
+        condicoes: Condicoes,
+        cfop: &str,
+    ) -> Result<RegraGravada, Erro> {
+        m.executar(
+            "fiscal.gravar_regra_de_cfop.v1",
+            &GravarRegraDeCfop {
+                id: id.map(Into::into),
+                condicoes,
+                cfop: cfop.into(),
+                prioridade: 0,
+                vigencia_inicio: hoje(),
+            },
+        )
+    }
+
+    fn da_devolucao_interna() -> Condicoes {
+        Condicoes {
+            operacao: Some(id_da_operacao(chave::DEVOLUCAO_COMPRA)),
+            destino: Some(Destino::Interna),
+            com_st: Some(false),
+            ..Condicoes::default()
+        }
+    }
+
+    #[test]
+    fn empresa_nova_tem_a_biblioteca() {
+        let m = Mundo::novo();
+        let ops: Vec<Operacao> = m.consultar("fiscal.operacoes.v1", &OperacoesFiscais);
+        assert_eq!(ops.len(), 23);
+        let r = regras(&m, chave::DEVOLUCAO_COMPRA);
+        let ids: Vec<&str> = r.iter().map(|r| r.regra.id.as_str()).collect();
+        assert!(ids.contains(&"bib:devolucao_compra:inter_st"), "{ids:?}");
+        let st = r
+            .iter()
+            .find(|r| r.regra.id == "bib:devolucao_compra:inter_st")
+            .unwrap();
+        assert_eq!(st.descricao, "interestadual, com ST");
+        assert_eq!(st.regra.fonte, FonteRegra::Biblioteca);
+    }
+
+    #[test]
+    fn editar_regra_da_biblioteca_substitui_e_gera_versoes() {
+        let m = Mundo::novo();
+        let g = gravar(
+            &m,
+            Some("bib:devolucao_compra:interna"),
+            da_devolucao_interna(),
+            "5949",
+        )
+        .unwrap();
+        assert!(g.id.starts_with("emp:"));
+        assert_eq!(g.versao, 1);
+        let r = regras(&m, chave::DEVOLUCAO_COMPRA);
+        assert!(
+            r.iter()
+                .all(|r| r.regra.id != "bib:devolucao_compra:interna"),
+            "a original sai da lista"
+        );
+        let nova = r.iter().find(|r| r.regra.id == g.id).unwrap();
+        assert_eq!(nova.regra.resultado.valor(), "5949");
+        let g2 = gravar(&m, Some(&g.id), da_devolucao_interna(), "5202").unwrap();
+        assert_eq!((g2.id.as_str(), g2.versao), (g.id.as_str(), 2));
+        let r = regras(&m, chave::DEVOLUCAO_COMPRA);
+        let nova = r.iter().find(|r| r.regra.id == g.id).unwrap();
+        assert_eq!(
+            (nova.regra.versao, nova.regra.resultado.valor()),
+            (2, "5202")
+        );
+    }
+
+    #[test]
+    fn encerrar_a_substituta_nao_devolve_a_original() {
+        let m = Mundo::novo();
+        let g = gravar(
+            &m,
+            Some("bib:devolucao_compra:interna"),
+            da_devolucao_interna(),
+            "5949",
+        )
+        .unwrap();
+        m.rodar(
+            "fiscal.encerrar_regra.v1",
+            &EncerrarRegra {
+                id: g.id.clone(),
+                em: Data::de_ymd(2000, 1, 1).unwrap(),
+            },
+        )
+        .unwrap();
+        let r = regras(&m, chave::DEVOLUCAO_COMPRA);
+        assert!(r
+            .iter()
+            .all(|r| r.regra.id != "bib:devolucao_compra:interna"));
+        let enc = r.iter().find(|r| r.regra.id == g.id).unwrap();
+        assert_eq!(enc.regra.estado, EstadoRegra::Inativa);
+    }
+
+    #[test]
+    fn encerrar_a_da_biblioteca_e_empate_e_cfop_errado() {
+        let m = Mundo::novo();
+        m.rodar(
+            "fiscal.encerrar_regra.v1",
+            &EncerrarRegra {
+                id: "bib:devolucao_compra:interna".into(),
+                em: hoje(),
+            },
+        )
+        .unwrap();
+        assert!(regras(&m, chave::DEVOLUCAO_COMPRA)
+            .iter()
+            .all(|r| r.regra.id != "bib:devolucao_compra:interna"));
+
+        let geral = Condicoes {
+            operacao: Some(id_da_operacao(chave::VENDA)),
+            ncm_prefixo: Some("2202".into()),
+            ..Condicoes::default()
+        };
+        gravar(&m, None, geral.clone(), "5102").unwrap();
+        let e = gravar(&m, None, geral.clone(), "5405").unwrap_err();
+        assert!(e.mensagem.contains("mesmas condições"), "{}", e.mensagem);
+        let e = gravar(&m, None, geral, "1102").unwrap_err();
+        assert!(e.mensagem.contains("é de entrada"), "{}", e.mensagem);
+    }
+
+    #[test]
+    fn desativar_operacao_e_sem_permissao() {
+        let m = Mundo::novo();
+        m.rodar(
+            "fiscal.ajustar_operacao.v1",
+            &AjustarOperacao {
+                id: id_da_operacao(chave::DEVOLUCAO_COMPRA),
+                ativa: false,
+                natureza: "Devolução ao fornecedor".into(),
+            },
+        )
+        .unwrap();
+        let ops: Vec<Operacao> = m.consultar("fiscal.operacoes.v1", &OperacoesFiscais);
+        let d = ops.iter().find(|o| o.codigo == 120).unwrap();
+        assert!(!d.ativa);
+        assert_eq!(d.natureza, "Devolução ao fornecedor");
+
+        let mut sem = m;
+        let papel = PapelAuth::novo(sem.empresa, "Caixa").com_permissao("fiscal.regras.ver");
+        sem.sessao = Sessao::abrir(EmissaoSessao::padrao(
+            Id::novo(),
+            Id::novo(),
+            Escopo::empresa_inteira(sem.empresa),
+            AutorizacoesEfetivas::consolidar([&papel]),
+            Instante::EPOCA,
+        ));
+        let e = gravar(&sem, None, da_devolucao_interna(), "5202").unwrap_err();
+        assert_eq!(e.codigo, CodigoErro::SEM_PERMISSAO, "{e:?}");
+    }
+
+    #[test]
+    fn simular_explica() {
+        let m = Mundo::novo();
+        let cen = m.cenario();
+        m.configurar(1);
+        let s: SimulacaoCfop = m.consultar(
+            "fiscal.simular_cfop.v1",
+            &SimularCfop {
+                operacao: id_da_operacao(chave::VENDA_CONSUMIDOR),
+                produto: cen.produto,
+                pessoa: None,
+            },
+        );
+        assert_eq!(s.cfop.as_deref(), Some("5102"), "{}", s.explicacao);
+        assert!(
+            s.explicacao.contains("Biblioteca padrão"),
+            "{}",
+            s.explicacao
+        );
+    }
 }

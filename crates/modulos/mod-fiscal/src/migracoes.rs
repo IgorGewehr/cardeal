@@ -414,6 +414,60 @@ CREATE TABLE fiscal_os_pecas (
 CREATE INDEX fiscal_os_pecas_ordem ON fiscal_os_pecas(empresa, ordem);
 ";
 
+/// v16: as **operações e regras fiscais** da empresa (ADR-0023). A biblioteca padrão vive no
+/// código; aqui ficam os ajustes das operações, as regras da empresa (nunca apagadas: cada
+/// edição é uma versão) e a trilha de decisão de cada documento.
+const SQL_V16: &str = "
+CREATE TABLE fiscal_operacao (
+    empresa BLOB NOT NULL REFERENCES nucleo_empresa(id),
+    id      BLOB NOT NULL,
+    dados   BLOB NOT NULL,
+    PRIMARY KEY (empresa, id)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE fiscal_regra (
+    empresa             BLOB    NOT NULL REFERENCES nucleo_empresa(id),
+    id                  TEXT    NOT NULL,
+    versao              INTEGER NOT NULL CHECK (versao >= 1),
+    tributo             TEXT    NOT NULL,
+    operacao            BLOB,
+    grupo_produto       BLOB,
+    produto             BLOB,
+    ncm_prefixo         TEXT,
+    origem              INTEGER,
+    uf_origem           TEXT,
+    uf_destino          TEXT,
+    destino             TEXT,
+    destinatario        TEXT,
+    regime_emitente     TEXT,
+    regime_destinatario TEXT,
+    com_st              INTEGER,
+    resultado           BLOB    NOT NULL,
+    prioridade          INTEGER NOT NULL DEFAULT 0,
+    vigencia_inicio     INTEGER NOT NULL,
+    vigencia_fim        INTEGER,
+    estado              TEXT    NOT NULL CHECK (estado IN ('rascunho','aprovada','inativa')),
+    substitui           TEXT,
+    origem_regra        TEXT    NOT NULL CHECK (origem_regra IN ('usuario','replicada')),
+    criada_por          BLOB    NOT NULL,
+    criada_em           INTEGER NOT NULL,
+    aprovada_por        BLOB,
+    aprovada_em         INTEGER,
+    PRIMARY KEY (empresa, id, versao)
+) STRICT;
+CREATE TABLE fiscal_documento_trilha (
+    documento BLOB    NOT NULL REFERENCES fiscal_documento(id),
+    item      INTEGER NOT NULL,
+    tributo   TEXT    NOT NULL,
+    regra     TEXT    NOT NULL,
+    versao    INTEGER NOT NULL,
+    valor     TEXT    NOT NULL,
+    motivo    TEXT    NOT NULL,
+    fonte     TEXT    NOT NULL,
+    PRIMARY KEY (documento, item, tributo)
+) STRICT, WITHOUT ROWID;
+ALTER TABLE fiscal_documento ADD COLUMN operacao BLOB;
+";
+
 const MIGRACOES: &[Migracao] = &[
     Migracao {
         versao: 1,
@@ -503,6 +557,12 @@ const MIGRACOES: &[Migracao] = &[
         versao: 15,
         nome: "fiscal_transporte",
         sql: SQL_V15,
+        tipo: TipoMigracao::Esquema,
+    },
+    Migracao {
+        versao: 16,
+        nome: "fiscal_operacoes_e_regras",
+        sql: SQL_V16,
         tipo: TipoMigracao::Esquema,
     },
 ];

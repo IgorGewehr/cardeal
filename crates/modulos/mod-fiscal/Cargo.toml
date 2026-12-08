@@ -29,6 +29,7 @@ sqlite = [
 [dependencies]
 cardeal-kernel.workspace = true
 cardeal-fiscal.workspace = true
+cardeal-regras-fiscais.workspace = true
 cardeal-modkit  = { path = "../../cardeal-modkit", default-features = false }
 mod-empresa     = { path = "../mod-empresa", default-features = false }
 mod-pdv         = { path = "../mod-pdv", default-features = false }

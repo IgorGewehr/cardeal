@@ -3494,6 +3494,7 @@ dependencies = [
  "cardeal-kernel",
  "cardeal-ledger",
  "cardeal-modkit",
+ "cardeal-regras-fiscais",
  "cardeal-storage",
  "cardeal-tributos",
  "mod-clientes",

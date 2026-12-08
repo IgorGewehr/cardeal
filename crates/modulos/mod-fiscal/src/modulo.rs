@@ -90,6 +90,15 @@ impl Modulo for ModuloFiscal {
             .consulta::<crate::efd::GerarEfd>("fiscal.gerar_efd.v1")
             .comando::<crate::efd::RegistrarApuracaoIcms>("fiscal.registrar_apuracao_icms.v1")
             .comando::<BuscarXmlsQueFaltam>("fiscal.buscar_xmls_que_faltam.v1")
+            .comando::<crate::GravarRegraDeCfop>("fiscal.gravar_regra_de_cfop.v1")
+            .comando::<crate::EncerrarRegra>("fiscal.encerrar_regra.v1")
+            .comando::<crate::AjustarOperacao>("fiscal.ajustar_operacao.v1")
+            .comando::<crate::CopiarRegraDeOutraEmpresa>("fiscal.copiar_regra_de_outra_empresa.v1")
+            .consulta::<crate::OperacoesFiscais>("fiscal.operacoes.v1")
+            .consulta::<crate::RegrasDaOperacao>("fiscal.regras_da_operacao.v1")
+            .consulta::<crate::RegrasDeOutraEmpresa>("fiscal.regras_de_outra_empresa.v1")
+            .consulta::<crate::SimularCfop>("fiscal.simular_cfop.v1")
+            .consulta::<crate::TrilhaDoDocumento>("fiscal.trilha_do_documento.v1")
             .tarefa(
                 TAREFA_TRANSMITIR,
                 "fiscal.emitir",
