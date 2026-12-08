@@ -200,13 +200,13 @@ pub(super) fn aba(
     let linhas = estado.analise.filtrados();
     Grade::nova(vec![
         ColunaGrade::nova("Classe").largura(90.0),
-        ColunaGrade::nova("Produto").largura(260.0),
-        ColunaGrade::nova("Saiu").largura(90.0).numero(),
+        ColunaGrade::nova("Produto"),
+        ColunaGrade::nova("Saiu").largura(70.0).numero(),
         ColunaGrade::nova("Valor saído").largura(120.0).numero(),
         ColunaGrade::nova("% acum.").largura(80.0).numero(),
-        ColunaGrade::nova("Saldo").largura(90.0).numero(),
-        ColunaGrade::nova("Cobertura").largura(110.0).numero(),
-        ColunaGrade::nova("Giro").largura(80.0).numero(),
+        ColunaGrade::nova("Saldo").largura(70.0).numero(),
+        ColunaGrade::nova("Cobertura").largura(100.0).numero(),
+        ColunaGrade::nova("Giro").largura(70.0).numero(),
         ColunaGrade::nova("Em estoque").largura(120.0).numero(),
     ])
     .id_salt("analise-estoque")

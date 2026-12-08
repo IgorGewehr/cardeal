@@ -185,7 +185,8 @@ impl LinhaGrade<'_, '_, '_> {
             .colunas
             .get(self.indice_coluna)
             .map_or(Alinhamento::Esquerda, |c| c.alinhamento);
-        let recuo = recuo(self.indice_coluna);
+        let ultima = self.indice_coluna + 1 == self.colunas.len();
+        let recuo = recuo(self.indice_coluna, ultima, alinhamento);
         self.indice_coluna += 1;
         let (fio_ligado, fio_cor) = (self.com_fio, self.cor_fio);
         let selecionavel = self.selecionavel;
@@ -482,7 +483,7 @@ impl Grade {
                                     &mut celula_livre(ui),
                                     &cores,
                                     coluna,
-                                    (id_tabela, indice),
+                                    (id_tabela, indice, indice + 1 == colunas.len()),
                                     ordenacao,
                                 )
                                 .clicked()
@@ -544,7 +545,7 @@ fn cabecalho_coluna(
     ui: &mut Ui,
     cores: &crate::tokens::Cores,
     coluna: &ColunaGrade,
-    (id_tabela, indice): (egui::Id, usize),
+    (id_tabela, indice, ultima): (egui::Id, usize, bool),
     ordenacao: Option<(usize, Direcao)>,
 ) -> Response {
     // O rótulo do cabeçalho não é selecionável: rótulo selecionável sente clique e arrasto,
@@ -568,7 +569,7 @@ fn cabecalho_coluna(
     let cor_rotulo = direcao_ativa.map(|_| cores.rubro);
 
     let montar = |ui: &mut Ui| {
-        ui.add_space(recuo(indice));
+        ui.add_space(recuo(indice, ultima, coluna.alinhamento));
         let mut rotulo = Rotulo::campo(coluna.rotulo);
         if let Some(cor) = cor_rotulo {
             rotulo = rotulo.cor(cor);
@@ -590,9 +591,10 @@ fn cabecalho_coluna(
 }
 
 /// O recuo do texto dentro da célula: a primeira coluna afasta-se mais da moldura (com 4 px o
-/// texto encostava na borda arredondada da grade); as outras só o mínimo.
-const fn recuo(indice_coluna: usize) -> f32 {
-    if indice_coluna == 0 {
+/// texto encostava na borda arredondada da grade), e também a última quando é de número —
+/// alinhada à direita, o valor encostava na borda do outro lado; as outras só o mínimo.
+const fn recuo(indice_coluna: usize, ultima: bool, alinhamento: Alinhamento) -> f32 {
+    if indice_coluna == 0 || (ultima && matches!(alinhamento, Alinhamento::Direita)) {
         Espaco::E12
     } else {
         Espaco::E4
