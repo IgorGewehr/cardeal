@@ -3,7 +3,7 @@
 //! Fluxo completo: criar rascunho (cliente + tabela + local) → adicionar itens (preço
 //! resolvido da tabela) → confirmar → faturar. As tabelas de preço e suas regras são
 //! geridas num dialog à parte, já que `AdicionarItemPedido` exige uma regra que cubra o
-//! produto. As comissões do mês (apurar e pagar) ficam no diálogo "Comissões".
+//! produto. As comissões do mês (apurar e pagar) ficam na aba "Comissões".
 
 mod comissoes;
 mod devolucao;
@@ -21,7 +21,7 @@ use cardeal_ui::molecules::{
 };
 use cardeal_ui::organisms::{
     notificar, ColunaGrade, Dialogo, Direcao, FaixaKpi, Grade, LayoutTela, Notificacao, Ordenacao,
-    PainelMargem,
+    Painel, PainelMargem,
 };
 use cardeal_ui::tokens::{Espaco, TemaUi};
 use eframe::egui;
@@ -40,8 +40,15 @@ enum Dlg {
     Fechado,
     Ver(usize),
     Novo,
-    Tabelas,
+}
+
+/// As abas de primeiro nível da tela (na linha das ações, como OS e Estoque).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum AbaVendas {
+    #[default]
+    Pedidos,
     Comissoes,
+    Tabelas,
 }
 
 /// As visões da lista (as abas de cima), como na OS.
@@ -101,6 +108,7 @@ pub struct EstadoTelaVendas {
     regras: Vec<RegraPreco>,
     erro: Option<String>,
     dlg: Dlg,
+    aba: AbaVendas,
     /// O pedido que o usuário pediu para cancelar e ainda não confirmou.
     confirmar_cancelar: Option<Id>,
 
@@ -217,31 +225,46 @@ impl EstadoTelaVendas {
 
 /// Desenha a tela inteira.
 pub fn mostrar(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut EstadoTelaVendas) {
-    LayoutTela::nova("Vendas").mostrar(
+    // Comissões e tabelas de preço eram botões que abriam diálogos; nas outras telas (OS,
+    // Estoque, Compras) o que é parte do módulo é aba.
+    LayoutTela::nova("Vendas").mostrar_com_abas(
         ui,
         estado,
         |ui, estado| {
-            // Da direita para a esquerda: a ação principal fica na ponta, como nas outras telas.
-            if ui
-                .add(Botao::primario("+ Novo pedido").tecla(ATALHO_NOVO))
-                .clicked()
+            if let Some(nova) = Abas::nova(&[
+                (AbaVendas::Pedidos, "Pedidos"),
+                (AbaVendas::Comissoes, "Comissões"),
+                (AbaVendas::Tabelas, "Tabelas de preço"),
+            ])
+            .navegacao()
+            .selecionada(estado.aba)
+            .mostrar(ui)
             {
-                abrir_novo(estado);
-            }
-            if ui.add(Botao::secundario("Tabelas de preço")).clicked() {
-                estado.dlg = Dlg::Tabelas;
-            }
-            if ui.add(Botao::secundario("Comissões")).clicked() {
-                estado.comissoes.carregar(motor, sessao);
-                estado.dlg = Dlg::Comissoes;
+                estado.aba = nova;
+                if nova == AbaVendas::Comissoes {
+                    estado.comissoes.carregar(motor, sessao);
+                }
             }
         },
         |ui, estado| {
-            if let Some(erro) = &estado.erro {
-                ui.add(cardeal_ui::molecules::MensagemErro::nova(erro.clone()));
-                ui.add_space(Espaco::E12);
+            if estado.aba == AbaVendas::Pedidos
+                && ui
+                    .add(Botao::primario("+ Novo pedido").tecla(ATALHO_NOVO))
+                    .clicked()
+            {
+                abrir_novo(estado);
             }
-            lista(ui, motor, sessao, estado);
+        },
+        |ui, estado| match estado.aba {
+            AbaVendas::Pedidos => {
+                if let Some(erro) = &estado.erro {
+                    ui.add(cardeal_ui::molecules::MensagemErro::nova(erro.clone()));
+                    ui.add_space(Espaco::E12);
+                }
+                lista(ui, motor, sessao, estado);
+            }
+            AbaVendas::Comissoes => comissoes::corpo(ui, motor, sessao, &mut estado.comissoes),
+            AbaVendas::Tabelas => corpo_tabelas(ui, motor, sessao, estado),
         },
     );
 
@@ -275,8 +298,6 @@ pub fn mostrar(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut E
         Dlg::Fechado => {}
         Dlg::Ver(i) => dialogo_ver(ui.ctx(), motor, sessao, estado, i),
         Dlg::Novo => dialogo_novo(ui.ctx(), motor, sessao, estado),
-        Dlg::Tabelas => dialogo_tabelas(ui.ctx(), motor, sessao, estado),
-        Dlg::Comissoes => comissoes::dialogo(ui.ctx(), motor, sessao, estado),
     }
 }
 
@@ -774,97 +795,97 @@ fn acoes(
     }
 }
 
-fn dialogo_tabelas(
-    ctx: &egui::Context,
-    motor: &Motor,
-    sessao: &Sessao,
-    estado: &mut EstadoTelaVendas,
-) {
+/// A aba das tabelas de preço: à esquerda as tabelas (e criar uma), à direita as regras da
+/// escolhida — o mesmo mestre-detalhe das outras telas, em painéis.
+fn corpo_tabelas(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut EstadoTelaVendas) {
     let ops_prod: Vec<(Id, String)> = estado
         .produtos
         .iter()
         .map(|p| (p.produto, p.nome.clone()))
         .collect();
-
-    let fechar = Dialogo::nova("Tabelas de preço").largura(700.0).mostrar(
-        ctx,
-        estado,
-        |ui, estado| {
-            ui.add(Rotulo::titulo_secao("Tabelas"));
-            ui.add_space(Espaco::E4);
-            for t in estado.tabelas.clone() {
-                let sel = estado.tab_sel == Some(t.id);
-                if cardeal_ui::atoms::superficie_clicavel(
-                    ui,
-                    sel,
-                    cardeal_ui::atoms::altura_navegacao(),
-                    |ui| {
-                        ui.add(Rotulo::interface(t.nome.clone()));
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            ui.add(Rotulo::campo(format!("{:?}", t.tipo)));
-                        });
-                    },
-                )
-                .clicked()
-                {
-                    estado.tab_sel = Some(t.id);
-                    estado.carregar_regras(motor, sessao, t.id);
+    ui.columns(2, |c| {
+        Painel::novo()
+            .titulo("Tabelas de preço")
+            .ajuda("O preço de cada produto num pedido vem da tabela escolhida nele.")
+            .mostrar(&mut c[0], |ui| {
+                if estado.tabelas.is_empty() {
+                    ui.add(Rotulo::apoio("Nenhuma tabela ainda."));
                 }
-            }
-
-            ui.add_space(Espaco::E8);
-            ui.horizontal(|ui| {
+                for t in estado.tabelas.clone() {
+                    let sel = estado.tab_sel == Some(t.id);
+                    if cardeal_ui::atoms::superficie_clicavel(
+                        ui,
+                        sel,
+                        cardeal_ui::atoms::altura_navegacao(),
+                        |ui| {
+                            ui.add(Rotulo::interface(t.nome.clone()));
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    ui.add(Etiqueta::neutra(match t.tipo {
+                                        TipoTabela::Venda => "venda",
+                                        TipoTabela::Atacado => "atacado",
+                                        TipoTabela::Promocional => "promocional",
+                                    }));
+                                },
+                            );
+                        },
+                    )
+                    .clicked()
+                    {
+                        estado.tab_sel = Some(t.id);
+                        estado.carregar_regras(motor, sessao, t.id);
+                    }
+                }
+                ui.add_space(Espaco::E12);
                 ui.add(Campo::novo("Nova tabela", &mut estado.tab_nome).marcador("ex.: Balcão"));
-                if ui.add(Botao::secundario("Criar")).clicked() {
+                ui.add_space(Espaco::E8);
+                if ui.add(Botao::secundario("Criar tabela")).clicked() {
                     criar_tabela(ui.ctx(), motor, sessao, estado);
                 }
             });
-
-            if let Some(tab) = estado.tab_sel {
-                ui.add_space(Espaco::E16);
-                ui.add(Divisor::novo());
-                ui.add_space(Espaco::E12);
-                ui.add(Rotulo::titulo_secao("Regras de preço"));
-                ui.add_space(Espaco::E4);
-                if estado.regras.is_empty() {
+        Painel::novo()
+            .titulo("Regras de preço")
+            .mostrar(&mut c[1], |ui| {
+                let Some(tab) = estado.tab_sel else {
                     ui.add(Rotulo::apoio(
-                        "Nenhuma regra — os itens não terão preço sem isto.",
+                        "Escolha uma tabela à esquerda para ver e criar as regras.",
                     ));
-                }
-                for r in estado.regras.clone() {
+                    return;
+                };
+                let regras = estado.regras.clone();
+                Grade::nova(vec![
+                    ColunaGrade::nova("Produto"),
+                    ColunaGrade::nova("Preço").largura(110.0).numero(),
+                ])
+                .id_salt("vendas-regras")
+                .vazio("Nenhuma regra: os itens não terão preço sem isto.")
+                .mostrar(ui, regras.len(), |i, row| {
+                    let r = &regras[i];
                     let alvo = match r.alvo {
                         mod_vendas::AlvoRegra::Produto(p) => estado.nome_produto(p),
                         mod_vendas::AlvoRegra::Grupo(_) => "grupo".to_owned(),
                     };
-                    ui.horizontal(|ui| {
+                    row.col(|ui| {
                         ui.add(Rotulo::interface(alvo));
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            ui.add(Rotulo::interface(r.preco.formatar_com_simbolo()));
-                        });
                     });
-                }
-                ui.add_space(Espaco::E8);
+                    row.col(|ui| {
+                        ui.add(Rotulo::interface(r.preco.formatar_com_simbolo()));
+                    });
+                });
+                ui.add_space(Espaco::E12);
                 ui.columns(2, |c| {
                     SeletorOpcao::novo("Produto", &mut estado.regra_produto)
                         .opcoes(ops_prod.clone())
                         .mostrar(&mut c[0]);
                     c[1].add(Campo::novo("Preço", &mut estado.regra_preco).marcador("0,00"));
                 });
-                ui.add_space(Espaco::E4);
+                ui.add_space(Espaco::E8);
                 if ui.add(Botao::secundario("+ Adicionar regra")).clicked() {
                     criar_regra(ui.ctx(), motor, sessao, estado, tab);
                 }
-            }
-        },
-        |ui, estado| {
-            if ui.add(Botao::secundario("Fechar")).clicked() {
-                estado.dlg = Dlg::Fechado;
-            }
-        },
-    );
-    if fechar {
-        estado.dlg = Dlg::Fechado;
-    }
+            });
+    });
 }
 
 fn criar_tabela(
@@ -891,7 +912,6 @@ fn criar_tabela(
         Ok(_) => {
             estado.tab_nome.clear();
             estado.carregar(motor, sessao);
-            estado.dlg = Dlg::Tabelas;
             notificar(ctx, Notificacao::sucesso("Tabela de preço criada"));
         }
         Err(e) => notificar(ctx, Notificacao::erro(e.mensagem)),
@@ -930,7 +950,6 @@ fn criar_regra(
             estado.regra_produto = None;
             estado.regra_preco.clear();
             estado.carregar_regras(motor, sessao, tabela);
-            estado.dlg = Dlg::Tabelas;
             notificar(ctx, Notificacao::sucesso("Regra de preço adicionada"));
         }
         Err(e) => notificar(ctx, Notificacao::erro(e.mensagem)),
@@ -1272,15 +1291,15 @@ mod testes {
         assert_eq!(estado.comissoes.resumo[0].pago, Dinheiro::reais(10));
         assert!(estado.comissoes.pagar.is_none());
 
-        // O diálogo desenha (com o formulário de pagamento aberto também).
+        // A aba desenha (com o formulário de pagamento aberto também).
         estado.comissoes.abrir_pagamento(s.usuario());
-        estado.dlg = Dlg::Comissoes;
+        estado.aba = AbaVendas::Comissoes;
         let ctx = egui::Context::default();
         cardeal_ui::tokens::instalar_fontes(&ctx);
         cardeal_ui::tokens::instalar_estilo(&ctx, cardeal_ui::tokens::Tema::Claro);
         for _ in 0..2 {
             let _ = ctx.run(egui::RawInput::default(), |ctx| {
-                comissoes::dialogo(ctx, m, s, &mut estado);
+                egui::CentralPanel::default().show(ctx, |ui| mostrar(ui, m, s, &mut estado));
             });
         }
     }

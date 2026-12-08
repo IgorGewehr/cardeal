@@ -141,28 +141,7 @@ pub(super) fn pagar(
     Ok(r)
 }
 
-pub(super) fn dialogo(
-    ctx: &egui::Context,
-    motor: &Motor,
-    sessao: &Sessao,
-    estado: &mut EstadoTelaVendas,
-) {
-    let fechar = Dialogo::nova("Comissões").largura(860.0).mostrar(
-        ctx,
-        estado,
-        |ui, estado| corpo(ui, motor, sessao, &mut estado.comissoes),
-        |ui, estado| {
-            if ui.add(Botao::secundario("Fechar")).clicked() {
-                estado.dlg = Dlg::Fechado;
-            }
-        },
-    );
-    if fechar {
-        estado.dlg = Dlg::Fechado;
-    }
-}
-
-fn corpo(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, c: &mut EstadoComissoes) {
+pub(super) fn corpo(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, c: &mut EstadoComissoes) {
     let mes = c.mes();
     let mut recarregar = false;
     ui.horizontal(|ui| {
