@@ -36,6 +36,9 @@ cardeal.toml
 # Worktrees de agentes (Claude Code) — repositórios git próprios, nunca devem virar gitlink
 # dentro deste repo (aconteceu por acidente com um `git add -A` sem essa regra).
 .claude/worktrees/
+# Permissões locais de cada máquina (o Claude Code grava aqui o que cada um autorizou); a pasta
+# .claude/skills é do projeto e vai para o git.
+.claude/settings.local.json
 
 # Arquivos SPED gerados ou recebidos de clientes (dados reais): nunca versionar.
 /SPED_*.txt
