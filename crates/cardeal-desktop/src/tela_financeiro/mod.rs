@@ -383,6 +383,8 @@ struct FormLancar {
     preenchido_para: Option<Id>,
     /// O aviso do pré-preenchimento ("Preenchido com o último lançamento…").
     aviso_preenchido: Option<String>,
+    /// A prazo: o valor digitado é o de cada parcela ("3 × R$ 100,00"), não o total.
+    valor_por_parcela: bool,
 }
 
 impl FormLancar {
@@ -406,6 +408,7 @@ impl Default for FormLancar {
             pagamento: crate::pagamento::EstadoPagamento::novo(MeioPagamento::Pix),
             preenchido_para: None,
             aviso_preenchido: None,
+            valor_por_parcela: false,
         }
     }
 }
@@ -915,6 +918,15 @@ impl EstadoTelaFinanceiro {
             f.pessoa.telefone = "(31) 3333-4444".to_owned();
             f.descricao = "Tela de reposição — OS 12".to_owned();
             f.valor = "180,00".to_owned();
+            self.dlg = Dlg::Lancar(f);
+        }
+        if cena == "financeiro-lancar-parcelado" {
+            let mut f = FormLancar::novo(false);
+            f.descricao = "Balcão de atendimento novo".to_owned();
+            f.valor = "450,00".to_owned();
+            f.valor_por_parcela = true;
+            f.pagamento.condicao.a_prazo = true;
+            f.pagamento.condicao.parcelas = "10".to_owned();
             self.dlg = Dlg::Lancar(f);
         }
         if cena == "financeiro-lote" {

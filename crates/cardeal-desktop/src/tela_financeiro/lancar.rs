@@ -192,23 +192,15 @@ pub(super) fn dialogo_lancar(
                         "Já pago"
                     }),
                 );
+                previa_das_parcelas(ui, f);
             },
             |ui, estado| {
-                let tom = if a_receber {
-                    Tom::Positivo
-                } else {
-                    Tom::Negativo
-                };
-                if ui
-                    .add(Botao::primario("Lançar e continuar").tom(tom))
-                    .clicked()
-                {
+                // Na cor da marca: o título do diálogo já diz se é a receber ou a pagar
+                // (docs/12 §1.1 — o botão principal não muda de cor com o assunto).
+                if ui.add(Botao::primario("Lançar e continuar")).clicked() {
                     lancar(ui.ctx(), motor, sessao, estado, true);
                 }
-                if ui
-                    .add(Botao::secundario("Lançar e fechar").tom(tom))
-                    .clicked()
-                {
+                if ui.add(Botao::secundario("Lançar e fechar")).clicked() {
                     lancar(ui.ctx(), motor, sessao, estado, false);
                 }
                 if ui.add(Botao::fantasma("Cancelar")).clicked() {
@@ -218,6 +210,81 @@ pub(super) fn dialogo_lancar(
         );
     if fechar {
         estado.dlg = Dlg::Fechado;
+    }
+}
+
+/// Quantas parcelas a prévia lista antes de resumir o resto.
+const PREVIA_MAXIMA: usize = 3;
+
+/// A prazo com mais de uma parcela: se o valor digitado é o total ou o de cada parcela, e as
+/// parcelas que vão nascer (vencimento e valor), calculadas como o motor calcula (o rateio que
+/// conserva o total ao centavo; o vencimento a cada intervalo).
+fn previa_das_parcelas(ui: &mut egui::Ui, f: &mut FormLancar) {
+    if !f.pagamento.condicao.a_prazo {
+        return;
+    }
+    let Ok((n, primeiro, intervalo)) = f.pagamento.prazo_validado() else {
+        return;
+    };
+    if n < 2 {
+        return;
+    }
+    ui.add_space(Espaco::E12);
+    ui.horizontal(|ui| {
+        ui.add(Rotulo::campo("O valor digitado é"));
+        ui.add_space(Espaco::E8);
+        if let Some(v) = Abas::nova(&[(false, "O total"), (true, "De cada parcela")])
+            .selecionada(f.valor_por_parcela)
+            .id_salt("lancar-valor-por-parcela")
+            .mostrar(ui)
+        {
+            f.valor_por_parcela = v;
+        }
+    });
+    let Some(total) = total_do_lancamento(f) else {
+        return;
+    };
+    let parcelas = total.ratear(usize::from(n));
+    ui.add_space(Espaco::E8);
+    ui.add(Rotulo::apoio(format!(
+        "{n} parcelas, {} no total",
+        total.formatar_com_simbolo()
+    )));
+    ui.add_space(Espaco::E4);
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = Espaco::E16;
+        for (i, v) in parcelas.iter().enumerate().take(PREVIA_MAXIMA) {
+            let k = i32::try_from(i).unwrap_or(i32::MAX);
+            ui.add(Rotulo::interface(format!(
+                "{}ª {} · {}",
+                i + 1,
+                primeiro.mais_dias(k * intervalo).formatar_curta(),
+                v.formatar_com_simbolo()
+            )));
+        }
+        if parcelas.len() > PREVIA_MAXIMA {
+            let ultima = primeiro.mais_dias(i32::from(n - 1) * intervalo);
+            ui.add(Rotulo::apoio(format!(
+                "e mais {} até {}",
+                parcelas.len() - PREVIA_MAXIMA,
+                ultima.formatar_curta()
+            )));
+        }
+    });
+}
+
+/// O total do título: o valor digitado, ou ele vezes as parcelas quando é o de cada uma.
+fn total_do_lancamento(f: &FormLancar) -> Option<Dinheiro> {
+    let valor = f
+        .valor
+        .parse::<Dinheiro>()
+        .ok()
+        .filter(|v| v.e_positivo())?;
+    if f.valor_por_parcela && f.pagamento.condicao.a_prazo {
+        let (n, _, _) = f.pagamento.prazo_validado().ok()?;
+        Some(valor * i64::from(n))
+    } else {
+        Some(valor)
     }
 }
 
@@ -282,9 +349,8 @@ pub(super) fn lancar(
     let Dlg::Lancar(f) = &estado.dlg else { return };
     let a_receber = f.a_receber;
     let aviso = |msg: &str| notificar(ctx, Notificacao::aviso(msg.to_owned()));
-    let valor = match f.valor.parse::<Dinheiro>() {
-        Ok(v) if v.e_positivo() => v,
-        _ => return aviso("Informe o valor (ex.: 150,00)."),
+    let Some(valor) = total_do_lancamento(f) else {
+        return aviso("Informe o valor (ex.: 150,00).");
     };
     let Ok(data) = f.data.parse::<Data>() else {
         return aviso("Informe a data (dd/mm/aaaa).");
@@ -398,5 +464,32 @@ pub(super) fn lancar(
             notificar(ctx, Notificacao::sucesso(msg));
         }
         Err(e) => notificar(ctx, Notificacao::erro(e.mensagem)),
+    }
+}
+
+#[cfg(test)]
+mod testes_do_total {
+    use super::*;
+
+    #[test]
+    fn valor_de_cada_parcela_multiplica_pelo_numero_de_parcelas() {
+        let mut f = FormLancar::novo(false);
+        f.valor = "150,00".to_owned();
+        assert_eq!(total_do_lancamento(&f), Some(Dinheiro::reais(150)));
+
+        f.pagamento.condicao.a_prazo = true;
+        f.pagamento.condicao.parcelas = "4".to_owned();
+        f.pagamento.condicao.primeiro_vencimento = "10/01/2027".to_owned();
+        assert_eq!(total_do_lancamento(&f), Some(Dinheiro::reais(150)));
+
+        f.valor_por_parcela = true;
+        assert_eq!(total_do_lancamento(&f), Some(Dinheiro::reais(600)));
+
+        // À vista o "de cada parcela" não vale: o valor é o total.
+        f.pagamento.condicao.a_prazo = false;
+        assert_eq!(total_do_lancamento(&f), Some(Dinheiro::reais(150)));
+
+        f.valor = "0".to_owned();
+        assert_eq!(total_do_lancamento(&f), None);
     }
 }
