@@ -428,6 +428,7 @@ mod testes {
             gtin: None,
             unidade: "UN".into(),
             fiscal: CamposFiscais::default(),
+            grupos: vec![],
         }
     }
 

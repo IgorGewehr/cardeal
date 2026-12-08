@@ -28,6 +28,9 @@ pub struct ProdutoParaNota {
     pub unidade: String,
     /// O perfil fiscal efetivo.
     pub fiscal: CamposFiscais,
+    /// O grupo do produto e os acima dele, do mais próximo à raiz (as regras fiscais por grupo
+    /// valem para os grupos de baixo).
+    pub grupos: Vec<Id>,
 }
 
 #[allow(clippy::needless_pass_by_value)]
@@ -90,8 +93,8 @@ pub fn produtos_para_nota(
         let grupo = <[u8; 16]>::try_from(grupo.as_slice())
             .map(Id::de_bytes)
             .map_err(|_| Erro::novo(CodigoErro::FALHA_INTERNA, "grupo com id inválido"))?;
-        let cadeia: Vec<&CamposFiscais> = arvore
-            .ancestrais(grupo)
+        let ancestrais = arvore.ancestrais(grupo);
+        let cadeia: Vec<&CamposFiscais> = ancestrais
             .iter()
             .filter_map(|g| grupos.iter().find(|x| x.id == *g).map(|x| &x.fiscal))
             .collect();
@@ -106,6 +109,7 @@ pub fn produtos_para_nota(
                 gtin: gtin.filter(|g| !g.is_empty()),
                 unidade,
                 fiscal,
+                grupos: ancestrais,
             },
         );
     }

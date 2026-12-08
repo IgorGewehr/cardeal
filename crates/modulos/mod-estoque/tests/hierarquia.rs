@@ -355,3 +355,23 @@ fn mover_produtos_de_grupo_em_lote_e_tudo_ou_nada() {
     let p: Option<Produto> = postcard::from_bytes(&saida).unwrap();
     assert_eq!(p.unwrap().grupo_produto, b);
 }
+
+#[test]
+fn produtos_para_nota_traz_a_cadeia_de_grupos() {
+    let c = Cenario::novo();
+    let a = c.grupo("A", None).unwrap();
+    let b = c.grupo("B", Some(a)).unwrap();
+    let gc = c.grupo("C", Some(b)).unwrap();
+    let produto = c.produto("Coca 2L", gc);
+    let solto = c.produto("Suco", a);
+    let mapa = c
+        .arm
+        .leitor()
+        .consultar(|conn| {
+            mod_estoque::produtos_para_nota(conn, c.empresa, &[produto, solto])
+                .map_err(ErroArmazenamento::Dominio)
+        })
+        .unwrap();
+    assert_eq!(mapa[&produto].grupos, [gc, b, a]);
+    assert_eq!(mapa[&solto].grupos, [a]);
+}

@@ -421,6 +421,7 @@ mod testes {
             gtin: None,
             unidade: "UN".into(),
             fiscal: mod_estoque::fiscal::CamposFiscais::default(),
+            grupos: vec![],
         }
     }
 
