@@ -22,6 +22,7 @@ mod criar_categoria;
 mod criar_categorias_sugeridas;
 mod criar_conta_bancaria;
 mod criar_recorrencia;
+mod editar_recorrencia;
 mod editar_titulo;
 mod estornar_baixa;
 mod fechar_caixa;
@@ -66,6 +67,7 @@ pub use criar_categoria::{CategoriaCriada, CriarCategoria};
 pub use criar_categorias_sugeridas::{CriarCategoriasSugeridas, CATEGORIAS_SUGERIDAS};
 pub use criar_conta_bancaria::{ContaBancariaCriada, CriarContaBancaria};
 pub use criar_recorrencia::{CriarRecorrencia, RecorrenciaCriada};
+pub use editar_recorrencia::{EditarRecorrencia, EncerrarRecorrencia, RecorrenciaEncerrada};
 pub use editar_titulo::{EditarTitulo, ExcluirTitulo, TituloExcluido};
 #[cfg(feature = "sqlite")]
 pub use estornar_baixa::estornar_baixa_comum;

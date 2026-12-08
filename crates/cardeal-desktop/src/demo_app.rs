@@ -572,6 +572,7 @@ pub fn semear(motor: &Motor) -> Sessao {
             .expect("título");
     }
     semear_ano_financeiro(motor, &s, hoje);
+    semear_recorrencias(motor, &s, hoje);
     semear_pessoal(motor, &s, hoje);
     for nome in ["Nubank", "Banco do Brasil"] {
         let _: mod_financeiro::ContaBancariaCriada = motor
@@ -592,6 +593,110 @@ pub fn semear(motor: &Motor) -> Sessao {
 /// recebidos; neste mês, o que já venceu pago (menos a energia, que fica atrasada) e o resto em
 /// aberto; e os dois meses seguintes a vencer. Mais o orçamento do ano — para o DFC mês a mês, o
 /// orçado × realizado, os relatórios e a visão geral terem o que mostrar.
+/// As regras que se repetem (aluguel, internet, o contador, um contrato de manutenção) — a
+/// cena `financeiro-recorrencias`. Uma delas já encerrada, para a lista mostrar os dois estados.
+fn semear_recorrencias(motor: &Motor, s: &Sessao, hoje: Data) {
+    use mod_financeiro::{CriarRecorrencia, EspecieTitulo, Periodicidade, TipoValor};
+    let contas = |especie| -> Vec<mod_financeiro::ItemContaResultado> {
+        motor
+            .consultar(
+                s,
+                "financeiro.contas_de_resultado.v1",
+                &mod_financeiro::ContasDeResultado { especie },
+            )
+            .unwrap_or_default()
+    };
+    let (despesas, receitas) = (contas(EspecieTitulo::Pagar), contas(EspecieTitulo::Receber));
+    let (Some(despesa), Some(receita)) = (despesas.first(), receitas.first()) else {
+        return;
+    };
+    let regras = [
+        (
+            "Aluguel da loja",
+            EspecieTitulo::Pagar,
+            2_200,
+            Periodicidade::Mensal,
+            10,
+        ),
+        (
+            "Internet fibra",
+            EspecieTitulo::Pagar,
+            120,
+            Periodicidade::Mensal,
+            15,
+        ),
+        (
+            "Honorários do contador",
+            EspecieTitulo::Pagar,
+            650,
+            Periodicidade::Mensal,
+            5,
+        ),
+        (
+            "Contrato de manutenção — Oficina do Zé",
+            EspecieTitulo::Receber,
+            480,
+            Periodicidade::Mensal,
+            20,
+        ),
+        (
+            "Seguro da loja",
+            EspecieTitulo::Pagar,
+            1_800,
+            Periodicidade::Anual,
+            1,
+        ),
+        (
+            "Software antigo de caixa",
+            EspecieTitulo::Pagar,
+            89,
+            Periodicidade::Mensal,
+            25,
+        ),
+    ];
+    let mut ultima = None;
+    for (descricao, especie, reais, periodicidade, dia) in regras {
+        let conta = if especie == EspecieTitulo::Receber {
+            receita
+        } else {
+            despesa
+        };
+        let r: Result<mod_financeiro::RecorrenciaCriada, _> = motor.executar(
+            s,
+            "financeiro.criar_recorrencia.v1",
+            &CriarRecorrencia {
+                descricao: descricao.to_owned(),
+                especie,
+                contraparte: None,
+                tipo_valor: TipoValor::Fixo,
+                valor_fixo: Some(Dinheiro::reais(reais)),
+                indice: None,
+                media_ultimos_n: None,
+                periodicidade,
+                dia_referencia: Some(dia),
+                expressao_cron: None,
+                inicio: hoje.inicio_do_mes().mais_meses(1),
+                fim: None,
+                conta_contrapartida: conta.conta,
+                centro_custo: None,
+                categoria: None,
+                antecedencia_geracao_dias: 5,
+            },
+        );
+        ultima = r.ok().map(|c| c.recorrencia);
+    }
+    if let Some(id) = ultima {
+        let _: Result<mod_financeiro::RecorrenciaEncerrada, _> = motor.executar(
+            s,
+            "financeiro.encerrar_recorrencia.v1",
+            &mod_financeiro::EncerrarRecorrencia {
+                recorrencia: id,
+                cancelar_futuras: false,
+            },
+        );
+    }
+}
+
 fn semear_ano_financeiro(motor: &Motor, s: &Sessao, hoje: Data) {
     use mod_financeiro::orcamento::DefinirOrcamentoDoAno;
 

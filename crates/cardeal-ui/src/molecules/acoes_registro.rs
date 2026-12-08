@@ -26,6 +26,7 @@ pub enum AcaoRegistro {
 pub struct AcoesRegistro {
     pode_editar: bool,
     pode_excluir: bool,
+    rotulo_excluir: &'static str,
 }
 
 impl Default for AcoesRegistro {
@@ -44,7 +45,15 @@ impl AcoesRegistro {
         Self {
             pode_editar: true,
             pode_excluir: true,
+            rotulo_excluir: "Excluir",
         }
+    }
+
+    /// Troca o nome da ação que destrói quando "Excluir" não diz o que acontece (uma
+    /// recorrência se "Encerra": a regra para, o histórico fica). Mesma posição e cor.
+    pub const fn rotulo_excluir(mut self, rotulo: &'static str) -> Self {
+        self.rotulo_excluir = rotulo;
+        self
     }
 
     /// Esconde "Editar" quando o registro não aceita mais mudança (ex.: uma conta já paga).
@@ -83,7 +92,7 @@ impl AcoesRegistro {
             if self.pode_editar && ui.add(editar).clicked() {
                 acao = Some(AcaoRegistro::Editar);
             }
-            let excluir = Botao::fantasma("Excluir").pequeno();
+            let excluir = Botao::fantasma(self.rotulo_excluir).pequeno();
             let excluir = if na_linha {
                 excluir.tom(Tom::Negativo)
             } else {

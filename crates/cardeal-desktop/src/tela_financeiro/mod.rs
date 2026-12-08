@@ -181,6 +181,12 @@ enum Dlg {
     Analise,
     Recorrencias,
     NovaRecorrencia(FormRecorrencia),
+    EditarRecorrencia(FormEditarRecorrencia),
+    EncerrarRecorrencia {
+        id: Id,
+        descricao: String,
+        cancelar_futuras: bool,
+    },
     NovaContaBancaria {
         nome: String,
         /// O saldo de hoje, opcional — vira o saldo inicial da conta.
@@ -616,6 +622,10 @@ pub fn mostrar(
         Dlg::Analise => dialogo_analise(ui.ctx(), motor, sessao, estado),
         Dlg::Recorrencias => dialogo_recorrencias(ui.ctx(), motor, sessao, estado),
         Dlg::NovaRecorrencia(_) => dialogo_nova_recorrencia(ui.ctx(), motor, sessao, estado),
+        Dlg::EditarRecorrencia(_) => dialogo_editar_recorrencia(ui.ctx(), motor, sessao, estado),
+        Dlg::EncerrarRecorrencia { .. } => {
+            dialogo_encerrar_recorrencia(ui.ctx(), motor, sessao, estado);
+        }
         Dlg::NovaContaBancaria { .. } => dialogo_conta_bancaria(ui.ctx(), motor, sessao, estado),
         Dlg::SaldoInicial { .. } => dialogo_saldo_inicial(ui.ctx(), motor, sessao, estado),
         Dlg::Transferir(_) => dialogo_transferir(ui.ctx(), motor, sessao, estado),
@@ -877,6 +887,26 @@ impl EstadoTelaFinanceiro {
             }
         }
         self.carregar(motor, sessao);
+        if matches!(
+            cena,
+            "financeiro-recorrencias"
+                | "financeiro-recorrencia-editar"
+                | "financeiro-recorrencia-encerrar"
+        ) {
+            self.carregar_recorrencias(motor, sessao);
+            self.dlg = Dlg::Recorrencias;
+            if let Some(r) = self.recorrencias.iter().find(|r| r.ativa) {
+                if cena == "financeiro-recorrencia-encerrar" {
+                    self.dlg = Dlg::EncerrarRecorrencia {
+                        id: r.id,
+                        descricao: r.descricao.clone(),
+                        cancelar_futuras: true,
+                    };
+                } else if cena == "financeiro-recorrencia-editar" {
+                    self.dlg = Dlg::EditarRecorrencia(recorrencias::FormEditarRecorrencia::de(r));
+                }
+            }
+        }
         if cena == "financeiro-lancar" {
             let mut f = FormLancar::novo(false);
             f.pessoa.nenhuma = false;

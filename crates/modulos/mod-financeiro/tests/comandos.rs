@@ -15,15 +15,15 @@ use mod_financeiro::{
     CancelarTitulo, CancelarTransferencia, CategoriaCriada, CategoriaFinanceira, Categorias,
     ConstrutorTitulo, ContaBancariaCriada, ContasDisponiveis, CriarCategoria, CriarContaBancaria,
     CriarRecorrencia, DadosLancamentoTitulo, DefinirSaldoInicial, DesativarContaDisponivel,
-    EspecieTitulo, EstornarBaixa, ExtratoDisponivel, FecharCaixa, ItemContaDisponivel,
-    ItemTituloEmAberto, ItemTotalPorCategoria, ItemTransferencia, LancarTituloAPagar,
-    LancarTituloAReceber, MeioPagamento, ModuloFinanceiro, PagamentoBaixado,
+    EditarRecorrencia, EncerrarRecorrencia, EspecieTitulo, EstornarBaixa, ExtratoDisponivel,
+    FecharCaixa, ItemContaDisponivel, ItemTituloEmAberto, ItemTotalPorCategoria, ItemTransferencia,
+    LancarTituloAPagar, LancarTituloAReceber, MeioPagamento, ModuloFinanceiro, PagamentoBaixado,
     ParcelasAReceberNoPeriodo, Periodicidade, PoliticaJuros, QuitadoAgora, RecebimentoBaixado,
-    RecorrenciaCriada, RegistrarSangria, RegistrarSuprimento, RenegociarTitulo,
-    RepositorioFinanceiro, SaldoInicialDefinido, SangriaFoiRegistrada, SuprimentoFoiRegistrado,
-    TipoValor, TituloAPagarLancado, TituloAReceberLancado, TituloDaOrigem, TituloFoiCancelado,
-    TitulosAReceberEmAberto, TotalPorCategoriaNoPeriodo, TotalRecebidoNoPeriodo,
-    TransferenciaFeita, Transferencias, TransferirEntreContas, MANIFESTO,
+    RecorrenciaCriada, RecorrenciaEncerrada, Recorrencias, RegistrarSangria, RegistrarSuprimento,
+    RenegociarTitulo, RepositorioFinanceiro, SaldoInicialDefinido, SangriaFoiRegistrada,
+    SuprimentoFoiRegistrado, TipoValor, TituloAPagarLancado, TituloAReceberLancado, TituloDaOrigem,
+    TituloFoiCancelado, TitulosAReceberEmAberto, TotalPorCategoriaNoPeriodo,
+    TotalRecebidoNoPeriodo, TransferenciaFeita, Transferencias, TransferirEntreContas, MANIFESTO,
 };
 use serde::Serialize;
 use tempfile::TempDir;
@@ -3211,4 +3211,135 @@ fn extrato_disponivel_traz_o_nome_do_titulo_quitado() {
         extrato[0].descricao_titulo.as_deref(),
         Some("Conserto do notebook Acer")
     );
+}
+
+#[test]
+fn editar_e_encerrar_recorrencia_cancela_so_as_contas_futuras_sem_baixa() {
+    let (_dir, arm, empresa) = base();
+    let d = Despachante::construir(&[&ModuloFinanceiro]).unwrap();
+    let s = sessao(empresa, &["financeiro.recorrencia.criar"]);
+    let conta_despesa = conta_papel(&arm, empresa, PapelConta::DespesaAdministrativa);
+
+    let criada: RecorrenciaCriada = postcard::from_bytes(
+        &d.executar_comando(
+            "financeiro.criar_recorrencia.v1",
+            &carga(&CriarRecorrencia {
+                descricao: "Internet".to_string(),
+                especie: mod_financeiro::EspecieTitulo::Pagar,
+                contraparte: None,
+                tipo_valor: TipoValor::Fixo,
+                valor_fixo: Some(Dinheiro::reais(120)),
+                indice: None,
+                media_ultimos_n: None,
+                periodicidade: Periodicidade::Mensal,
+                dia_referencia: Some(u8::try_from(hoje().dia()).unwrap()),
+                expressao_cron: None,
+                inicio: hoje(),
+                fim: None,
+                conta_contrapartida: conta_despesa,
+                centro_custo: None,
+                categoria: None,
+                antecedencia_geracao_dias: 20,
+            }),
+            &s,
+            &ambiente(empresa),
+            arm.escritor(),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let ctx = ctx_direto(empresa);
+    let gerados: Vec<Id> = arm
+        .escritor()
+        .executar(
+            ContextoEscrita::novo(empresa, ctx.usuario, ctx.dispositivo, Id::novo()),
+            move |uow| materializar_recorrencias_pendentes(&ctx, uow).map_err(liga_erro),
+        )
+        .unwrap()
+        .valor();
+    assert_eq!(gerados.len(), 1);
+
+    // Editar: a regra muda, a conta já gerada não.
+    d.executar_comando(
+        "financeiro.editar_recorrencia.v1",
+        &carga(&EditarRecorrencia {
+            recorrencia: criada.recorrencia,
+            descricao: "Internet fibra".to_string(),
+            valor_fixo: Some(Dinheiro::reais(150)),
+            dia_referencia: Some(u8::try_from(hoje().dia()).unwrap()),
+            fim: None,
+            categoria: None,
+        }),
+        &s,
+        &ambiente(empresa),
+        arm.escritor(),
+    )
+    .unwrap();
+    let regras = |arm: &Armazenamento| -> Vec<mod_financeiro::Recorrencia> {
+        postcard::from_bytes(
+            &d.executar_consulta(
+                "financeiro.recorrencias.v1",
+                &carga(&Recorrencias),
+                &s,
+                &ambiente(empresa),
+                arm.leitor(),
+            )
+            .unwrap(),
+        )
+        .unwrap()
+    };
+    let r = &regras(&arm)[0];
+    assert_eq!(r.descricao, "Internet fibra");
+    assert_eq!(r.valor_fixo, Some(Dinheiro::reais(150)));
+    assert!(r.ativa);
+
+    // Valor inválido é recusado pela validação da regra.
+    let erro = d
+        .executar_comando(
+            "financeiro.editar_recorrencia.v1",
+            &carga(&EditarRecorrencia {
+                recorrencia: criada.recorrencia,
+                descricao: "Internet".to_string(),
+                valor_fixo: None,
+                dia_referencia: Some(1),
+                fim: None,
+                categoria: None,
+            }),
+            &s,
+            &ambiente(empresa),
+            arm.escritor(),
+        )
+        .unwrap_err();
+    assert_eq!(erro.codigo, CodigoErro::ENTRADA_INVALIDA);
+
+    // Encerrar cancelando as futuras: a conta gerada (vence hoje, sem baixa) é cancelada.
+    let enc: RecorrenciaEncerrada = postcard::from_bytes(
+        &d.executar_comando(
+            "financeiro.encerrar_recorrencia.v1",
+            &carga(&EncerrarRecorrencia {
+                recorrencia: criada.recorrencia,
+                cancelar_futuras: true,
+            }),
+            &s,
+            &ambiente(empresa),
+            arm.escritor(),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(enc.contas_canceladas, 1);
+    assert_eq!(enc.valor_cancelado, Dinheiro::reais(120));
+    assert!(!regras(&arm)[0].ativa);
+
+    // Encerrada, a regra não gera mais nada.
+    let ctx2 = ctx_direto(empresa);
+    let gerados2: Vec<Id> = arm
+        .escritor()
+        .executar(
+            ContextoEscrita::novo(empresa, ctx2.usuario, ctx2.dispositivo, Id::novo()),
+            move |uow| materializar_recorrencias_pendentes(&ctx2, uow).map_err(liga_erro),
+        )
+        .unwrap()
+        .valor();
+    assert!(gerados2.is_empty());
 }

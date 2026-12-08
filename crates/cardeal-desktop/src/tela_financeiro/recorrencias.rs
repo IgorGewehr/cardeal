@@ -1,6 +1,29 @@
 //! Recorrências: a lista e o cadastro de uma nova.
 
+use cardeal_ui::molecules::{AcaoRegistro, AcoesRegistro};
+
 use super::*;
+
+/// Uma linha da lista de recorrências, já formatada.
+struct LinhaRecorrencia {
+    id: Id,
+    descricao: String,
+    especie: &'static str,
+    periodo: &'static str,
+    valor: String,
+    proximo: String,
+    ativa: bool,
+}
+
+/// O próximo vencimento de uma regra ativa (até um ano e pouco adiante).
+fn proximo_vencimento(r: &Recorrencia, hoje: Data) -> Option<Data> {
+    if !r.ativa {
+        return None;
+    }
+    r.ocorrencias(Periodo::novo(hoje, hoje.mais_dias(400)))
+        .ok()
+        .and_then(|v| v.into_iter().next())
+}
 
 pub(super) fn dialogo_recorrencias(
     ctx: &egui::Context,
@@ -8,72 +31,97 @@ pub(super) fn dialogo_recorrencias(
     sessao: &Sessao,
     estado: &mut EstadoTelaFinanceiro,
 ) {
-    let linhas: Vec<(String, String, String, String, bool)> = estado
+    let hoje = Data::hoje(Fuso::BRASILIA);
+    let linhas: Vec<LinhaRecorrencia> = estado
         .recorrencias
         .iter()
-        .map(|r| {
-            let especie = if matches!(r.especie, EspecieTitulo::Receber) {
+        .map(|r| LinhaRecorrencia {
+            id: r.id,
+            descricao: r.descricao.clone(),
+            especie: if matches!(r.especie, EspecieTitulo::Receber) {
                 "A receber"
             } else {
                 "A pagar"
-            };
-            let periodo = match r.periodicidade {
+            },
+            periodo: match r.periodicidade {
                 Periodicidade::Mensal => "Mensal",
                 Periodicidade::Semanal => "Semanal",
                 Periodicidade::Anual => "Anual",
                 Periodicidade::Personalizada => "Personalizada",
-            };
-            let valor = r
+            },
+            valor: r
                 .valor_fixo
-                .map_or_else(|| "variável".to_owned(), |v| v.formatar_com_simbolo());
-            (
-                r.descricao.clone(),
-                especie.to_owned(),
-                periodo.to_owned(),
-                valor,
-                r.ativa,
-            )
+                .map_or_else(|| "variável".to_owned(), |v| v.formatar_com_simbolo()),
+            proximo: if r.ativa {
+                proximo_vencimento(r, hoje).map_or_else(|| "—".to_owned(), |d| d.to_string())
+            } else {
+                "encerrada".to_owned()
+            },
+            ativa: r.ativa,
         })
         .collect();
 
-    let fechar = Dialogo::nova("Recorrências").largura(760.0).mostrar(
+    let mut acao: Option<(AcaoRegistro, Id)> = None;
+    let fechar = Dialogo::nova("Recorrências").largura(900.0).mostrar(
         ctx,
         estado,
         |ui, _estado| {
             ui.add(Rotulo::apoio(
-                "Regras que geram títulos automaticamente — aluguel, internet, assinaturas. \
-                     Nenhum título é criado agora; cada ocorrência vira título real na data.",
+                "Regras que geram contas sozinhas: aluguel, internet, assinaturas. Cada \
+                 ocorrência vira conta de verdade alguns dias antes do vencimento. Editar muda \
+                 o que ainda vai nascer; encerrar para a regra.",
             ));
             ui.add_space(Espaco::E12);
             if linhas.is_empty() {
                 ui.add(Rotulo::campo("Nenhuma recorrência cadastrada."));
-            } else {
-                let colunas = vec![
-                    ColunaGrade::nova("Descrição"),
-                    ColunaGrade::nova("Espécie").largura(100.0),
-                    ColunaGrade::nova("Periodicidade").largura(120.0),
-                    ColunaGrade::nova("Valor").largura(130.0).numero(),
-                    ColunaGrade::nova("Ativa").largura(70.0),
-                ];
-                Grade::nova(colunas).mostrar(ui, linhas.len(), |i, row| {
-                    let (desc, esp, per, val, ativa) = &linhas[i];
+                return;
+            }
+            let colunas = vec![
+                ColunaGrade::nova("Descrição"),
+                ColunaGrade::nova("Espécie").largura(100.0),
+                ColunaGrade::nova("Periodicidade").largura(110.0),
+                ColunaGrade::nova("Valor").largura(120.0).numero(),
+                ColunaGrade::nova("Próximo vencimento").largura(150.0),
+                ColunaGrade::nova("Ações").largura(AcoesRegistro::LARGURA_COLUNA),
+            ];
+            Grade::nova(colunas)
+                .com_acoes()
+                .mostrar(ui, linhas.len(), |i, row| {
+                    let l = &linhas[i];
                     row.col(|ui| {
-                        ui.add(Rotulo::interface(desc.clone()));
+                        let r = Rotulo::interface(l.descricao.clone());
+                        ui.add(if l.ativa {
+                            r
+                        } else {
+                            r.cor(ui.cores().texto_fraco)
+                        });
                     });
                     row.col(|ui| {
-                        ui.add(Rotulo::interface(esp.clone()));
+                        ui.add(Rotulo::interface(l.especie));
                     });
                     row.col(|ui| {
-                        ui.add(Rotulo::interface(per.clone()));
+                        ui.add(Rotulo::interface(l.periodo));
                     });
                     row.col(|ui| {
-                        ui.add(Rotulo::interface(val.clone()));
+                        ui.add(Rotulo::interface(l.valor.clone()));
                     });
                     row.col(|ui| {
-                        ui.add(Rotulo::campo(if *ativa { "sim" } else { "não" }));
+                        if l.ativa {
+                            ui.add(Rotulo::interface(l.proximo.clone()));
+                        } else {
+                            ui.add(Etiqueta::nova(l.proximo.clone(), Tom::Neutro));
+                        }
+                    });
+                    row.col(|ui| {
+                        if l.ativa {
+                            if let Some(a) =
+                                AcoesRegistro::novo().rotulo_excluir("Encerrar").mostrar(ui)
+                            {
+                                acao = Some((a, l.id));
+                            }
+                        }
                     });
                 });
-            }
         },
         |ui, estado| {
             if ui.add(Botao::primario("+ Nova recorrência")).clicked() {
@@ -87,6 +135,266 @@ pub(super) fn dialogo_recorrencias(
     );
     if fechar {
         estado.dlg = Dlg::Fechado;
+        return;
+    }
+    let Some((acao, id)) = acao else {
+        return;
+    };
+    let Some(r) = estado.recorrencias.iter().find(|r| r.id == id) else {
+        return;
+    };
+    estado.dlg = match acao {
+        AcaoRegistro::Editar => Dlg::EditarRecorrencia(FormEditarRecorrencia::de(r)),
+        AcaoRegistro::Excluir => Dlg::EncerrarRecorrencia {
+            id,
+            descricao: r.descricao.clone(),
+            cancelar_futuras: true,
+        },
+    };
+}
+
+/// Os campos editáveis de uma regra: o resto (espécie, pessoa, conta, periodicidade, início)
+/// define o que a regra é — para mudar isso, encerra-se e cria-se outra.
+pub(super) struct FormEditarRecorrencia {
+    id: Id,
+    semanal: bool,
+    descricao: String,
+    valor: String,
+    valor_fixo: bool,
+    dia_referencia: String,
+    fim: String,
+    categoria: Option<Id>,
+}
+
+impl FormEditarRecorrencia {
+    /// O formulário preenchido com a regra como está.
+    pub(super) fn de(r: &Recorrencia) -> Self {
+        Self {
+            id: r.id,
+            semanal: r.periodicidade == Periodicidade::Semanal,
+            descricao: r.descricao.clone(),
+            valor: r.valor_fixo.map(|v| v.to_string()).unwrap_or_default(),
+            valor_fixo: r.tipo_valor == TipoValor::Fixo,
+            dia_referencia: r.dia_referencia.map(|d| d.to_string()).unwrap_or_default(),
+            fim: r.fim.map(|d| d.to_string()).unwrap_or_default(),
+            categoria: r.categoria,
+        }
+    }
+}
+
+pub(super) fn dialogo_editar_recorrencia(
+    ctx: &egui::Context,
+    motor: &Motor,
+    sessao: &Sessao,
+    estado: &mut EstadoTelaFinanceiro,
+) {
+    let cats: Vec<(Id, String)> = estado
+        .categorias
+        .iter()
+        .map(|c| (c.id, c.nome.clone()))
+        .collect();
+    let mut salvar = false;
+    let mut voltar = false;
+    let fechar = Dialogo::nova("Editar recorrência")
+        .descricao("Vale para as contas que ainda vão nascer. As já geradas se corrigem uma a uma.")
+        .medio()
+        .mostrar(
+            ctx,
+            estado,
+            |ui, estado| {
+                let Dlg::EditarRecorrencia(f) = &mut estado.dlg else {
+                    return;
+                };
+                ui.add(Campo::novo("Descrição", &mut f.descricao));
+                ui.add_space(Espaco::E12);
+                ui.columns(2, |c| {
+                    if f.valor_fixo {
+                        c[0].add(Campo::novo("Valor", &mut f.valor).marcador("0,00"));
+                    }
+                    let rot = if f.semanal {
+                        "Dia da semana (0=dom)"
+                    } else {
+                        "Dia do mês"
+                    };
+                    c[1].add(Campo::novo(rot, &mut f.dia_referencia));
+                });
+                ui.add_space(Espaco::E12);
+                ui.columns(2, |c| {
+                    c[0].add(Campo::novo("Fim (opcional)", &mut f.fim).mascara(Mascara::Data));
+                    SeletorOpcao::novo("Categoria (opcional)", &mut f.categoria)
+                        .opcoes(cats.clone())
+                        .placeholder("Sem categoria")
+                        .mostrar(&mut c[1]);
+                });
+            },
+            |ui, _estado| {
+                if ui.add(Botao::primario("Salvar")).clicked() {
+                    salvar = true;
+                }
+                if ui.add(Botao::secundario("Cancelar")).clicked() {
+                    voltar = true;
+                }
+            },
+        );
+    if fechar || voltar {
+        estado.dlg = Dlg::Recorrencias;
+        return;
+    }
+    if salvar {
+        salvar_edicao(ctx, motor, sessao, estado);
+    }
+}
+
+fn salvar_edicao(
+    ctx: &egui::Context,
+    motor: &Motor,
+    sessao: &Sessao,
+    estado: &mut EstadoTelaFinanceiro,
+) {
+    let Dlg::EditarRecorrencia(f) = &estado.dlg else {
+        return;
+    };
+    if f.descricao.trim().is_empty() {
+        notificar(ctx, Notificacao::aviso("Informe a descrição."));
+        return;
+    }
+    let valor_fixo = if f.valor_fixo {
+        match f.valor.parse::<Dinheiro>() {
+            Ok(v) => Some(v),
+            Err(_) => {
+                notificar(ctx, Notificacao::aviso("Confira o valor (0,00)."));
+                return;
+            }
+        }
+    } else {
+        None
+    };
+    let Ok(dia) = f.dia_referencia.trim().parse::<u8>() else {
+        notificar(ctx, Notificacao::aviso("Confira o dia."));
+        return;
+    };
+    let fim = if f.fim.trim().is_empty() {
+        None
+    } else if let Ok(d) = f.fim.parse::<Data>() {
+        Some(d)
+    } else {
+        notificar(ctx, Notificacao::aviso("Fim inválido (dd/mm/aaaa)."));
+        return;
+    };
+    let cmd = mod_financeiro::EditarRecorrencia {
+        recorrencia: f.id,
+        descricao: f.descricao.trim().to_owned(),
+        valor_fixo,
+        dia_referencia: Some(dia),
+        fim,
+        categoria: f.categoria,
+    };
+    match motor.executar(sessao, "financeiro.editar_recorrencia.v1", &cmd) {
+        Ok(()) => {
+            estado.carregar_recorrencias(motor, sessao);
+            estado.dlg = Dlg::Recorrencias;
+            notificar(ctx, Notificacao::sucesso("Recorrência atualizada"));
+        }
+        Err(e) => notificar(ctx, Notificacao::erro(e.mensagem)),
+    }
+}
+
+pub(super) fn dialogo_encerrar_recorrencia(
+    ctx: &egui::Context,
+    motor: &Motor,
+    sessao: &Sessao,
+    estado: &mut EstadoTelaFinanceiro,
+) {
+    let mut confirmar = false;
+    let mut voltar = false;
+    let titulo = match &estado.dlg {
+        Dlg::EncerrarRecorrencia { descricao, .. } => {
+            format!("Encerrar \u{201c}{descricao}\u{201d}")
+        }
+        _ => return,
+    };
+    let fechar = Dialogo::nova(titulo)
+        .descricao("A regra para de gerar contas. Não dá para reativar: se precisar, crie outra.")
+        .medio()
+        .mostrar(
+            ctx,
+            estado,
+            |ui, estado| {
+                let Dlg::EncerrarRecorrencia {
+                    cancelar_futuras, ..
+                } = &mut estado.dlg
+                else {
+                    return;
+                };
+                ui.add(Rotulo::campo("E as contas que ela já gerou?"));
+                ui.add_space(Espaco::E8);
+                if let Some(v) = Abas::nova(&[
+                    (true, "Cancelar as que ainda vão vencer"),
+                    (false, "Manter todas"),
+                ])
+                .selecionada(*cancelar_futuras)
+                .id_salt("encerrar-recorrencia")
+                .mostrar(ui)
+                {
+                    *cancelar_futuras = v;
+                }
+                ui.add_space(Espaco::E8);
+                ui.add(Rotulo::apoio(if *cancelar_futuras {
+                    "As contas que vencem de hoje em diante e não têm pagamento são canceladas. \
+                     As pagas e as vencidas ficam."
+                } else {
+                    "As contas já geradas continuam em aberto, para pagar ou receber normalmente."
+                }));
+            },
+            |ui, _estado| {
+                if ui.add(Botao::destrutivo("Encerrar recorrência")).clicked() {
+                    confirmar = true;
+                }
+                if ui.add(Botao::secundario("Voltar")).clicked() {
+                    voltar = true;
+                }
+            },
+        );
+    if fechar || voltar {
+        estado.dlg = Dlg::Recorrencias;
+        return;
+    }
+    if !confirmar {
+        return;
+    }
+    let Dlg::EncerrarRecorrencia {
+        id,
+        cancelar_futuras,
+        ..
+    } = estado.dlg
+    else {
+        return;
+    };
+    let r: Result<mod_financeiro::RecorrenciaEncerrada, _> = motor.executar(
+        sessao,
+        "financeiro.encerrar_recorrencia.v1",
+        &mod_financeiro::EncerrarRecorrencia {
+            recorrencia: id,
+            cancelar_futuras,
+        },
+    );
+    match r {
+        Ok(e) => {
+            estado.carregar_recorrencias(motor, sessao);
+            estado.carregar(motor, sessao);
+            estado.dlg = Dlg::Recorrencias;
+            let msg = if e.contas_canceladas > 0 {
+                format!(
+                    "Recorrência encerrada; {} conta(s) futura(s) cancelada(s), {}",
+                    e.contas_canceladas,
+                    e.valor_cancelado.formatar_com_simbolo()
+                )
+            } else {
+                "Recorrência encerrada".to_owned()
+            };
+            notificar(ctx, Notificacao::sucesso(msg));
+        }
+        Err(e) => notificar(ctx, Notificacao::erro(e.mensagem)),
     }
 }
 

@@ -735,6 +735,55 @@ impl<'a, 'b> RepositorioFinanceiro<'a, 'b> {
         Ok(())
     }
 
+    /// Regrava os dados de uma regra de recorrência (`EditarRecorrencia`, `EncerrarRecorrencia`).
+    ///
+    /// # Errors
+    /// [`CodigoErro::FALHA_INTERNA`] em erro do SQLite.
+    pub fn atualizar_recorrencia(&mut self, r: &Recorrencia) -> Resultado<()> {
+        self.conn()
+            .execute(
+                "UPDATE financeiro_recorrencia
+                 SET descricao = ?2, valor_fixo = ?3, dia_referencia = ?4, fim = ?5,
+                     categoria = ?6, ativa = ?7, versao = ?8
+                 WHERE id = ?1 AND empresa = ?9",
+                params![
+                    blob(r.id),
+                    r.descricao,
+                    r.valor_fixo.map(Dinheiro::em_centavos),
+                    r.dia_referencia.map(i64::from),
+                    r.fim.map(dias),
+                    blob_opt(r.categoria),
+                    i64::from(r.ativa),
+                    versao_i64(r.versao),
+                    blob(self.uow.empresa()),
+                ],
+            )
+            .map_err(persist)?;
+        Ok(())
+    }
+
+    /// Os títulos que uma recorrência gerou (cancelados ou não).
+    ///
+    /// # Errors
+    /// [`CodigoErro::FALHA_INTERNA`] em erro do SQLite.
+    pub fn titulos_da_recorrencia(&self, recorrencia: Id) -> Resultado<Vec<Id>> {
+        let mut stmt = self
+            .conn()
+            .prepare(
+                "SELECT id FROM financeiro_titulo
+                 WHERE origem_modulo = 'financeiro_recorrencia' AND origem_id = ?1 AND empresa = ?2",
+            )
+            .map_err(persist)?;
+        let linhas = stmt
+            .query_map([blob(recorrencia), blob(self.uow.empresa())], |r| {
+                r.get::<_, Vec<u8>>(0).map(id_de)
+            })
+            .map_err(persist)?;
+        linhas
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(persist)
+    }
+
     /// Busca uma recorrência pelo id. `Ok(None)` = não existe.
     ///
     /// # Errors

@@ -74,6 +74,8 @@ impl Modulo for ModuloFinanceiro {
                 "financeiro.criar_categorias_sugeridas.v1",
             )
             .comando::<CriarRecorrencia>("financeiro.criar_recorrencia.v1")
+            .comando::<crate::EditarRecorrencia>("financeiro.editar_recorrencia.v1")
+            .comando::<crate::EncerrarRecorrencia>("financeiro.encerrar_recorrencia.v1")
             .comando::<MaterializarRecorrencias>("financeiro.materializar_recorrencias.v1")
             .consulta::<TitulosAReceberEmAberto>("financeiro.titulos_a_receber_em_aberto.v1")
             .consulta::<crate::listagem::ListarParcelasAReceber>("financeiro.parcelas_a_receber.v2")
