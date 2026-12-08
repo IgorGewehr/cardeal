@@ -1028,6 +1028,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "cardeal-regras-fiscais"
+version = "0.2.0"
+dependencies = [
+ "blake3",
+ "cardeal-kernel",
+ "proptest",
+ "serde",
+]
+
+[[package]]
 name = "cardeal-server"
 version = "0.2.0"
 dependencies = [

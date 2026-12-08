@@ -18,6 +18,7 @@ members = [
     "crates/cardeal-web",
     "crates/cardeal-fiscal",
     "crates/cardeal-tributos",
+    "crates/cardeal-regras-fiscais",
     "crates/cardeal-analytics",
     "crates/cardeal-testkit",
     "crates/modulos/mod-empresa",
@@ -64,6 +65,7 @@ cardeal-planilha  = { path = "crates/cardeal-planilha" }
 cardeal-ui        = { path = "crates/cardeal-ui" }
 cardeal-fiscal    = { path = "crates/cardeal-fiscal" }
 cardeal-tributos  = { path = "crates/cardeal-tributos" }
+cardeal-regras-fiscais = { path = "crates/cardeal-regras-fiscais" }
 cardeal-analytics = { path = "crates/cardeal-analytics" }
 cardeal-server    = { path = "crates/cardeal-server" }
 cardeal-testkit   = { path = "crates/cardeal-testkit" }

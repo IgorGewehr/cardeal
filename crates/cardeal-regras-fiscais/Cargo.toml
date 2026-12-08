@@ -1,0 +1,17 @@
+[package]
+name         = "cardeal-regras-fiscais"
+description  = "O motor fiscal por operações: operações, regras por tributo (a mais específica vence), a biblioteca padrão e a trilha de decisão. Domínio puro, sem I/O."
+version.workspace      = true
+edition.workspace      = true
+rust-version.workspace = true
+license.workspace      = true
+authors.workspace      = true
+repository.workspace   = true
+
+[dependencies]
+cardeal-kernel.workspace = true
+serde.workspace          = true
+blake3.workspace         = true
+
+[dev-dependencies]
+proptest.workspace = true
