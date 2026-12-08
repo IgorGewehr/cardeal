@@ -65,7 +65,7 @@ Atalhos:
 
 ```bash
 # 1. Instale a toolchain (uma vez)
-winget install Rustlang.Rustup        # Windows
+winget install Rustlang.Rustup        # Windows (o rustup pede as ferramentas C++ do Visual Studio: aceite)
 # ou: curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 
 # 2. Compile o workspace
@@ -76,7 +76,8 @@ cargo run -p cardeal-server
 cargo run -p cardeal-desktop
 ```
 
-Tarefas auxiliares vivem em `cargo xtask --help` (migrações, seed, benchmarks, teste de queda de energia).
+Tarefas auxiliares vivem em `cargo xtask --help` (verificar a UI, empacotar o .rpm e o instalador do
+Windows, cliente web). Numa máquina com pouca memória (8 GB), compile com `CARGO_BUILD_JOBS=2`.
 
 ## Licença
 
