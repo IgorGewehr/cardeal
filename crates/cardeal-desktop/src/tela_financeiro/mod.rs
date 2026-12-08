@@ -1041,6 +1041,7 @@ impl Dlg {
             renegociar: FormRenegociar::default(),
             ajuste: FormAjuste {
                 abrir: secao,
+                so_ajuste: secao.is_some(),
                 ..FormAjuste::default()
             },
         }

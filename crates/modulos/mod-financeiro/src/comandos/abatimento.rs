@@ -163,7 +163,7 @@ pub fn abater_titulo_da_origem_comum(
 /// receber: D contrapartida / C Clientes a receber), a baixa sem dinheiro e o evento.
 #[cfg(feature = "sqlite")]
 #[allow(clippy::too_many_arguments)]
-fn abater_parcela(
+pub(super) fn abater_parcela(
     p: &mut crate::titulo::Parcela,
     x: Dinheiro,
     saldo: Dinheiro,

@@ -68,7 +68,9 @@ impl Comando for EditarTitulo {
                 parcela.estado,
             )));
         }
-        if !self.valor.e_positivo() {
+        let do_financeiro = super::ajustar_titulo::e_do_financeiro(&titulo.origem_modulo);
+        // Zero só na conta de outra origem: dispensar o que falta é abater o saldo todo.
+        if self.valor.e_negativo() || (do_financeiro && !self.valor.e_positivo()) {
             return Err(Erro::de_dominio(&ErroFinanceiro::ValorInvalido));
         }
         let observacao = self
@@ -78,10 +80,36 @@ impl Comando for EditarTitulo {
         let mexe_no_razao = self.valor != parcela.valor
             || self.contraparte != titulo.contraparte
             || self.categoria != titulo.categoria;
-        if mexe_no_razao {
-            if !super::ajustar_titulo::e_do_financeiro(&titulo.origem_modulo) {
+        // Conta de outra origem (OS, venda, compra): o lançamento é da origem (o da OS junta
+        // receita e custo das peças) e não se refaz aqui. O valor só **diminui** — o acordo com
+        // o cliente, o desconto do fornecedor —, e a diferença vira um abatimento: uma baixa
+        // sem dinheiro em Descontos concedidos (a receber) ou Outras receitas (a pagar), como
+        // a devolução faz. Fica no histórico da parcela e se estorna como qualquer baixa.
+        let abatimento = if !do_financeiro && self.valor != parcela.valor {
+            if self.contraparte != titulo.contraparte || self.categoria != titulo.categoria {
                 return Err(Erro::de_dominio(&ErroFinanceiro::TituloDeOutraOrigem(
-                    "de outro módulo: aqui só o vencimento e a descrição mudam",
+                    "de outro módulo: aqui mudam o valor (para menos), o vencimento e a descrição",
+                )));
+            }
+            if self.valor > parcela.valor {
+                return Err(Erro::de_dominio(&ErroFinanceiro::TituloDeOutraOrigem(
+                    "de outro módulo: para cobrar mais, mude na origem (a OS, a venda, a nota)",
+                )));
+            }
+            if self.valor < parcela.valor_baixado {
+                return Err(Erro::de_dominio(&ErroFinanceiro::TituloComMovimento(
+                    "o valor novo é menor que o já recebido ou pago (estorne a baixa antes)",
+                )));
+            }
+            Some(parcela.valor - self.valor)
+        } else {
+            None
+        };
+        let mexe_no_razao = mexe_no_razao && abatimento.is_none();
+        if mexe_no_razao {
+            if !do_financeiro {
+                return Err(Erro::de_dominio(&ErroFinanceiro::TituloDeOutraOrigem(
+                    "de outro módulo: aqui mudam o valor (para menos), o vencimento e a descrição",
                 )));
             }
             let parcelas = RepositorioFinanceiro::novo(uow).parcelas_do_titulo(titulo.id)?;
@@ -118,9 +146,52 @@ impl Comando for EditarTitulo {
                 uow,
             )?;
         }
+        if let Some(x) = abatimento {
+            abater_diferenca(&titulo, self.parcela, x, ctx, uow)?;
+        }
         titulo.versao = titulo.versao.proxima();
         RepositorioFinanceiro::novo(uow).atualizar_dados_do_titulo(&titulo)
     }
+}
+
+/// Abate `x` da parcela de uma conta de outra origem (o valor combinado a menos).
+#[cfg(feature = "sqlite")]
+fn abater_diferenca(
+    titulo: &crate::titulo::Titulo,
+    parcela: Id,
+    x: Dinheiro,
+    ctx: &Ctx,
+    uow: &mut UnidadeDeTrabalho,
+) -> Resultado<()> {
+    use cardeal_ledger::{Contas, PapelConta, RepositorioRazao};
+
+    // Relê: o vencimento pode ter acabado de mudar.
+    let mut p = RepositorioFinanceiro::novo(uow)
+        .buscar_parcela(parcela)?
+        .ok_or_else(|| Erro::nao_encontrado("parcela"))?;
+    let saldo = p.valor - p.valor_baixado;
+    let contas = {
+        let repo = RepositorioRazao::novo(uow);
+        let contas = Contas::nova(&repo, ctx.empresa);
+        let (divida, contrapartida) = match titulo.especie {
+            EspecieTitulo::Receber => (
+                PapelConta::ClientesAReceber,
+                PapelConta::DescontosConcedidos,
+            ),
+            EspecieTitulo::Pagar => (PapelConta::Fornecedores, PapelConta::OutrasReceitas),
+        };
+        (
+            contas.papel(divida).map_err(|e| Erro::de_dominio(&e))?,
+            contas
+                .papel(contrapartida)
+                .map_err(|e| Erro::de_dominio(&e))?,
+        )
+    };
+    let historico = match titulo.especie {
+        EspecieTitulo::Receber => "Desconto combinado com o cliente",
+        EspecieTitulo::Pagar => "Desconto combinado com o fornecedor",
+    };
+    super::abatimento::abater_parcela(&mut p, x, saldo, titulo, contas, historico, ctx, uow)
 }
 
 /// Estorna o lançamento de cada parcela viva e lança de novo com os dados novos, nas contas do

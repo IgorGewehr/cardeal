@@ -25,9 +25,13 @@ pub(super) struct FormAjuste {
     pub(super) confirmar_cancelamento: bool,
     /// `true` = a confirmação da exclusão está aberta.
     pub(super) confirmar_exclusao: bool,
+    /// `true` = a confirmação do desfaturamento da OS (a exclusão da conta da OS) está aberta.
+    pub(super) confirmar_desfaturar: bool,
     /// A seção a abrir no primeiro quadro — quem veio pelo "Editar"/"Excluir" da linha da
     /// lista cai direto nela. Consumido ao desenhar: depois, o usuário abre e fecha.
     pub(super) abrir: Option<SecaoAjuste>,
+    /// Aberto pelo "Editar" da linha: o diálogo mostra só editar e excluir (sem a baixa).
+    pub(super) so_ajuste: bool,
 }
 
 /// As seções do diálogo da parcela que a lista abre direto.
@@ -78,9 +82,17 @@ impl FormAjuste {
 
 /// O valor e a categoria mexem no Razão: só na conta do financeiro, sem nenhuma baixa.
 fn edita_valores(p: &ItemTituloEmAberto) -> bool {
+    do_financeiro(p) && p.estado == EstadoParcela::Aberta && !p.valor_baixado.e_positivo()
+}
+
+/// A conta lançada pelo próprio financeiro (as outras se desfazem pela origem).
+fn do_financeiro(p: &ItemTituloEmAberto) -> bool {
     ORIGENS_DO_FINANCEIRO.contains(&p.origem_modulo.as_str())
-        && p.estado == EstadoParcela::Aberta
-        && !p.valor_baixado.e_positivo()
+}
+
+/// A conta de outra origem (OS, venda, compra) só diminui de valor: a diferença vira desconto.
+fn abate_valor(p: &ItemTituloEmAberto) -> bool {
+    !do_financeiro(p) && p.estado.aceita_baixa()
 }
 
 /// De onde veio a conta, para dizer onde desfazê-la.
@@ -90,6 +102,18 @@ fn origem_por_extenso(origem: &str) -> &'static str {
         "vendas" => "de uma venda (desfaça pela devolução da venda)",
         "pdv" => "do PDV (desfaça pelo estorno da venda, F11)",
         "os" | "os_peca" => "de uma ordem de serviço (desfaça pelo desfaturamento da OS)",
+        "financeiro" => "de uma renegociação",
+        _ => "de outro módulo",
+    }
+}
+
+/// De onde veio a conta, sem o "desfaça por…".
+fn origem_curta(origem: &str) -> &'static str {
+    match origem {
+        "compras" => "de uma nota de compra",
+        "vendas" => "de uma venda",
+        "pdv" => "do PDV",
+        "os" | "os_peca" => "de uma ordem de serviço",
         "financeiro" => "de uma renegociação",
         _ => "de outro módulo",
     }
@@ -115,7 +139,7 @@ pub(super) fn secoes_ajuste(
                     c[0].add(
                         Campo::novo("Vencimento", &mut form.vencimento).mascara(Mascara::Data),
                     );
-                    if valores {
+                    if valores || abate_valor(p) {
                         c[1].add(Campo::novo("Valor desta parcela", &mut form.valor));
                     } else {
                         cardeal_ui::molecules::Dado::novo(
@@ -148,7 +172,14 @@ pub(super) fn secoes_ajuste(
                     ui.add_space(Espaco::E8);
                     ui.add(
                     Rotulo::apoio(
-                        if ORIGENS_DO_FINANCEIRO.contains(&p.origem_modulo.as_str()) {
+                        if abate_valor(p) {
+                            format!(
+                                "Esta conta veio {}. O valor aqui só diminui (o que foi combinado): \
+                                 a diferença entra como desconto concedido e aparece no histórico \
+                                 abaixo, onde também se estorna.",
+                                origem_curta(&p.origem_modulo)
+                            )
+                        } else if do_financeiro(p) {
                             "O valor e a categoria só mudam enquanto a conta não tem pagamento nem \
                          recebimento — estorne a baixa no histórico abaixo para mudá-los."
                                 .to_owned()
@@ -177,9 +208,24 @@ pub(super) fn secoes_ajuste(
         return;
     }
     ui.add_space(Espaco::E16);
-    SecaoExpansivel::nova("Cancelar esta conta")
+    SecaoExpansivel::nova("Excluir esta conta")
         .forcar_aberta(abrir == Some(SecaoAjuste::Cancelar))
         .mostrar(ui, |ui| {
+            if p.origem_modulo == "os" && p.origem_id.is_some() {
+                ui.add(
+                    Rotulo::interface(
+                        "Esta conta veio de uma ordem de serviço. Excluí-la é desfaturar a OS: \
+                         os recebimentos são estornados, a receita e o custo das peças voltam e \
+                         a OS fica como Concluída, pronta para faturar de novo.",
+                    )
+                    .quebravel(),
+                );
+                ui.add_space(Espaco::E8);
+                if ui.add(Botao::destrutivo("Desfaturar a OS")).clicked() {
+                    form.confirmar_desfaturar = true;
+                }
+                return;
+            }
             if !ORIGENS_DO_FINANCEIRO.contains(&p.origem_modulo.as_str()) {
                 ui.add(
                     Rotulo::interface(format!(
@@ -253,6 +299,10 @@ pub(super) fn confirmar_ajustes(
         confirmar_exclusao(ctx, motor, sessao, estado, p);
         return;
     }
+    if ajuste.confirmar_desfaturar {
+        confirmar_desfaturar(ctx, motor, sessao, estado, p);
+        return;
+    }
     if !ajuste.confirmar_cancelamento {
         return;
     }
@@ -324,7 +374,7 @@ fn confirmar_edicao(
         );
         return;
     };
-    let (valor, categoria) = if edita_valores(p) {
+    let (valor, categoria) = if edita_valores(p) || abate_valor(p) {
         let Ok(valor) = ajuste.valor.trim().parse::<Dinheiro>() else {
             notificar(
                 ctx,
@@ -332,7 +382,11 @@ fn confirmar_edicao(
             );
             return;
         };
-        (valor, ajuste.categoria)
+        if abate_valor(p) {
+            (valor, p.categoria)
+        } else {
+            (valor, ajuste.categoria)
+        }
     } else {
         (p.valor_original, p.categoria)
     };
@@ -352,7 +406,16 @@ fn confirmar_edicao(
         Ok(()) => {
             estado.dlg = Dlg::Fechado;
             estado.carregar(motor, sessao);
-            notificar(ctx, Notificacao::sucesso("Conta atualizada"));
+            let texto = if abate_valor(p) && valor < p.valor_original {
+                format!(
+                    "Conta atualizada: {} de desconto, ficam {} em aberto",
+                    (p.valor_original - valor).formatar_com_simbolo(),
+                    (valor - p.valor_baixado).formatar_com_simbolo()
+                )
+            } else {
+                "Conta atualizada".to_owned()
+            };
+            notificar(ctx, Notificacao::sucesso(texto));
         }
         Err(e) => notificar(ctx, Notificacao::erro(e.mensagem)),
     }
@@ -399,6 +462,46 @@ fn confirmar_exclusao(
     if resposta.fechar || resposta.confirmado {
         if let Dlg::Baixar { ajuste, .. } = &mut estado.dlg {
             ajuste.confirmar_exclusao = false;
+        }
+    }
+}
+
+/// Pede confirmação e desfatura a OS de onde a conta veio (a exclusão da conta da OS).
+fn confirmar_desfaturar(
+    ctx: &egui::Context,
+    motor: &Motor,
+    sessao: &Sessao,
+    estado: &mut EstadoTelaFinanceiro,
+    p: &ItemTituloEmAberto,
+) {
+    let resposta = cardeal_ui::organisms::dialogo_confirmacao(
+        ctx,
+        "Desfaturar a OS",
+        "Os recebimentos desta conta são estornados, a conta é cancelada e a OS volta para \
+         Concluída. Para cobrar de novo, fature a OS outra vez.",
+        "Desfaturar",
+    );
+    if resposta.confirmado {
+        if let Some(os) = p.origem_id {
+            let r: Result<mod_os::OrdemServicoDesfaturada, _> = motor.executar(
+                sessao,
+                "os.desfaturar_ordem_servico.v1",
+                &mod_os::DesfaturarOrdemServico { ordem_servico: os },
+            );
+            match r {
+                Ok(_) => {
+                    estado.dlg = Dlg::Fechado;
+                    estado.carregar(motor, sessao);
+                    notificar(ctx, Notificacao::sucesso("OS desfaturada e conta excluída"));
+                    return;
+                }
+                Err(e) => notificar(ctx, Notificacao::erro(e.mensagem)),
+            }
+        }
+    }
+    if resposta.fechar || resposta.confirmado {
+        if let Dlg::Baixar { ajuste, .. } = &mut estado.dlg {
+            ajuste.confirmar_desfaturar = false;
         }
     }
 }

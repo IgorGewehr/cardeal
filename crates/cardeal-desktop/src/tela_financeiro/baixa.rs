@@ -18,7 +18,9 @@ pub(super) fn dialogo_baixar(
     let nome = estado.nome_contraparte(&p.contraparte);
     // Parcela em aberto: o diálogo dá baixa. Quitada: é uma consulta — histórico das baixas e
     // o estorno de uma lançada errada; sem formulário nem "Confirmar baixa".
-    let aceita_baixa = p.estado.aceita_baixa();
+    let so_ajuste = matches!(&estado.dlg, Dlg::Baixar { ajuste, .. } if ajuste.so_ajuste);
+    // Pelo "Editar" da linha: o diálogo é de editar/excluir, sem o formulário de baixa.
+    let aceita_baixa = p.estado.aceita_baixa() && !so_ajuste;
 
     // Carrega o histórico de baixas uma vez por abertura do diálogo — não a cada frame
     // (mesmo padrão de `tela_estoque.rs::dialogo_ver` para os movimentos de rastreabilidade).
@@ -59,146 +61,149 @@ pub(super) fn dialogo_baixar(
     let origem = estado.etiqueta_origem(&p);
     let margem = estado.margem_da_os(motor, sessao, &p);
 
-    let fechar = Dialogo::nova(format!("Parcela {} · {}", p.numero, nome))
-        .largura(560.0)
-        .mostrar(
-            ctx,
-            estado,
-            |ui, estado| {
-                ui.columns(2, |c| {
-                    dado(&mut c[0], "Vencimento", &p.vencimento.to_string());
-                    dado(
-                        &mut c[1],
-                        "Valor original",
-                        &p.valor_original.formatar_com_simbolo(),
-                    );
-                });
-                ui.columns(2, |c| {
-                    dado(
-                        &mut c[0],
-                        "Já baixado",
-                        &p.valor_baixado.formatar_com_simbolo(),
-                    );
-                    dado(&mut c[1], "Saldo", &p.saldo().formatar_com_simbolo());
-                });
+    let titulo_dialogo = if so_ajuste {
+        format!("Editar conta · {nome}")
+    } else {
+        format!("Parcela {} · {}", p.numero, nome)
+    };
+    let fechar = Dialogo::nova(titulo_dialogo).largura(560.0).mostrar(
+        ctx,
+        estado,
+        |ui, estado| {
+            ui.columns(2, |c| {
+                dado(&mut c[0], "Vencimento", &p.vencimento.to_string());
+                dado(
+                    &mut c[1],
+                    "Valor original",
+                    &p.valor_original.formatar_com_simbolo(),
+                );
+            });
+            ui.columns(2, |c| {
+                dado(
+                    &mut c[0],
+                    "Já baixado",
+                    &p.valor_baixado.formatar_com_simbolo(),
+                );
+                dado(&mut c[1], "Saldo", &p.saldo().formatar_com_simbolo());
+            });
+            ui.add_space(Espaco::E8);
+            ui.horizontal(|ui| {
+                ui.add(Rotulo::campo("Origem"));
+                ui.add(origem);
+                if let Some(d) = &p.descricao {
+                    ui.add(Rotulo::interface(d.clone()).cor(ui.cores().texto_medio));
+                }
+            });
+            if let Some(m) = margem {
                 ui.add_space(Espaco::E8);
-                ui.horizontal(|ui| {
-                    ui.add(Rotulo::campo("Origem"));
-                    ui.add(origem);
-                    if let Some(d) = &p.descricao {
-                        ui.add(Rotulo::interface(d.clone()).cor(ui.cores().texto_medio));
-                    }
-                });
-                if let Some(m) = margem {
-                    ui.add_space(Espaco::E8);
-                    painel_margem_os(ui, &m);
-                }
-                ui.add_space(Espaco::E16);
-                ui.add(Divisor::novo());
-                ui.add_space(Espaco::E12);
-                if aceita_baixa {
-                    ui.add(Rotulo::titulo_secao("Dar baixa"));
-                    ui.add_space(Espaco::E8);
-                    let a_receber = estado.aba.a_receber();
-                    let Dlg::Baixar {
-                        valor,
-                        data,
-                        pagamento,
-                        situacao,
-                        ..
-                    } = &mut estado.dlg
-                    else {
-                        return;
-                    };
-                    let rotulo_valor = if a_receber {
-                        "Valor recebido"
-                    } else {
-                        "Valor pago"
-                    };
-                    ui.columns(2, |c| {
-                        c[0].add(Campo::novo(rotulo_valor, valor));
-                        c[1].add(Campo::novo("Data", data).mascara(Mascara::Data));
-                    });
-                    if let Some((_, Some(s))) = situacao {
-                        if let Some(texto) = composicao_do_devido(s) {
-                            ui.add_space(Espaco::E4);
-                            ui.add(Rotulo::campo(texto).cor(ui.cores().atencao));
-                        }
-                    }
-                    ui.add_space(Espaco::E12);
-                    pagamento.mostrar(
-                        ui,
-                        motor,
-                        sessao,
-                        "baixa-parcela",
-                        crate::pagamento::Prazo::Nenhum,
-                    );
-                } else {
-                    ui.add(Etiqueta::positiva("Quitada"));
-                    ui.add_space(Espaco::E4);
-                    ui.add(
-                        Rotulo::interface(
-                            "Esta parcela já foi quitada. Se uma baixa foi lançada por engano, \
-                             estorne-a no histórico abaixo.",
-                        )
-                        .quebravel()
-                        .cor(ui.cores().texto_medio),
-                    );
-                }
-
-                if aceita_baixa && estado.aba.a_receber() {
-                    if let Dlg::Baixar { renegociar, .. } = &mut estado.dlg {
-                        secao_renegociar(ui, renegociar, p.saldo());
-                    }
-                }
-                if let Dlg::Baixar { ajuste, .. } = &mut estado.dlg {
-                    secoes_ajuste(ui, sessao, ajuste, &estado.categorias, &p);
-                }
-
-                let Dlg::Baixar { baixas, .. } = &estado.dlg else {
+                painel_margem_os(ui, &m);
+            }
+            ui.add_space(Espaco::E16);
+            ui.add(Divisor::novo());
+            ui.add_space(Espaco::E12);
+            if aceita_baixa {
+                ui.add(Rotulo::titulo_secao("Dar baixa"));
+                ui.add_space(Espaco::E8);
+                let a_receber = estado.aba.a_receber();
+                let Dlg::Baixar {
+                    valor,
+                    data,
+                    pagamento,
+                    situacao,
+                    ..
+                } = &mut estado.dlg
+                else {
                     return;
                 };
-                if !baixas.is_empty() {
-                    ui.add_space(Espaco::E16);
-                    let titulo = format!("Baixas anteriores ({})", baixas.len());
-                    let baixas = baixas.clone();
-                    let mut estornar_clicada = None;
-                    SecaoExpansivel::nova(titulo)
-                        .aberta_por_padrao(true)
-                        .mostrar(ui, |ui| {
-                            for b in &baixas {
-                                if let Some(id) = baixa_historico(ui, b) {
-                                    estornar_clicada = Some(id);
-                                }
-                            }
-                            ui.add_space(Espaco::E8);
-                            let Dlg::Baixar { motivo_estorno, .. } = &mut estado.dlg else {
-                                return;
-                            };
-                            ui.add(
-                                Campo::novo("Motivo do estorno", motivo_estorno)
-                                    .marcador("obrigatório para estornar uma baixa acima"),
-                            );
-                        });
-                    if let Some(baixa_id) = estornar_clicada {
-                        estornar(ui.ctx(), motor, sessao, estado, baixa_id);
+                let rotulo_valor = if a_receber {
+                    "Valor recebido"
+                } else {
+                    "Valor pago"
+                };
+                ui.columns(2, |c| {
+                    c[0].add(Campo::novo(rotulo_valor, valor));
+                    c[1].add(Campo::novo("Data", data).mascara(Mascara::Data));
+                });
+                if let Some((_, Some(s))) = situacao {
+                    if let Some(texto) = composicao_do_devido(s) {
+                        ui.add_space(Espaco::E4);
+                        ui.add(Rotulo::campo(texto).cor(ui.cores().atencao));
                     }
                 }
-            },
-            |ui, estado| {
-                let (rotulo, tom) = if estado.aba.a_receber() {
-                    ("Confirmar recebimento", Tom::Positivo)
-                } else {
-                    ("Confirmar pagamento", Tom::Negativo)
-                };
-                if aceita_baixa && ui.add(Botao::primario(rotulo).tom(tom)).clicked() {
-                    baixar(ui.ctx(), motor, sessao, estado, &p);
+                ui.add_space(Espaco::E12);
+                pagamento.mostrar(
+                    ui,
+                    motor,
+                    sessao,
+                    "baixa-parcela",
+                    crate::pagamento::Prazo::Nenhum,
+                );
+            } else if !so_ajuste {
+                ui.add(Etiqueta::positiva("Quitada"));
+                ui.add_space(Espaco::E4);
+                ui.add(
+                    Rotulo::interface(
+                        "Esta parcela já foi quitada. Se uma baixa foi lançada por engano, \
+                             estorne-a no histórico abaixo.",
+                    )
+                    .quebravel()
+                    .cor(ui.cores().texto_medio),
+                );
+            }
+
+            if aceita_baixa && estado.aba.a_receber() {
+                if let Dlg::Baixar { renegociar, .. } = &mut estado.dlg {
+                    secao_renegociar(ui, renegociar, p.saldo());
                 }
-                if ui.add(Botao::secundario("Fechar")).clicked() {
-                    estado.dlg = Dlg::Fechado;
+            }
+            if let Dlg::Baixar { ajuste, .. } = &mut estado.dlg {
+                secoes_ajuste(ui, sessao, ajuste, &estado.categorias, &p);
+            }
+
+            let Dlg::Baixar { baixas, .. } = &estado.dlg else {
+                return;
+            };
+            if !baixas.is_empty() {
+                ui.add_space(Espaco::E16);
+                let titulo = format!("Baixas anteriores ({})", baixas.len());
+                let baixas = baixas.clone();
+                let mut estornar_clicada = None;
+                SecaoExpansivel::nova(titulo)
+                    .aberta_por_padrao(true)
+                    .mostrar(ui, |ui| {
+                        for b in &baixas {
+                            if let Some(id) = baixa_historico(ui, b) {
+                                estornar_clicada = Some(id);
+                            }
+                        }
+                        ui.add_space(Espaco::E8);
+                        let Dlg::Baixar { motivo_estorno, .. } = &mut estado.dlg else {
+                            return;
+                        };
+                        ui.add(
+                            Campo::novo("Motivo do estorno", motivo_estorno)
+                                .marcador("obrigatório para estornar uma baixa acima"),
+                        );
+                    });
+                if let Some(baixa_id) = estornar_clicada {
+                    estornar(ui.ctx(), motor, sessao, estado, baixa_id);
                 }
-            },
-        );
+            }
+        },
+        |ui, estado| {
+            let (rotulo, tom) = if estado.aba.a_receber() {
+                ("Confirmar recebimento", Tom::Positivo)
+            } else {
+                ("Confirmar pagamento", Tom::Negativo)
+            };
+            if aceita_baixa && ui.add(Botao::primario(rotulo).tom(tom)).clicked() {
+                baixar(ui.ctx(), motor, sessao, estado, &p);
+            }
+            if ui.add(Botao::secundario("Fechar")).clicked() {
+                estado.dlg = Dlg::Fechado;
+            }
+        },
+    );
     confirmar_renegociacao(ctx, motor, sessao, estado, p.titulo);
     confirmar_ajustes(ctx, motor, sessao, estado, &p);
     if fechar {
@@ -233,7 +238,13 @@ pub(super) fn baixa_historico(ui: &mut egui::Ui, b: &ItemBaixa) -> Option<Id> {
                         b.data.formatar_curta(),
                         b.valor_recebido.formatar_com_simbolo()
                     )));
-                    if (b.juros + b.multa + b.desconto).e_positivo() {
+                    if b.valor_recebido.e_zero() && b.principal.e_positivo() {
+                        // O abatimento (desconto combinado, devolução): baixa sem dinheiro.
+                        ui.add(Rotulo::campo(format!(
+                            "abatimento de {} (sem dinheiro)",
+                            b.principal.formatar_com_simbolo()
+                        )));
+                    } else if (b.juros + b.multa + b.desconto).e_positivo() {
                         ui.add(Rotulo::campo(format!(
                             "principal {} · juros {} · multa {} · desconto {}",
                             b.principal.formatar_com_simbolo(),

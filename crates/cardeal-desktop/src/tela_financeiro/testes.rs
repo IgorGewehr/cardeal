@@ -2488,3 +2488,150 @@ fn acoes_da_linha_abrem_a_secao_do_dialogo() {
         assert_eq!(ajuste.abrir, None, "abre a seção uma vez só");
     }
 }
+
+/// A conta que veio da OS muda de valor para menos (o acordo com o cliente): a diferença vira
+/// abatimento (baixa sem dinheiro), o saldo fica no combinado, e desfaturar a OS desfaz tudo.
+#[test]
+fn conta_da_os_baixa_de_valor_por_abatimento_e_desfaturar_desfaz() {
+    use mod_os::{
+        AbrirOrdemServico, FaturarOrdemServico, ItemOrcamentoNovo, MontarOrcamentoOs,
+        OrdemServicoAberta, OrdemServicoFaturada,
+    };
+    let t = motor_de_teste();
+    let cliente: mod_clientes::PessoaCadastrada = t
+        .motor
+        .executar(
+            &t.sessao,
+            "clientes.criar_pessoa.v1",
+            &CriarPessoa {
+                tipo: TipoPessoa::Juridica,
+                nome: "Ecora".to_owned(),
+                nome_fantasia: None,
+                papel_inicial: Papel::Cliente,
+                documento_tipo: None,
+                documento_numero: None,
+                data_nascimento: None,
+                endereco: None,
+                contato: None,
+            },
+        )
+        .expect("cliente");
+    let os: OrdemServicoAberta = t
+        .motor
+        .executar(
+            &t.sessao,
+            "os.abrir_ordem_servico.v1",
+            &AbrirOrdemServico {
+                cliente: cliente.pessoa,
+                equipamento: "Servidor".to_owned(),
+                defeito_relatado: "Manutenção".to_owned(),
+                tecnico_responsavel: t.sessao.usuario(),
+                garantia_dias: 90,
+                ficha: mod_os::FichaEntrada::default(),
+            },
+        )
+        .expect("OS");
+    let _: Id = t
+        .motor
+        .executar(
+            &t.sessao,
+            "os.montar_orcamento.v1",
+            &MontarOrcamentoOs {
+                ordem_servico: os.ordem_servico,
+                item: ItemOrcamentoNovo::MaoDeObra {
+                    descricao: "Manutenção".to_owned(),
+                    valor: Dinheiro::reais(600),
+                    tecnico: t.sessao.usuario(),
+                    horas: None,
+                },
+            },
+        )
+        .expect("mão de obra");
+    let hoje = Data::hoje(Fuso::BRASILIA);
+    let _: OrdemServicoFaturada = t
+        .motor
+        .executar(
+            &t.sessao,
+            "os.faturar_ordem_servico.v1",
+            &FaturarOrdemServico {
+                ordem_servico: os.ordem_servico,
+                parcelas: 1,
+                primeiro_vencimento: hoje,
+                intervalo_dias: 0,
+                pago_no_ato: None,
+            },
+        )
+        .expect("faturar");
+    let em_aberto = || -> Vec<ItemTituloEmAberto> {
+        t.motor
+            .consultar(
+                &t.sessao,
+                "financeiro.titulos_a_receber_em_aberto.v1",
+                &TitulosAReceberEmAberto,
+            )
+            .expect("em aberto")
+    };
+    let p = em_aberto()
+        .into_iter()
+        .find(|p| p.origem_modulo == "os")
+        .expect("parcela da OS");
+
+    // Cobrar mais pela conta da OS não: isso se muda na OS.
+    let mais: Result<(), _> = t.motor.executar(
+        &t.sessao,
+        "financeiro.editar_titulo.v1",
+        &mod_financeiro::EditarTitulo {
+            parcela: p.parcela,
+            vencimento: p.vencimento,
+            valor: Dinheiro::reais(700),
+            contraparte: p.contraparte,
+            categoria: p.categoria,
+            observacao: None,
+        },
+    );
+    assert!(mais.is_err());
+
+    // 600 → 250: abate 350 e o saldo fica em 250.
+    let _: () = t
+        .motor
+        .executar(
+            &t.sessao,
+            "financeiro.editar_titulo.v1",
+            &mod_financeiro::EditarTitulo {
+                parcela: p.parcela,
+                vencimento: p.vencimento,
+                valor: Dinheiro::reais(250),
+                contraparte: p.contraparte,
+                categoria: p.categoria,
+                observacao: Some("Acordo: 250 este mês".to_owned()),
+            },
+        )
+        .expect("abater pela edição");
+    let depois = em_aberto()
+        .into_iter()
+        .find(|x| x.parcela == p.parcela)
+        .expect("continua em aberto");
+    assert_eq!(depois.saldo(), Dinheiro::reais(250));
+    let baixas: Vec<ItemBaixa> = t
+        .motor
+        .consultar(
+            &t.sessao,
+            "financeiro.baixas_da_parcela.v1",
+            &BaixasDaParcela { parcela: p.parcela },
+        )
+        .expect("baixas");
+    assert_eq!(baixas.len(), 1, "o abatimento aparece no histórico");
+
+    // Desfaturar a OS estorna o abatimento junto e cancela a conta.
+    let _: mod_os::OrdemServicoDesfaturada = t
+        .motor
+        .executar(
+            &t.sessao,
+            "os.desfaturar_ordem_servico.v1",
+            &mod_os::DesfaturarOrdemServico {
+                ordem_servico: os.ordem_servico,
+            },
+        )
+        .expect("desfaturar");
+    assert!(em_aberto().iter().all(|x| x.titulo != p.titulo));
+}

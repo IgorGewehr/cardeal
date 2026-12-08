@@ -226,7 +226,8 @@ pub(super) fn lista(
     // Receber/Pagar à mão em toda parcela em aberto. Some no modo de seleção: ali o clique
     // marca, não abre.
     if !selecionando {
-        colunas.push(ColunaGrade::nova("").largura(104.0));
+        // Receber/Pagar e Editar (editar e excluir a conta).
+        colunas.push(ColunaGrade::nova("").largura(180.0));
     }
     let rotulo_baixa = if a_receber { "Receber" } else { "Pagar" };
     let aprova = sessao.concede(mod_financeiro::aprovacao::PERMISSAO_APROVAR);
@@ -237,6 +238,8 @@ pub(super) fn lista(
         .and_then(|(c, d)| visivel(c).map(|v| (v + desloc, d)));
     let mut marcada_na_caixa = None;
     let mut acao_clicada: Option<usize> = None;
+    let mut ajuste_clicado: Option<(usize, super::ajustes::SecaoAjuste)> = None;
+    let edita = sessao.concede("financeiro.titulo.editar");
     let resposta = Grade::nova(colunas)
         .ordenacao(ordem_visivel)
         .vazio("Nenhuma parcela para essa busca.")
@@ -325,6 +328,16 @@ pub(super) fn lista(
                     {
                         acao_clicada = Some(i);
                     }
+                    // Editar e excluir a conta: o diálogo abre só com isso (sem a baixa).
+                    if p.estado.aceita_baixa()
+                        && edita
+                        && ui
+                            .add(Botao::secundario("Editar").pequeno())
+                            .on_hover_text("Mudar valor, vencimento ou descrição, ou excluir a conta")
+                            .clicked()
+                    {
+                        ajuste_clicado = Some((i, super::ajustes::SecaoAjuste::Editar));
+                    }
                 });
             }
         });
@@ -365,6 +378,10 @@ pub(super) fn lista(
     }
     if let Some(i) = acao_clicada {
         estado.dlg = Dlg::da_parcela(&estado.parcelas[indices[i]], None);
+        return;
+    }
+    if let Some((i, secao)) = ajuste_clicado {
+        estado.dlg = Dlg::da_parcela(&estado.parcelas[indices[i]], Some(secao));
         return;
     }
     if let Some(i) = resposta.linha_clicada {
