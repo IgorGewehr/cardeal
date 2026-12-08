@@ -96,8 +96,9 @@ pub use provedor::ProvedorFiscal;
 pub use provedor::{ambiente_da_empresa, porta_da_empresa, porta_da_empresa_no_ambiente};
 pub use regras::{
     AjustarOperacao, ConjuntoDeRegras, CopiarRegraDeOutraEmpresa, EncerrarRegra, GravarRegraDeCfop,
-    LinhaDaTrilha, OperacoesFiscais, RegraGravada, RegraNaLista, RegrasDaOperacao,
-    RegrasDeOutraEmpresa, SimulacaoCfop, SimularCfop, TrilhaDoDocumento,
+    LinhaDaTrilha, OperacaoDoDocumento, OperacaoNoDocumento, OperacoesFiscais, RegraGravada,
+    RegraNaLista, RegrasDaOperacao, RegrasDeOutraEmpresa, SimulacaoCfop, SimularCfop,
+    TrilhaDoDocumento,
 };
 pub use terminal::{DefinirSerieDoTerminal, SerieDoTerminal, SeriesDosTerminais};
 pub use tipos::{

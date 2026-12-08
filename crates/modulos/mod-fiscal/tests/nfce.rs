@@ -2110,6 +2110,13 @@ fn a_devolucao_de_compra_vira_nfe_que_se_remonta_e_transmite() {
     let antes = trilha(rejeitada.id);
     assert_eq!(antes.len(), 1, "{antes:?}");
     assert_eq!(antes[0].cfop, "5411");
+    let op: Option<mod_fiscal::OperacaoNoDocumento> = m.consultar(
+        "fiscal.operacao_do_documento.v1",
+        &mod_fiscal::OperacaoDoDocumento {
+            documento: rejeitada.id,
+        },
+    );
+    assert_eq!(op.unwrap().rotulo(), "120 — Devolução de compra");
 
     // A empresa troca a regra da biblioteca (interna com ST) por 5949: a remontagem usa a nova
     // e troca a trilha — uma linha por item, não duas.

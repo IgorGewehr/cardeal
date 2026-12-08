@@ -38,29 +38,66 @@ impl SeletorMes {
         self
     }
 
-    /// Desenha na linha atual; devolve o mês escolhido no quadro em que muda.
+    /// Desenha na linha atual; devolve o mês escolhido no quadro em que muda. Numa linha que
+    /// cresce da direita para a esquerda (as ações de `BarraFiltros`), desenha de trás para a
+    /// frente, para ler igual: "‹ Dezembro de 2026 ›".
     pub fn mostrar(self, ui: &mut Ui) -> Option<Competencia> {
+        /// As peças, na ordem de leitura.
+        enum Peca {
+            Rotulo(&'static str),
+            Anterior,
+            Mes,
+            Proximo,
+            Atual(Competencia),
+        }
+        let mut pecas = Vec::with_capacity(5);
+        if let Some(r) = self.rotulo {
+            pecas.push(Peca::Rotulo(r));
+        }
+        pecas.extend([Peca::Anterior, Peca::Mes, Peca::Proximo]);
+        if let Some(atual) = self.atual.filter(|a| *a != self.mes) {
+            pecas.push(Peca::Atual(atual));
+        }
         let mut novo = None;
         ui.horizontal(|ui| {
-            if let Some(r) = self.rotulo {
-                ui.add(Rotulo::sobrelinha(r));
-                ui.add_space(Espaco::E8);
+            if ui.layout().prefer_right_to_left() {
+                pecas.reverse();
             }
-            if ui.add(Botao::secundario("‹").pequeno()).clicked() {
-                novo = Some(self.mes.anterior());
-            }
-            ui.add_space(Espaco::E4);
-            ui.add(Rotulo::titulo_secao(capitalizar(
-                &self.mes.formatar_extenso(),
-            )));
-            ui.add_space(Espaco::E4);
-            if ui.add(Botao::secundario("›").pequeno()).clicked() {
-                novo = Some(self.mes.proxima());
-            }
-            if let Some(atual) = self.atual.filter(|a| *a != self.mes) {
-                ui.add_space(Espaco::E8);
-                if ui.add(Botao::fantasma("Mês atual").pequeno()).clicked() {
-                    novo = Some(atual);
+            let largo = |p: &Peca| matches!(p, Peca::Rotulo(_) | Peca::Atual(_));
+            let mut anterior_largo: Option<bool> = None;
+            for peca in pecas {
+                if let Some(a) = anterior_largo {
+                    ui.add_space(if a || largo(&peca) {
+                        Espaco::E8
+                    } else {
+                        Espaco::E4
+                    });
+                }
+                anterior_largo = Some(largo(&peca));
+                match peca {
+                    Peca::Rotulo(r) => {
+                        ui.add(Rotulo::sobrelinha(r));
+                    }
+                    Peca::Anterior => {
+                        if ui.add(Botao::secundario("‹").pequeno()).clicked() {
+                            novo = Some(self.mes.anterior());
+                        }
+                    }
+                    Peca::Mes => {
+                        ui.add(Rotulo::titulo_secao(capitalizar(
+                            &self.mes.formatar_extenso(),
+                        )));
+                    }
+                    Peca::Proximo => {
+                        if ui.add(Botao::secundario("›").pequeno()).clicked() {
+                            novo = Some(self.mes.proxima());
+                        }
+                    }
+                    Peca::Atual(atual) => {
+                        if ui.add(Botao::fantasma("Mês atual").pequeno()).clicked() {
+                            novo = Some(atual);
+                        }
+                    }
                 }
             }
         });

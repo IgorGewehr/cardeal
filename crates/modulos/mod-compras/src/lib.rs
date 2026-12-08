@@ -95,12 +95,12 @@ pub use cotacao::{
     CancelarCotacao, ComparativoDaCotacao, Cotacao, CotacaoCompleta, Cotacoes, DecidirCotacao,
     EscolhaDaCotacao, EstadoCotacao, ItemDaCotacao, RegistrarPropostaFornecedor, SalvarCotacao,
 };
-#[cfg(feature = "sqlite")]
-pub use devolucao::EmitirNfeDaDevolucao;
 pub use devolucao::{
     valor_devolvido, DevolucaoAoFornecedor, DevolucaoFeita, DevolucoesDaNota, DevolverAoFornecedor,
-    ItemADevolver, ItemDevolvido, MOTIVO_MINIMO_DEVOLUCAO,
+    ItemADevolver, ItemDevolvido, NotaDevolvivel, NotasDevolviveis, MOTIVO_MINIMO_DEVOLUCAO,
 };
+#[cfg(feature = "sqlite")]
+pub use devolucao::{DevolucaoNaLista, DevolucoesDoPeriodo, EmitirNfeDaDevolucao};
 pub use dfe::{
     EstadoNaSefaz, HoraDeBuscarNaSefaz, ImportarDeNovoDaSefaz, NotaNaSefaz, NotasNaSefaz,
     SituacaoDaBusca, TAREFA_BUSCAR_NA_SEFAZ,

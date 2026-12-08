@@ -301,6 +301,30 @@ pub struct LinhaDaTrilha {
     pub explicacao: String,
 }
 
+/// A operação fiscal com que um documento foi montado (`None` nos documentos de antes do motor).
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct OperacaoDoDocumento {
+    /// O documento.
+    pub documento: Id,
+}
+
+/// A operação de um documento, para a tela: "120 — Devolução de compra".
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OperacaoNoDocumento {
+    /// O código (120).
+    pub codigo: u32,
+    /// O nome ("Devolução de compra").
+    pub nome: String,
+}
+
+impl OperacaoNoDocumento {
+    /// "120 — Devolução de compra".
+    #[must_use]
+    pub fn rotulo(&self) -> String {
+        format!("{} — {}", self.codigo, self.nome)
+    }
+}
+
 /// A explicação de uma decisão, para a pessoa.
 #[must_use]
 pub fn explicar_decisao(d: &Decisao, motivo: &str) -> String {
@@ -478,6 +502,20 @@ impl Consulta for TrilhaDoDocumento {
         c: &rusqlite::Connection,
     ) -> cardeal_kernel::Resultado<Vec<LinhaDaTrilha>> {
         sqlite::trilha(c, self.documento)
+    }
+}
+
+impl Consulta for OperacaoDoDocumento {
+    type Saida = Option<OperacaoNoDocumento>;
+    const PERMISSAO: &'static str = "fiscal.ver";
+
+    #[cfg(feature = "sqlite")]
+    fn executar(
+        self,
+        ctx: &cardeal_modkit::Ctx,
+        c: &rusqlite::Connection,
+    ) -> cardeal_kernel::Resultado<Option<OperacaoNoDocumento>> {
+        sqlite::operacao_do_documento(c, ctx.empresa, self.documento)
     }
 }
 

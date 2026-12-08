@@ -605,6 +605,36 @@ pub(crate) fn trilha(c: &Connection, documento: Id) -> Resultado<Vec<LinhaDaTril
     linhas.collect::<rusqlite::Result<Vec<_>>>().map_err(falha)
 }
 
+pub(crate) fn operacao_do_documento(
+    c: &Connection,
+    empresa: Id,
+    documento: Id,
+) -> Resultado<Option<super::OperacaoNoDocumento>> {
+    use rusqlite::OptionalExtension;
+    let op: Option<Vec<u8>> = c
+        .query_row(
+            "SELECT operacao FROM fiscal_documento WHERE id = ?1 AND empresa = ?2",
+            params![
+                documento.em_bytes().as_slice(),
+                empresa.em_bytes().as_slice()
+            ],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(falha)?
+        .flatten();
+    let Some(op) = op.and_then(|b| <[u8; 16]>::try_from(b.as_slice()).ok()) else {
+        return Ok(None);
+    };
+    let conjunto = conjunto_da_empresa(c, empresa)?;
+    Ok(conjunto
+        .operacao_por_id(Id::de_bytes(op))
+        .map(|o| super::OperacaoNoDocumento {
+            codigo: o.codigo,
+            nome: o.nome.clone(),
+        }))
+}
+
 /// Copia a trilha de um documento para outro (a substituta da NFC-e é a mesma nota).
 ///
 /// # Errors

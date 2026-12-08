@@ -176,6 +176,75 @@ impl Comando for EmitirNfeDaDevolucao {
     }
 }
 
+/// As devoluções de um período (pelo dia da devolução, de `de` a `ate` inclusive), da mais nova
+/// para a mais antiga — a aba Devoluções de Compras.
+#[cfg(feature = "sqlite")]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct DevolucoesDoPeriodo {
+    /// O primeiro dia.
+    pub de: Data,
+    /// O último dia.
+    pub ate: Data,
+}
+
+/// Uma devolução na lista: com o fornecedor, a nota e a NF-e de devolução (se já criada).
+#[cfg(feature = "sqlite")]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DevolucaoNaLista {
+    /// A devolução.
+    pub devolucao: DevolucaoAoFornecedor,
+    /// O nome do fornecedor.
+    pub fornecedor_nome: String,
+    /// O número da nota de entrada.
+    pub numero_nota: String,
+    /// A NF-e de devolução.
+    pub nfe: Option<mod_fiscal::DocumentoResumo>,
+}
+
+#[cfg(feature = "sqlite")]
+impl Consulta for DevolucoesDoPeriodo {
+    type Saida = Vec<DevolucaoNaLista>;
+    const PERMISSAO: &'static str = "compras.entrada.ver";
+
+    fn executar(self, ctx: &Ctx, c: &Connection) -> Resultado<Vec<DevolucaoNaLista>> {
+        sqlite::devolucoes_do_periodo(c, ctx.empresa, self.de, self.ate)
+    }
+}
+
+/// As notas confirmadas que ainda têm o que devolver (as devolvidas inteiras ficam de fora),
+/// das mais novas para as mais antigas, até 50; `busca` filtra pelo fornecedor, o número ou a
+/// chave.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NotasDevolviveis {
+    /// O texto da busca (vazio = todas).
+    pub busca: String,
+}
+
+/// Uma nota que se pode devolver.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NotaDevolvivel {
+    /// A nota de entrada.
+    pub nota: Id,
+    /// O nome do fornecedor.
+    pub fornecedor_nome: String,
+    /// O número.
+    pub numero: String,
+    /// A emissão.
+    pub emissao: Data,
+    /// O valor total.
+    pub valor: Dinheiro,
+}
+
+impl Consulta for NotasDevolviveis {
+    type Saida = Vec<NotaDevolvivel>;
+    const PERMISSAO: &'static str = "compras.entrada.ver";
+
+    #[cfg(feature = "sqlite")]
+    fn executar(self, ctx: &Ctx, c: &Connection) -> Resultado<Vec<NotaDevolvivel>> {
+        sqlite::notas_devolviveis(c, ctx.empresa, &self.busca)
+    }
+}
+
 /// A NF-e de devolução a partir da nota, dos itens dela, da devolução e do XML da compra:
 /// os valores e os tributos campo a campo, na proporção do que volta. O que o XML não detalha
 /// (o rateio do frete, do seguro e das outras despesas, ou tudo, na nota lançada à mão) fecha o
@@ -434,6 +503,110 @@ pub(crate) mod sqlite {
             .collect::<rusqlite::Result<Vec<_>>>()
             .map_err(falha)?;
         Ok(Some(d))
+    }
+
+    pub(super) fn devolucoes_do_periodo(
+        c: &Connection,
+        empresa: Id,
+        de: Data,
+        ate: Data,
+    ) -> Resultado<Vec<super::DevolucaoNaLista>> {
+        let mut stmt = c
+            .prepare(
+                "SELECT d.id, n.numero FROM compras_devolucao d
+                 JOIN compras_nota_entrada n ON n.id = d.nota_entrada
+                 WHERE d.empresa = ?1 AND d.data BETWEEN ?2 AND ?3
+                 ORDER BY d.criada_em DESC",
+            )
+            .map_err(falha)?;
+        let linhas = stmt
+            .query_map(
+                params![empresa.em_bytes().as_slice(), de.em_dias(), ate.em_dias()],
+                |r| Ok((id_de(&r.get::<_, Vec<u8>>(0)?), r.get::<_, String>(1)?)),
+            )
+            .map_err(falha)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(falha)?;
+        let mut v = Vec::with_capacity(linhas.len());
+        for (id, numero_nota) in linhas {
+            let Some(devolucao) = devolucao(c, empresa, id)? else {
+                continue;
+            };
+            let nfe = mod_fiscal::devolucao_compra::documento_da_devolucao_comum(c, empresa, id)?;
+            v.push(super::DevolucaoNaLista {
+                devolucao,
+                fornecedor_nome: String::new(),
+                numero_nota,
+                nfe,
+            });
+        }
+        let ids: Vec<Id> = v.iter().map(|d| d.devolucao.fornecedor).collect();
+        let nomes = mod_clientes::nomes_das_pessoas(c, &ids)?;
+        for d in &mut v {
+            d.fornecedor_nome = nomes
+                .get(&d.devolucao.fornecedor)
+                .cloned()
+                .unwrap_or_default();
+        }
+        Ok(v)
+    }
+
+    pub(super) fn notas_devolviveis(
+        c: &Connection,
+        empresa: Id,
+        busca: &str,
+    ) -> Resultado<Vec<super::NotaDevolvivel>> {
+        let mut stmt = c
+            .prepare(
+                "SELECT id, fornecedor, numero, COALESCE(chave_acesso, ''), data_emissao,
+                        valor_total
+                 FROM compras_nota_entrada WHERE empresa = ?1 AND estado = 'Confirmada'
+                 ORDER BY data_emissao DESC, rowid DESC",
+            )
+            .map_err(falha)?;
+        let linhas = stmt
+            .query_map([empresa.em_bytes().as_slice()], |r| {
+                Ok((
+                    id_de(&r.get::<_, Vec<u8>>(0)?),
+                    id_de(&r.get::<_, Vec<u8>>(1)?),
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                    Data::de_dias(r.get(4)?),
+                    Dinheiro::centavos(r.get(5)?),
+                ))
+            })
+            .map_err(falha)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(falha)?;
+        let ids: Vec<Id> = linhas.iter().map(|l| l.1).collect();
+        let nomes = mod_clientes::nomes_das_pessoas(c, &ids)?;
+        let termo = cardeal_kernel::texto::sem_acentos(busca.trim()).to_lowercase();
+        Ok(linhas
+            .into_iter()
+            .map(|(nota, fornecedor, numero, chave, emissao, valor)| {
+                let nome = nomes.get(&fornecedor).cloned().unwrap_or_default();
+                (
+                    chave,
+                    super::NotaDevolvivel {
+                        nota,
+                        fornecedor_nome: nome,
+                        numero,
+                        emissao,
+                        valor,
+                    },
+                )
+            })
+            .filter(|(chave, n)| {
+                termo.is_empty()
+                    || cardeal_kernel::texto::sem_acentos(&n.fornecedor_nome)
+                        .to_lowercase()
+                        .contains(&termo)
+                    || n.numero.contains(&termo)
+                    || chave.contains(&termo)
+            })
+            .map(|(_, n)| n)
+            .take(50)
+            .collect())
     }
 
     /// Os itens validados: (item, quantidade, valor), na ordem da nota.

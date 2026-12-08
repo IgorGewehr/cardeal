@@ -285,6 +285,20 @@ pub fn emitir_nfe_de_devolucao_comum(
     sqlite::emitir(devolucao, fornecedor, dados, ctx, uow)
 }
 
+/// A NF-e da devolução `devolucao`, se já foi criada — para a lista de devoluções do compras
+/// (sem ler a tabela do fiscal de lá).
+///
+/// # Errors
+/// Os do SQLite.
+#[cfg(feature = "sqlite")]
+pub fn documento_da_devolucao_comum(
+    c: &rusqlite::Connection,
+    empresa: Id,
+    devolucao: Id,
+) -> cardeal_kernel::Resultado<Option<crate::DocumentoResumo>> {
+    crate::sql_documento::documento_da_origem(c, empresa, ORIGEM_DEVOLUCAO_COMPRA, devolucao)
+}
+
 /// A NF-e de uma devolução de compra, se já foi criada.
 #[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
 pub struct DocumentoDaDevolucao {
@@ -337,7 +351,15 @@ pub(crate) mod sqlite {
         crate::regras::Trilha,
     )> {
         let motor = crate::regras::MotorDaNota::da_sessao(c, ctx)?;
-        let mut trilha = crate::regras::Trilha::default();
+        // A nota é da operação de devolução mesmo quando falta o certificado ou um cadastro:
+        // a rejeitada já diz a operação (a desativada fica sem, e o motivo diz por quê).
+        let mut trilha = crate::regras::Trilha {
+            operacao: motor
+                .operacao(cardeal_regras_fiscais::biblioteca::chave::DEVOLUCAO_COMPRA)
+                .ok()
+                .map(|o| o.id),
+            ..crate::regras::Trilha::default()
+        };
         let mut problemas = Vec::new();
         if crate::sql::certificado(c, ctx.empresa)?.is_none() {
             problemas.push(

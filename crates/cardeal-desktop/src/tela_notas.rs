@@ -187,6 +187,20 @@ impl EstadoNotas {
         }
     }
 
+    /// Abre um documento no detalhe (vindo de outra tela): todas as notas, o documento aberto.
+    pub fn abrir_documento(&mut self, motor: &Motor, sessao: &Sessao, documento: Id) {
+        self.tipo = TipoDeNota::Mercadoria;
+        self.filtro = Filtro::Todas;
+        self.carregar(motor, sessao);
+        self.detalhe = motor
+            .consultar(
+                sessao,
+                "fiscal.documento.v1",
+                &DocumentoFiscal { documento },
+            )
+            .ok();
+    }
+
     fn visiveis(&self) -> Vec<&DocumentoResumo> {
         self.documentos
             .iter()

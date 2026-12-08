@@ -99,6 +99,7 @@ impl Modulo for ModuloFiscal {
             .consulta::<crate::RegrasDeOutraEmpresa>("fiscal.regras_de_outra_empresa.v1")
             .consulta::<crate::SimularCfop>("fiscal.simular_cfop.v1")
             .consulta::<crate::TrilhaDoDocumento>("fiscal.trilha_do_documento.v1")
+            .consulta::<crate::OperacaoDoDocumento>("fiscal.operacao_do_documento.v1")
             .tarefa(
                 TAREFA_TRANSMITIR,
                 "fiscal.emitir",

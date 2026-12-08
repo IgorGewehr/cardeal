@@ -52,6 +52,7 @@ mod analise;
 mod conferencia_pedido;
 mod cotacoes;
 mod devolucao;
+mod devolucoes;
 mod estorno;
 mod fornecedores;
 mod hoje;
@@ -67,6 +68,8 @@ mod reposicao;
 enum AbaCompras {
     #[default]
     Notas,
+    /// As devoluções ao fornecedor e a NF-e de cada uma.
+    Devolucoes,
     Pedidos,
     Cotacoes,
     /// Quanto se comprou, pela estrutura mercadológica.
@@ -132,6 +135,25 @@ fn form_nova_padrao() -> FormNova {
 }
 
 impl EstadoTelaCompras {
+    /// "Ver em Notas fiscais" na ficha de uma devolução: o documento a abrir lá (uma vez).
+    pub fn tomar_pedido_nota_fiscal(&mut self) -> Option<Id> {
+        self.devolucoes.pedido_nota_fiscal.take()
+    }
+
+    /// A cena `compras-devolucoes` da demonstração.
+    #[cfg(feature = "demo")]
+    pub fn preparar_demo_devolucoes(&mut self, motor: &Motor, sessao: &Sessao, abrir: &str) {
+        self.abrir_devolucoes(motor, sessao);
+        devolucoes::preparar_demo(&mut self.devolucoes, motor, sessao, abrir);
+    }
+
+    /// Abre a aba Devoluções (os testes e a demonstração).
+    #[cfg(any(test, feature = "demo"))]
+    pub fn abrir_devolucoes(&mut self, motor: &Motor, sessao: &Sessao) {
+        self.aba = AbaCompras::Devolucoes;
+        self.carregar(motor, sessao);
+    }
+
     /// Vindo da OS: abre Pedidos com as peças em falta no topo, para ir a um pedido.
     pub fn encomendar_da_os(&mut self, motor: &Motor, sessao: &Sessao, pecas: PecasDaOs) {
         self.aba = AbaCompras::Pedidos;
@@ -190,6 +212,8 @@ pub struct EstadoTelaCompras {
     estorno: estorno::EstadoEstorno,
     /// As devoluções ao fornecedor da nota aberta.
     devolucao: devolucao::EstadoDevolucao,
+    /// A aba Devoluções.
+    devolucoes: devolucoes::EstadoDevolucoes,
     busca: String,
     ordenacao: Ordenacao,
     nova: FormNova,
@@ -255,6 +279,9 @@ impl EstadoTelaCompras {
             .unwrap_or(0);
         if self.aba == AbaCompras::Analise {
             self.analise.carregar(motor, sessao);
+        }
+        if self.aba == AbaCompras::Devolucoes {
+            self.devolucoes.carregar(motor, sessao);
         }
         if self.aba == AbaCompras::Fornecedores {
             self.fornecedores_aba
@@ -379,7 +406,10 @@ pub fn mostrar(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut E
         ui,
         estado,
         |ui, estado| {
-            let mut abas = vec![(AbaCompras::Notas, "Notas de entrada")];
+            let mut abas = vec![
+                (AbaCompras::Notas, "Notas de entrada"),
+                (AbaCompras::Devolucoes, "Devoluções"),
+            ];
             if sessao.concede("compras.pedido.ver") {
                 abas.push((AbaCompras::Pedidos, "Pedidos"));
             }
@@ -421,6 +451,9 @@ pub fn mostrar(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut E
                 }
             }
             AbaCompras::Notas => cabecalho_notas(ui, motor, sessao, estado),
+            AbaCompras::Devolucoes => {
+                devolucoes::cabecalho(ui, motor, sessao, &mut estado.devolucoes);
+            }
             AbaCompras::Analise | AbaCompras::Fornecedores => {}
         },
         |ui, estado| {
@@ -438,6 +471,9 @@ pub fn mostrar(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut E
             }
             match estado.aba {
                 AbaCompras::Pedidos => pedidos::corpo(ui, motor, sessao, &mut estado.pedidos),
+                AbaCompras::Devolucoes => {
+                    devolucoes::corpo(ui, motor, sessao, &mut estado.devolucoes);
+                }
                 AbaCompras::Cotacoes => cotacoes::corpo(ui, motor, sessao, &mut estado.cotacoes),
                 AbaCompras::Analise => {
                     analise::corpo(ui, motor, sessao, &estado.produtos, &mut estado.analise);
@@ -481,6 +517,9 @@ pub fn mostrar(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut E
                 &estado.produtos,
                 &mut estado.cotacoes,
             );
+        }
+        AbaCompras::Devolucoes => {
+            devolucoes::dialogos(ui.ctx(), motor, sessao, &mut estado.devolucoes);
         }
         AbaCompras::Analise | AbaCompras::Fornecedores => {}
         AbaCompras::Notas => match estado.dlg {
@@ -2237,6 +2276,112 @@ mod testes {
         assert_eq!(doc.estado, mod_fiscal::EstadoDocumento::Rejeitada);
         assert!(doc.motivo.is_some());
         estado.abrir_nota(&t.motor, &t.sessao, r.nota_entrada);
+        quadro(&mut estado);
+        quadro(&mut estado);
+    }
+
+    #[test]
+    fn aba_devolucoes_faz_e_emite() {
+        let t = motor_de_teste();
+        let (m, s) = (&t.motor, &t.sessao);
+        let r: mod_compras::RelatorioImportacao = m
+            .executar(
+                s,
+                "compras.importar_nota_de_arquivo_xml.v1",
+                &ImportarNotaDeArquivoXml { xml: XML.into() },
+            )
+            .expect("importa");
+        let itens: Vec<ItemNotaEntrada> = m
+            .consultar(
+                s,
+                "compras.itens_da_nota.v1",
+                &ItensDaNota {
+                    nota: r.nota_entrada,
+                },
+            )
+            .expect("itens");
+        let _: ProdutoDoItemCriado = m
+            .executar(
+                s,
+                "compras.criar_produto_do_item.v1",
+                &CriarProdutoDoItem {
+                    item_nota: itens[0].id,
+                    nome: "Fermento 10g".into(),
+                    grupo: None,
+                },
+            )
+            .expect("produto");
+        let local: mod_estoque::LocalCriado = m
+            .executar(
+                s,
+                "estoque.criar_local.v1",
+                &mod_estoque::CriarLocal {
+                    nome: "Loja".into(),
+                    tipo: mod_estoque::TipoLocal::Loja,
+                },
+            )
+            .expect("local");
+        let _: mod_compras::EntradaConfirmada = m
+            .executar(
+                s,
+                "compras.confirmar_entrada.v1",
+                &ConfirmarEntrada {
+                    nota_entrada: r.nota_entrada,
+                    local: local.local,
+                    gerar_titulo_a_pagar: Some(false),
+                    pago_no_ato: Some(false),
+                    parcelas: None,
+                    incluir_st_estimado: false,
+                },
+            )
+            .expect("confirma");
+
+        let mut estado = EstadoTelaCompras::default();
+        estado.abrir_devolucoes(m, s);
+        let ctx = apoio_testes::contexto();
+        let quadro = |estado: &mut EstadoTelaCompras| {
+            let _ = ctx.run(egui::RawInput::default(), |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| mostrar(ui, m, s, estado));
+            });
+        };
+        quadro(&mut estado);
+        assert!(estado.devolucoes.lista().is_empty());
+
+        // Nova devolução: a nota confirmada está entre as que se devolvem; 5 dos 24 voltam.
+        estado.devolucoes.abrir_nova(m, s);
+        assert_eq!(estado.devolucoes.notas_devolviveis(), vec![r.nota_entrada]);
+        quadro(&mut estado);
+        let nova = estado.devolucoes.nova_mut().expect("diálogo aberto");
+        nova.escolher(m, s, r.nota_entrada);
+        let (form, itens) = nova.form().expect("nota escolhida");
+        let item = itens[0].id;
+        assert!(!form.pronto(itens));
+        form.definir(item, "5", "Embalagens rasgadas no transporte");
+        assert!(form.pronto(itens));
+        quadro(&mut estado);
+        let feito = devolucoes::devolver(&mut estado.devolucoes, m, s).expect("devolve");
+        assert_eq!(feito.valor_total, Dinheiro::centavos(750));
+        let lista = estado.devolucoes.lista();
+        assert_eq!(lista.len(), 1);
+        assert_eq!(lista[0].numero_nota, "12");
+        assert!(lista[0].nfe.is_none(), "a NF-e ainda a emitir");
+        quadro(&mut estado);
+
+        // Emitir: a NF-e nasce (rejeitada sem a empresa pronta), a linha mostra, e a ficha diz a
+        // operação 120 e o CFOP de cada item com o porquê.
+        let doc = estado
+            .devolucoes
+            .emitir(&ctx, m, s, feito.devolucao)
+            .expect("cria a NF-e");
+        let lista = estado.devolucoes.lista();
+        assert_eq!(lista[0].nfe.as_ref().map(|d| d.id), Some(doc.id));
+        assert_eq!(
+            estado.devolucoes.ficha_operacao().as_deref(),
+            Some("120 — Devolução de compra")
+        );
+        // Sem certificado nem dados fiscais, o motor não chegou aos itens: nenhum CFOP ainda.
+        assert!(doc.motivo.is_some());
+        assert!(estado.devolucoes.ficha_trilha().is_empty());
         quadro(&mut estado);
         quadro(&mut estado);
     }

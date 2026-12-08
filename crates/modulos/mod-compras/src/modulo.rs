@@ -38,6 +38,8 @@ impl Modulo for ModuloCompras {
             .comando::<crate::DevolverAoFornecedor>("compras.devolver_ao_fornecedor.v1")
             .comando::<crate::EmitirNfeDaDevolucao>("compras.emitir_nfe_da_devolucao.v1")
             .consulta::<crate::DevolucoesDaNota>("compras.devolucoes_da_nota.v1")
+            .consulta::<crate::DevolucoesDoPeriodo>("compras.devolucoes_do_periodo.v1")
+            .consulta::<crate::NotasDevolviveis>("compras.notas_devolviveis.v1")
             .consulta::<crate::st::EstimativaDeStDaNota>("compras.estimativa_de_st.v1")
             .consulta::<crate::escrituracao::EntradasParaEscriturar>(
                 "compras.entradas_para_escriturar.v1",

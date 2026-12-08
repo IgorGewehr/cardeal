@@ -45,6 +45,7 @@ impl Base {
             ModuloEstoque.migracoes(),
             mod_financeiro::ModuloFinanceiro.migracoes(),
             ModuloCompras.migracoes(),
+            mod_fiscal::ModuloFiscal.migracoes(),
         ])
         .unwrap();
         let empresa = Id::novo();
@@ -754,6 +755,15 @@ fn devolver_ao_fornecedor_abate_a_conta_e_o_que_sobra_vira_credito() {
     );
 
     // 4 de 10 voltam: R$ 23,16 (40% de 57,90) abatem a primeira parcela.
+    // Confirmada, a nota está entre as que se devolvem (achada pelo número).
+    let devolviveis: Vec<mod_compras::NotaDevolvivel> = b.consultar(
+        "compras.notas_devolviveis.v1",
+        &mod_compras::NotasDevolviveis {
+            busca: "4600".into(),
+        },
+    );
+    assert_eq!(devolviveis.len(), 1);
+    assert_eq!(devolviveis[0].nota, r.nota_entrada);
     let primeira = b.devolver(r.nota_entrada, item, 4).unwrap();
     assert_eq!(primeira.valor_total, Dinheiro::centavos(2_316));
     assert_eq!(primeira.abatido, primeira.valor_total);
@@ -850,6 +860,40 @@ fn devolver_ao_fornecedor_abate_a_conta_e_o_que_sobra_vira_credito() {
     assert_eq!(credito, 2_895);
     // Estoque e fornecedores zerados no Razão: sobram o banco (o que se pagou) e o crédito.
     assert_eq!(b.contas_com_saldo(), 2);
+
+    // A aba Devoluções: as duas no período, com o fornecedor e a nota (sem NF-e ainda); a nota
+    // devolvida toda sai das que ainda se devolvem.
+    let hoje = Data::hoje(cardeal_kernel::Fuso::BRASILIA);
+    let lista: Vec<mod_compras::DevolucaoNaLista> = b.consultar(
+        "compras.devolucoes_do_periodo.v1",
+        &mod_compras::DevolucoesDoPeriodo {
+            de: hoje.mais_dias(-1),
+            ate: hoje,
+        },
+    );
+    assert_eq!(lista.len(), 2);
+    assert_eq!(
+        lista[0].devolucao.id, segunda.devolucao,
+        "a mais nova primeiro"
+    );
+    assert_eq!(lista[0].numero_nota, "4600");
+    assert!(!lista[0].fornecedor_nome.is_empty());
+    assert!(lista.iter().all(|d| d.nfe.is_none()));
+    let antes: Vec<mod_compras::DevolucaoNaLista> = b.consultar(
+        "compras.devolucoes_do_periodo.v1",
+        &mod_compras::DevolucoesDoPeriodo {
+            de: hoje.mais_dias(-30),
+            ate: hoje.mais_dias(-1),
+        },
+    );
+    assert!(antes.is_empty());
+    let devolviveis: Vec<mod_compras::NotaDevolvivel> = b.consultar(
+        "compras.notas_devolviveis.v1",
+        &mod_compras::NotasDevolviveis {
+            busca: String::new(),
+        },
+    );
+    assert!(devolviveis.iter().all(|n| n.nota != r.nota_entrada));
     assert_eq!(
         b.devolver(r.nota_entrada, item, 1).unwrap_err().codigo,
         CodigoErro::ESTADO_INVALIDO,

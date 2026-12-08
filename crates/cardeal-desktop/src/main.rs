@@ -501,6 +501,13 @@ impl EstadoAutenticado {
             self.vendas.carregar(motor, s);
             return;
         }
+        // `compras-devolucoes`, e com um diálogo aberto: `-ficha`, `-nova`.
+        if let Some(abrir) = cena.strip_prefix("compras-devolucoes") {
+            self.area = Area::Compras;
+            self.compras
+                .preparar_demo_devolucoes(motor, s, abrir.trim_start_matches('-'));
+            return;
+        }
         if cena == "compras" {
             self.area = Area::Compras;
             self.compras.carregar(motor, s);
@@ -1414,6 +1421,11 @@ impl eframe::App for App {
                         }
                         Area::Compras => {
                             tela_compras::mostrar(ui, motor, &estado.sessao, &mut estado.compras);
+                            // A ficha da devolução pediu a NF-e em Notas fiscais.
+                            if let Some(doc) = estado.compras.tomar_pedido_nota_fiscal() {
+                                estado.area = Area::Fiscal;
+                                estado.notas.abrir_documento(motor, &estado.sessao, doc);
+                            }
                         }
                         Area::Agenda => {
                             tela_agenda::mostrar(ui, motor, &estado.sessao, &mut estado.agenda);
