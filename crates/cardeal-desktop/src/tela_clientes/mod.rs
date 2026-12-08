@@ -281,9 +281,24 @@ impl EstadoTelaClientes {
 
 /// Desenha a tela inteira.
 pub fn mostrar(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut EstadoTelaClientes) {
-    LayoutTela::nova("Clientes").mostrar(
+    LayoutTela::nova("Clientes").mostrar_com_abas(
         ui,
         estado,
+        |ui, estado| {
+            if sessao.concede(curva::PERMISSAO) {
+                if let Some(v) = Abas::nova(&[(false, "Cadastro"), (true, "Curva de clientes")])
+                    .navegacao()
+                    .selecionada(estado.na_curva)
+                    .id_salt("clientes-visao")
+                    .mostrar(ui)
+                {
+                    estado.na_curva = v;
+                    if v {
+                        estado.curva = Some(curva::carregar(motor, sessao));
+                    }
+                }
+            }
+        },
         |ui, estado| {
             if ui
                 .add(Botao::primario("+ Novo cliente").tecla(ATALHO_NOVO))
@@ -298,19 +313,6 @@ pub fn mostrar(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut E
             }
         },
         |ui, estado| {
-            if sessao.concede(curva::PERMISSAO) {
-                if let Some(v) = Abas::nova(&[(false, "Cadastro"), (true, "Curva de clientes")])
-                    .selecionada(estado.na_curva)
-                    .id_salt("clientes-visao")
-                    .mostrar(ui)
-                {
-                    estado.na_curva = v;
-                    if v {
-                        estado.curva = Some(curva::carregar(motor, sessao));
-                    }
-                }
-                ui.add_space(Espaco::E8);
-            }
             if estado.na_curva {
                 if estado.curva.is_none() {
                     estado.curva = Some(curva::carregar(motor, sessao));

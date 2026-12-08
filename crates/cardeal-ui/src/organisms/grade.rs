@@ -163,6 +163,7 @@ impl LinhaGrade<'_, '_, '_> {
             .colunas
             .get(self.indice_coluna)
             .map_or(Alinhamento::Esquerda, |c| c.alinhamento);
+        let recuo = recuo(self.indice_coluna);
         self.indice_coluna += 1;
         let (fio_ligado, fio_cor) = (self.com_fio, self.cor_fio);
         self.linha.col(|ui| {
@@ -181,12 +182,12 @@ impl LinhaGrade<'_, '_, '_> {
             // mesma vertical do título da coluna.
             match alinhamento {
                 Alinhamento::Esquerda => {
-                    ui.add_space(Espaco::E4);
+                    ui.add_space(recuo);
                     conteudo(ui);
                 }
                 Alinhamento::Direita => {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.add_space(Espaco::E4);
+                        ui.add_space(recuo);
                         conteudo(ui);
                     });
                 }
@@ -534,7 +535,7 @@ fn cabecalho_coluna(
     let cor_rotulo = direcao_ativa.map(|_| cores.rubro);
 
     let montar = |ui: &mut Ui| {
-        ui.add_space(Espaco::E4);
+        ui.add_space(recuo(indice));
         let mut rotulo = Rotulo::campo(coluna.rotulo);
         if let Some(cor) = cor_rotulo {
             rotulo = rotulo.cor(cor);
@@ -553,6 +554,16 @@ fn cabecalho_coluna(
     }
 
     resp
+}
+
+/// O recuo do texto dentro da célula: a primeira coluna afasta-se mais da moldura (com 4 px o
+/// texto encostava na borda arredondada da grade); as outras só o mínimo.
+const fn recuo(indice_coluna: usize) -> f32 {
+    if indice_coluna == 0 {
+        Espaco::E12
+    } else {
+        Espaco::E4
+    }
 }
 
 /// A mensagem de uma grade sem linhas, centralizada sob o cabeçalho.
