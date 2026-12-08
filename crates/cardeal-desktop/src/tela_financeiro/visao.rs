@@ -114,7 +114,7 @@ pub(super) fn painel_visao(
     // Faixa de KPIs — três cartões esticados pra ocupar a largura toda, em vez de flutuar
     // colados à esquerda com um vão morto do lado (pedido explícito do usuário: a Visão
     // Geral estava "horrível", essa era a maior causa numa janela larga).
-    let saldo = estado.dash_recebido_mes - estado.dash_pago_mes;
+    // O saldo do mês fica no "Mês a mês", ao lado do mês anterior e da média.
     let mut cartoes = vec![
         kpi(
             "A receber em aberto",
@@ -123,20 +123,6 @@ pub(super) fn painel_visao(
             None,
         ),
         kpi("A pagar em aberto", estado.dash_pagar, Tom::Negativo, None),
-        kpi(
-            "Saldo do mês",
-            saldo,
-            if saldo.e_negativo() {
-                Tom::Negativo
-            } else {
-                Tom::Positivo
-            },
-            Some(&format!(
-                "recebido {} · pago {}",
-                estado.dash_recebido_mes.formatar_com_simbolo(),
-                estado.dash_pago_mes.formatar_com_simbolo()
-            )),
-        ),
     ];
     if let Some(m) = estado.dash_margem_os {
         let margem = m.margem();
@@ -191,6 +177,8 @@ pub(super) fn painel_visao(
     });
     ui.add_space(Espaco::E24);
     super::vencimentos::painel(ui, estado);
+    ui.add_space(Espaco::E24);
+    mes_a_mes(ui, estado);
 
     let tem_dados = estado
         .serie
@@ -220,13 +208,15 @@ pub(super) fn painel_visao(
     let lado_a_lado = largura >= LIMIAR_COLUNAS_VISAO && tem_dados && tem_categorias;
     if lado_a_lado {
         ui.columns(2, |col| {
-            cartao_grafico(&mut col[0], "Recebido × pago — últimos 6 meses", &|ui| {
-                grafico_fluxo(ui, estado, &cores)
-            });
+            cartao_grafico(
+                &mut col[0],
+                "Recebido × pago — últimos 12 meses",
+                &|ui| grafico_fluxo(ui, estado, &cores),
+            );
             cartao_categorias(&mut col[1]);
         });
     } else {
-        cartao_grafico(ui, "Recebido × pago — últimos 6 meses", &|ui| {
+        cartao_grafico(ui, "Recebido × pago — últimos 12 meses", &|ui| {
             grafico_fluxo(ui, estado, &cores)
         });
         if tem_categorias {
@@ -253,7 +243,7 @@ pub(super) fn grafico_fluxo(
         .any(|m| m.receita.e_positivo() || m.custo.e_positivo());
     if !tem_dados {
         ui.add(Rotulo::apoio(
-            "Sem baixas nos últimos 6 meses — o gráfico aparece conforme você recebe e paga títulos.",
+            "Sem baixas nos últimos 12 meses — o gráfico aparece conforme você recebe e paga títulos.",
         ));
         return;
     }
@@ -278,9 +268,97 @@ pub(super) fn grafico_fluxo(
                 .collect(),
         },
     ];
+    let saldo = SerieBarras {
+        rotulo: "Saldo".to_owned(),
+        cor: cores.rubro,
+        valores: estado
+            .serie
+            .iter()
+            .map(|m| reais_para_grafico(m.receita - m.custo))
+            .collect(),
+    };
     GraficoBarras::novo(&eixo, &series)
+        .linha(&saldo)
         .altura(260.0)
         .mostrar(ui);
+}
+
+/// Quantos meses fechados entram na média móvel do "Mês a mês".
+const MESES_DA_MEDIA: usize = 3;
+
+/// O mês corrente até hoje ao lado do mês anterior inteiro e da média dos últimos meses
+/// fechados. Não há percentual de variação: um mês pela metade contra um mês inteiro daria
+/// sempre "queda" no começo do mês — mostra-se o valor de cada um, lado a lado.
+fn mes_a_mes(ui: &mut egui::Ui, estado: &EstadoTelaFinanceiro) {
+    let n = estado.serie.len();
+    if n < 2 {
+        return;
+    }
+    let atual = &estado.serie[n - 1];
+    let anterior = &estado.serie[n - 2];
+    let fechados = &estado.serie[n.saturating_sub(1 + MESES_DA_MEDIA)..n - 1];
+    if atual.receita.e_zero()
+        && atual.custo.e_zero()
+        && fechados
+            .iter()
+            .all(|m| m.receita.e_zero() && m.custo.e_zero())
+    {
+        return;
+    }
+    let qtd = i64::try_from(fechados.len().max(1)).unwrap_or(1);
+    let soma =
+        |f: fn(&MesFluxo) -> Dinheiro| fechados.iter().fold(Dinheiro::ZERO, |acc, m| acc + f(m));
+    let media_receita = soma(|m| m.receita).ratear(usize::try_from(qtd).unwrap_or(1))[0];
+    let media_custo = soma(|m| m.custo).ratear(usize::try_from(qtd).unwrap_or(1))[0];
+    let saldo = |m: &MesFluxo| m.receita - m.custo;
+
+    ui.add(Rotulo::titulo_secao("Mês a mês"));
+    ui.add_space(Espaco::E8);
+    FaixaKpi::nova(vec![
+        CartaoKpi::novo(
+            format!("Recebido em {} (até hoje)", atual.rotulo),
+            atual.receita,
+        )
+        .compacto()
+        .variacao(format!(
+            "{}: {}",
+            anterior.rotulo,
+            anterior.receita.formatar_com_simbolo()
+        )),
+        CartaoKpi::novo(format!("Pago em {} (até hoje)", atual.rotulo), atual.custo)
+            .compacto()
+            .variacao(format!(
+                "{}: {}",
+                anterior.rotulo,
+                anterior.custo.formatar_com_simbolo()
+            )),
+        CartaoKpi::novo(
+            format!("Saldo de {} (até hoje)", atual.rotulo),
+            saldo(atual),
+        )
+        .compacto()
+        .tom(if saldo(atual).e_negativo() {
+            Tom::Negativo
+        } else {
+            Tom::Positivo
+        })
+        .variacao(format!(
+            "{}: {}",
+            anterior.rotulo,
+            saldo(anterior).formatar_com_simbolo()
+        )),
+        CartaoKpi::novo(
+            format!("Média dos últimos {} meses", fechados.len()),
+            media_receita - media_custo,
+        )
+        .compacto()
+        .variacao(format!(
+            "recebe {} · paga {} por mês",
+            media_receita.formatar_com_simbolo(),
+            media_custo.formatar_com_simbolo()
+        )),
+    ])
+    .mostrar(ui);
 }
 
 /// O certificado digital vencido ou perto de vencer (até 30 dias) — sem ele nenhuma nota sai.

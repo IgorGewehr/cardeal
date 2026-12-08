@@ -35,6 +35,9 @@ pub struct GraficoBarras<'a> {
     altura: f32,
     /// Formata os rótulos do eixo Y e do hover como dinheiro (milhares com `k`).
     moeda: bool,
+    /// Uma série desenhada como linha por cima das barras (o saldo do mês sobre recebido ×
+    /// pago). Pode ser negativa: o eixo desce abaixo de zero para caber.
+    linha: Option<&'a SerieBarras>,
 }
 
 impl<'a> GraficoBarras<'a> {
@@ -45,7 +48,14 @@ impl<'a> GraficoBarras<'a> {
             series,
             altura: 240.0,
             moeda: true,
+            linha: None,
         }
+    }
+
+    /// Sobrepõe uma série como linha com pontos (ex.: o saldo líquido de cada mês).
+    pub const fn linha(mut self, serie: &'a SerieBarras) -> Self {
+        self.linha = Some(serie);
+        self
     }
 
     /// Ajusta a altura total (inclui eixo e legenda).
@@ -72,7 +82,8 @@ impl<'a> GraficoBarras<'a> {
             0.5_f32,
         ));
         let largura = ui.available_width().max(1.0);
-        let altura_legenda = if self.series.len() > 1 { 22.0 } else { 4.0 };
+        let n_legenda = self.series.len() + usize::from(self.linha.is_some());
+        let altura_legenda = if n_legenda > 1 { 22.0 } else { 4.0 };
         let (rect, _) = ui.allocate_exact_size(egui::vec2(largura, self.altura), Sense::hover());
         let p = ui.painter_at(rect);
 
@@ -90,14 +101,26 @@ impl<'a> GraficoBarras<'a> {
             return;
         }
 
-        // Máximo "bonito" para o topo do eixo.
+        // Máximo "bonito" para o topo do eixo; o piso desce abaixo de zero só se a linha
+        // tiver valor negativo (as barras são sempre de zero para cima).
+        let valores_linha = self.linha.map_or(&[][..], |l| l.valores.as_slice());
         let bruto = self
             .series
             .iter()
             .flat_map(|s| s.valores.iter().copied())
+            .chain(valores_linha.iter().copied())
             .fold(0.0_f64, f64::max)
             .max(1.0);
         let teto = teto_bonito(bruto);
+        let minimo = valores_linha.iter().copied().fold(0.0_f64, f64::min);
+        let piso = if minimo < 0.0 {
+            -teto_bonito(-minimo)
+        } else {
+            0.0
+        };
+        let faixa = (teto - piso).max(1.0);
+        let y_de = |v: f64| plot.bottom() - (((v - piso) / faixa) as f32) * plot.height();
+        let base = y_de(0.0);
 
         // Grade + rótulos do eixo Y (4 divisões).
         for i in 0..=4 {
@@ -108,7 +131,7 @@ impl<'a> GraficoBarras<'a> {
                 y,
                 egui::Stroke::new(1.0_f32, mistura_local(cores.borda, cores.superficie, 0.4)),
             );
-            let valor = teto * f;
+            let valor = piso + faixa * f;
             p.text(
                 egui::pos2(plot.left() - 8.0, y),
                 egui::Align2::RIGHT_CENTER,
@@ -129,17 +152,28 @@ impl<'a> GraficoBarras<'a> {
         let larg_grupo = (larg_slot * 0.62).max(6.0);
         let larg_barra = (larg_grupo / n_series - 3.0).max(3.0);
 
+        // Rótulos do eixo X que não cabem no espaço de cada grupo (12 meses numa coluna
+        // estreita) se atropelavam: mostra um a cada `passo`, sempre incluindo o último.
+        let maior_rotulo = self
+            .eixo_x
+            .iter()
+            .map(|r| {
+                p.layout_no_wrap(r.clone(), Papel::Apoio.font_id(), cores.texto_medio)
+                    .size()
+                    .x
+            })
+            .fold(0.0_f32, f32::max);
+        let passo = ((maior_rotulo + 8.0) / larg_slot).ceil().max(1.0) as usize;
+        let ultimo = self.eixo_x.len().saturating_sub(1);
         for (ci, rotulo_x) in self.eixo_x.iter().enumerate() {
             let cx = plot.left() + larg_slot * (ci as f32 + 0.5);
             let grupo_esq = cx - larg_grupo / 2.0;
             for (si, serie) in self.series.iter().enumerate() {
                 let v = serie.valores.get(ci).copied().unwrap_or(0.0).max(0.0);
-                let h = ((v / teto) as f32 * plot.height()).max(0.0) * crescer;
+                let h = (base - y_de(v)).max(0.0) * crescer;
                 let x0 = grupo_esq + si as f32 * (larg_barra + 3.0);
-                let barra = Rect::from_min_max(
-                    egui::pos2(x0, plot.bottom() - h),
-                    egui::pos2(x0 + larg_barra, plot.bottom()),
-                );
+                let barra =
+                    Rect::from_min_max(egui::pos2(x0, base - h), egui::pos2(x0 + larg_barra, base));
                 let arred = egui::Rounding {
                     nw: 3.0,
                     ne: 3.0,
@@ -163,26 +197,83 @@ impl<'a> GraficoBarras<'a> {
                     resp.on_hover_text(format!("{} · {dica}", serie.rotulo));
                 }
             }
-            p.text(
-                egui::pos2(cx, plot.bottom() + 6.0),
-                egui::Align2::CENTER_TOP,
-                rotulo_x,
-                Papel::Apoio.font_id(),
-                cores.texto_medio,
-            );
+            if (ultimo - ci) % passo == 0 {
+                p.text(
+                    egui::pos2(cx, plot.bottom() + 6.0),
+                    egui::Align2::CENTER_TOP,
+                    rotulo_x,
+                    Papel::Apoio.font_id(),
+                    cores.texto_medio,
+                );
+            }
         }
 
-        // Linha de base.
+        // Linha de base (o zero).
         p.hline(
             plot.left()..=plot.right(),
-            plot.bottom(),
+            base,
             egui::Stroke::new(1.0_f32, cores.borda),
         );
 
+        // A linha sobreposta: um ponto por categoria, no centro do grupo de barras.
+        if let Some(linha) = self.linha {
+            let pontos: Vec<egui::Pos2> = (0..self.eixo_x.len())
+                .map(|ci| {
+                    let v = linha.valores.get(ci).copied().unwrap_or(0.0);
+                    let cx = plot.left() + larg_slot * (ci as f32 + 0.5);
+                    egui::pos2(cx, base + (y_de(v) - base) * crescer)
+                })
+                .collect();
+            p.add(egui::Shape::line(
+                pontos.clone(),
+                egui::Stroke::new(2.0_f32, linha.cor),
+            ));
+            for (ci, ponto) in pontos.iter().enumerate() {
+                p.circle(
+                    *ponto,
+                    3.5,
+                    cores.superficie,
+                    egui::Stroke::new(2.0_f32, linha.cor),
+                );
+                let resp = ui.interact(
+                    Rect::from_center_size(*ponto, egui::vec2(14.0, 14.0)),
+                    ui.id().with(("grafico-linha", ci)),
+                    Sense::hover(),
+                );
+                if resp.hovered() {
+                    let v = linha.valores.get(ci).copied().unwrap_or(0.0);
+                    let dica = if self.moeda {
+                        rotulo_moeda_exato(v)
+                    } else {
+                        format!("{v:.0}")
+                    };
+                    resp.on_hover_text(format!("{} · {dica}", linha.rotulo));
+                }
+            }
+        }
+
         // Legenda.
-        if self.series.len() > 1 {
+        if n_legenda > 1 {
             let mut x = plot.left();
             let y = rect.bottom() - altura_legenda / 2.0;
+            if let Some(linha) = self.linha {
+                p.line_segment(
+                    [egui::pos2(x, y), egui::pos2(x + 12.0, y)],
+                    egui::Stroke::new(2.0_f32, linha.cor),
+                );
+                let galley = p.layout_no_wrap(
+                    linha.rotulo.clone(),
+                    Papel::Apoio.font_id(),
+                    cores.texto_medio,
+                );
+                let largura_txt = galley.size().x;
+                p.galley(
+                    egui::pos2(x + 16.0, y - galley.size().y / 2.0),
+                    galley,
+                    cores.texto_medio,
+                );
+                x += 16.0 + largura_txt + 18.0;
+            }
             for serie in self.series {
                 let quad = Rect::from_center_size(egui::pos2(x + 6.0, y), egui::vec2(10.0, 10.0));
                 p.rect_filled(quad, Raio::CAMPO, serie.cor);

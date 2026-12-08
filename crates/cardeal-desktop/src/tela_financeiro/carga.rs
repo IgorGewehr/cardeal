@@ -237,7 +237,7 @@ impl EstadoTelaFinanceiro {
         self.abertos_receber = receber;
         self.abertos_pagar = pagar;
 
-        let periodo = Periodo::novo(hoje.mais_meses(-5).inicio_do_mes(), hoje);
+        let periodo = Periodo::novo(hoje.mais_meses(-11).inicio_do_mes(), hoje);
         let itens = motor.consultar(
             sessao,
             "financeiro.total_por_categoria_no_periodo.v1",
@@ -245,9 +245,9 @@ impl EstadoTelaFinanceiro {
         );
         let itens: Vec<ItemTotalPorCategoria> = self.anotar(itens).unwrap_or_default();
 
-        let mut comp = hoje.mais_meses(-5).competencia();
-        let mut serie = Vec::with_capacity(6);
-        for _ in 0..6 {
+        let mut comp = hoje.mais_meses(-11).competencia();
+        let mut serie = Vec::with_capacity(12);
+        for _ in 0..12 {
             let total = |a_receber: bool| -> Dinheiro {
                 itens
                     .iter()
