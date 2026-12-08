@@ -521,6 +521,8 @@ pub struct EstadoTelaFinanceiro {
     /// O recorte do extrato: 0 = tudo, 1 = só o caixa (fluxo de caixa), 2 = só os bancos
     /// (fluxo bancário).
     fluxo_recorte: u8,
+    /// O extrato de uma conta só (o nome dela), aberto pelo "Extrato" de Contas bancárias.
+    fluxo_conta: Option<String>,
     extrato: Vec<ItemMovimentoDisponivel>,
     /// Rótulo amigável por `origem_id` ("OS #123 — João Silva"), resolvido uma vez ao
     /// carregar o extrato — pedido explícito do usuário: o fluxo de caixa deve dizer de onde
@@ -880,6 +882,10 @@ impl EstadoTelaFinanceiro {
             "financeiro-pagar" => self.aba = Aba::Pagar,
             "financeiro-fluxo" => self.aba = Aba::Fluxo,
             "financeiro-bancos" => self.aba = Aba::Bancos,
+            "financeiro-extrato-conta" => {
+                self.aba = Aba::Fluxo;
+                self.fluxo_dias = 90;
+            }
             "financeiro-pessoal" | "financeiro-cartoes" | "financeiro-pessoal-novo" => {
                 self.modo = Modo::Pessoal;
                 self.pessoal.preparar_demo(motor, sessao, cena);
@@ -909,6 +915,13 @@ impl EstadoTelaFinanceiro {
                     self.dlg = Dlg::EditarRecorrencia(recorrencias::FormEditarRecorrencia::de(r));
                 }
             }
+        }
+        if cena == "financeiro-extrato-conta" {
+            self.fluxo_conta = self
+                .contas_disp
+                .iter()
+                .find(|c| !c.e_caixa)
+                .map(|c| c.nome.clone());
         }
         if cena == "financeiro-lancar" {
             let mut f = FormLancar::novo(false);

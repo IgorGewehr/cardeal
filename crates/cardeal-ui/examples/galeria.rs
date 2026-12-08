@@ -10,8 +10,8 @@ use cardeal_ui::atoms::{
     CodigoQr, Divisor, Etiqueta, Rotulo, Spinner, Tecla, TipoBotaoJanela, Tom, ValorDinheiro,
 };
 use cardeal_ui::molecules::{
-    Abas, AcaoRegistro, AcoesRegistro, BarraFiltros, CabecalhoTela, Campo, CampoBusca, CartaoKpi,
-    EstadoVazio, ItemDeLista, LinhaDeAcao, LinhaDoTempo, MenuAcoes, PassoLinhaDoTempo,
+    Abas, AcaoRegistro, AcoesLinha, AcoesRegistro, BarraFiltros, CabecalhoTela, Campo, CampoBusca,
+    CartaoKpi, EstadoVazio, ItemDeLista, LinhaDeAcao, LinhaDoTempo, MenuAcoes, PassoLinhaDoTempo,
     SeletorOpcao, Severidade, SituacaoPasso,
 };
 use cardeal_ui::organisms::{
@@ -198,7 +198,7 @@ impl Galeria {
             ColunaGrade::nova("Produto"),
             ColunaGrade::nova("Disponível").largura(130.0).numero(),
             ColunaGrade::nova("Situação").largura(140.0),
-            ColunaGrade::nova("Ações").largura(190.0),
+            ColunaGrade::nova("Ações").largura(AcoesRegistro::LARGURA_COLUNA),
         ])
         .id_salt("galeria-listagem")
         .com_acoes()
@@ -235,6 +235,26 @@ impl Galeria {
         if !self.lista_ultima_acao.is_empty() {
             ui.add(Rotulo::interface(self.lista_ultima_acao.clone()).cor(ui.cores().texto_medio));
         }
+
+        // Ações que não são Editar · Excluir (uma conta bancária): AcoesLinha, mesmo
+        // comportamento — cinza em repouso, cor na linha sob o ponteiro.
+        ui.add_space(Espaco::E16);
+        Grade::nova(vec![
+            ColunaGrade::nova("Conta"),
+            ColunaGrade::nova("").largura(300.0),
+        ])
+        .id_salt("galeria-acoes-linha")
+        .com_acoes()
+        .mostrar(ui, 2, |i, row| {
+            row.col(|ui| {
+                ui.add(Rotulo::interface(["Caixa", "Banco do Brasil"][i]));
+            });
+            row.col(|ui| {
+                let _ = AcoesLinha::novas(&["Extrato", "Saldo inicial", "Desativar"])
+                    .perigosa(2)
+                    .mostrar(ui);
+            });
+        });
     }
 
     /// A grade de contas a receber: uma parcela quitada mantém o valor real e o quanto entrou;

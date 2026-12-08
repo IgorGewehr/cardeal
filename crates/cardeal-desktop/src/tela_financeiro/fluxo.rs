@@ -22,10 +22,20 @@ pub(super) fn painel_fluxo(
         ui.add_space(Espaco::E24);
         ui.add(Rotulo::sobrelinha("Ver"));
         ui.add_space(Espaco::E8);
-        if let Some(r) = Abas::nova(&[(0_u8, "Tudo"), (1, "Fluxo de caixa"), (2, "Fluxo bancário")])
-            .selecionada(estado.fluxo_recorte)
-            .id_salt("financeiro-fluxo-recorte")
-            .mostrar(ui)
+        if let Some(nome) = estado.fluxo_conta.clone() {
+            ui.add(Etiqueta::nova(format!("Só {nome}"), Tom::Neutro));
+            ui.add_space(Espaco::E8);
+            if ui
+                .add(Botao::fantasma("Ver todas as contas").pequeno())
+                .clicked()
+            {
+                estado.fluxo_conta = None;
+            }
+        } else if let Some(r) =
+            Abas::nova(&[(0_u8, "Tudo"), (1, "Fluxo de caixa"), (2, "Fluxo bancário")])
+                .selecionada(estado.fluxo_recorte)
+                .id_salt("financeiro-fluxo-recorte")
+                .mostrar(ui)
         {
             estado.fluxo_recorte = r;
         }
@@ -82,9 +92,11 @@ pub(super) fn painel_fluxo(
         .map(|c| c.nome.as_str())
         .collect();
     let recorte = estado.fluxo_recorte;
+    let so_conta = estado.fluxo_conta.as_deref();
     let movimentos: Vec<&ItemMovimentoDisponivel> = estado
         .extrato
         .iter()
+        .filter(|m| so_conta.is_none_or(|c| m.conta_nome == c))
         .filter(|m| match recorte {
             1 => caixas.contains(m.conta_nome.as_str()),
             2 => !caixas.contains(m.conta_nome.as_str()),
@@ -102,7 +114,10 @@ pub(super) fn painel_fluxo(
         return;
     }
 
-    ui.add(Rotulo::titulo_secao("Extrato"));
+    ui.add(Rotulo::titulo_secao(so_conta.map_or_else(
+        || "Extrato".to_owned(),
+        |c| format!("Extrato de {c}"),
+    )));
     ui.add_space(Espaco::E8);
     let colunas = vec![
         ColunaGrade::nova("Data").largura(96.0),

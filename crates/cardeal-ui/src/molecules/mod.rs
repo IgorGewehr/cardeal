@@ -22,7 +22,7 @@ mod seletor_opcao;
 mod titulo_com_ajuda;
 
 pub use abas::Abas;
-pub use acoes_registro::{AcaoRegistro, AcoesRegistro};
+pub use acoes_registro::{AcaoRegistro, AcoesLinha, AcoesRegistro};
 pub use barra_filtros::BarraFiltros;
 pub use cabecalho_tela::CabecalhoTela;
 pub use campo::{Campo, Mascara};

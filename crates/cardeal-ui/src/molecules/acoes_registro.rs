@@ -105,3 +105,55 @@ impl AcoesRegistro {
         acao
     }
 }
+
+/// Ações de uma linha que não são o par Editar · Excluir ("Extrato · Saldo inicial ·
+/// Desativar" de uma conta bancária). Mesmo comportamento de [`AcoesRegistro`]: cinza em
+/// repouso, a cor da marca na linha sob o ponteiro; a marcada com [`AcoesLinha::perigosa`]
+/// acende em vermelho.
+#[must_use]
+pub struct AcoesLinha<'a> {
+    rotulos: &'a [&'a str],
+    perigosa: Option<usize>,
+}
+
+impl<'a> AcoesLinha<'a> {
+    /// As ações, na ordem em que aparecem.
+    pub const fn novas(rotulos: &'a [&'a str]) -> Self {
+        Self {
+            rotulos,
+            perigosa: None,
+        }
+    }
+
+    /// A ação (pelo índice) que desfaz ou desativa algo: vermelha sob o ponteiro.
+    pub const fn perigosa(mut self, indice: usize) -> Self {
+        self.perigosa = Some(indice);
+        self
+    }
+
+    /// Desenha os botões; devolve o índice do clicado neste quadro.
+    pub fn mostrar(self, ui: &mut Ui) -> Option<usize> {
+        let cores = ui.cores();
+        let faixa = ui.max_rect().y_range();
+        let na_linha = ui
+            .ctx()
+            .pointer_hover_pos()
+            .is_some_and(|p| faixa.contains(p.y) && ui.clip_rect().x_range().contains(p.x));
+        let mut clicada = None;
+        ui.horizontal(|ui| {
+            for (i, rotulo) in self.rotulos.iter().enumerate() {
+                let b = Botao::fantasma(*rotulo).pequeno();
+                let b = match (na_linha, self.perigosa == Some(i)) {
+                    (true, true) => b.tom(Tom::Negativo),
+                    (true, false) => b.cor(cores.rubro),
+                    (false, true) => b.cor(cores.texto_fraco),
+                    (false, false) => b.cor(cores.texto_medio),
+                };
+                if ui.add(b).clicked() {
+                    clicada = Some(i);
+                }
+            }
+        });
+        clicada
+    }
+}

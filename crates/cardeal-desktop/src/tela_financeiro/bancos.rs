@@ -54,13 +54,12 @@ pub(super) fn painel_bancos(ui: &mut egui::Ui, sessao: &Sessao, estado: &mut Est
         ColunaGrade::nova("Tipo").largura(90.0),
         ColunaGrade::nova("Saldo").largura(140.0).numero(),
     ];
-    if editar {
-        colunas.push(ColunaGrade::nova("").largura(220.0));
-    }
+    colunas.push(ColunaGrade::nova("").largura(if editar { 300.0 } else { 100.0 }));
     let mut nova = false;
     let mut nova_transferencia = false;
     let mut saldo_inicial: Option<(Id, String)> = None;
     let mut desativar: Option<(Id, String)> = None;
+    let mut extrato: Option<String> = None;
     Painel::novo()
         .titulo(format!(
             "Total disponível · {}",
@@ -93,21 +92,30 @@ pub(super) fn painel_bancos(ui: &mut egui::Ui, sessao: &Sessao, estado: &mut Est
                     row.col(|ui| {
                         ui.add(ValorDinheiro::novo(c.saldo).por_sinal());
                     });
-                    if editar {
-                        row.col(|ui| {
-                            ui.horizontal(|ui| {
-                                if ui.add(Botao::fantasma("Saldo inicial").pequeno()).clicked() {
-                                    saldo_inicial = Some((c.conta, c.nome.clone()));
-                                }
-                                if ui.add(Botao::fantasma("Desativar").pequeno()).clicked() {
-                                    desativar = Some((c.conta, c.nome.clone()));
-                                }
-                            });
-                        });
-                    }
+                    row.col(|ui| {
+                        let acoes: &[&str] = if editar {
+                            &["Extrato", "Saldo inicial", "Desativar"]
+                        } else {
+                            &["Extrato"]
+                        };
+                        match cardeal_ui::molecules::AcoesLinha::novas(acoes)
+                            .perigosa(2)
+                            .mostrar(ui)
+                        {
+                            Some(0) => extrato = Some(c.nome.clone()),
+                            Some(1) => saldo_inicial = Some((c.conta, c.nome.clone())),
+                            Some(2) => desativar = Some((c.conta, c.nome.clone())),
+                            _ => {}
+                        }
+                    });
                 });
             },
         );
+    if let Some(nome) = extrato {
+        estado.fluxo_conta = Some(nome);
+        estado.fluxo_recorte = 0;
+        estado.aba = Aba::Fluxo;
+    }
     if nova {
         estado.dlg = Dlg::NovaContaBancaria {
             nome: String::new(),
