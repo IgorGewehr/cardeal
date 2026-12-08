@@ -21,7 +21,10 @@ use cardeal_fiscal::{
 use cardeal_kernel::{Arredondamento, Data, Dinheiro, Id, Percentual, Preco, Quantidade};
 use mod_estoque::ProdutoParaNota;
 
+use cardeal_regras_fiscais::biblioteca::chave;
+
 use crate::montagem::TEXTO_DO_SIMPLES;
+use crate::regras::{MotorDaNota, Trilha};
 
 /// A origem do documento fiscal da devolução (o id é o da devolução).
 pub const ORIGEM_DEVOLUCAO_COMPRA: &str = "compras_devolucao";
@@ -68,17 +71,6 @@ pub struct DadosDaDevolucao {
     pub itens: Vec<ItemDevolvidoNaNota>,
 }
 
-/// O CFOP da devolução de compra para comercialização: 5202/6202, ou 5411/6411 com ST.
-#[must_use]
-pub const fn cfop_da_devolucao(com_st: bool, interestadual: bool) -> &'static str {
-    match (com_st, interestadual) {
-        (false, false) => "5202",
-        (false, true) => "6202",
-        (true, false) => "5411",
-        (true, true) => "6411",
-    }
-}
-
 /// O código do produto na nota (o mesmo da venda).
 fn codigo_do_produto(id: Id) -> String {
     let hex: String = id
@@ -92,7 +84,7 @@ fn codigo_do_produto(id: Id) -> String {
 fn item_da_nota(
     it: &ItemDevolvidoNaNota,
     p: &ProdutoParaNota,
-    interestadual: bool,
+    cfop: String,
 ) -> Result<ItemDocumento, String> {
     let ncm: String = if it.ncm.trim().is_empty() {
         &p.ncm
@@ -136,7 +128,7 @@ fn item_da_nota(
             .cest
             .as_ref()
             .map(|c| c.chars().filter(char::is_ascii_digit).collect()),
-        cfop: cfop_da_devolucao(it.com_st, interestadual).into(),
+        cfop,
         unidade: p.unidade.trim().chars().take(6).collect(),
         quantidade: it.quantidade,
         valor_unitario: it.valor_unitario,
@@ -152,9 +144,17 @@ fn item_da_nota(
 
 /// Monta a NF-e de devolução — ou o que impede, em frases.
 ///
+/// O CFOP vem da operação 120 (Devolução de compra), com o fornecedor como destinatário; cada
+/// decisão vai para a `trilha`.
+///
 /// # Errors
-/// O que impede: regime normal, nota de compra sem chave, produto sem NCM, devolução vazia.
-#[allow(clippy::implicit_hasher)]
+/// O que impede: regime normal, nota de compra sem chave, produto sem NCM, devolução vazia, a
+/// operação desativada ou sem regra.
+#[allow(
+    clippy::implicit_hasher,
+    clippy::too_many_arguments,
+    clippy::too_many_lines
+)] // um passo por parte da nota
 pub fn montar_nfe_de_devolucao(
     emitente: Emitente,
     destinatario: Destinatario,
@@ -162,7 +162,14 @@ pub fn montar_nfe_de_devolucao(
     produtos: &HashMap<Id, ProdutoParaNota>,
     serie: u32,
     numero: u64,
+    motor: &MotorDaNota,
+    trilha: &mut Trilha,
 ) -> Result<Nfe, Vec<String>> {
+    let operacao = motor
+        .operacao(chave::DEVOLUCAO_COMPRA)
+        .map_err(|e| vec![e])?;
+    trilha.operacao = Some(operacao.id);
+    let contexto = crate::cfop::contexto(&emitente, Some(&destinatario), operacao, motor.data);
     let mut problemas = Vec::new();
     if !emitente.crt.e_simples() {
         problemas.push(
@@ -186,7 +193,6 @@ pub fn montar_nfe_de_devolucao(
     if d.itens.is_empty() {
         problemas.push("a devolução não tem itens".into());
     }
-    let interestadual = destinatario.endereco.uf != emitente.endereco.uf;
     let mut itens = Vec::with_capacity(d.itens.len());
     for (i, it) in d.itens.iter().enumerate() {
         let Some(p) = produtos.get(&it.produto) else {
@@ -196,7 +202,26 @@ pub fn montar_nfe_de_devolucao(
             ));
             continue;
         };
-        match item_da_nota(it, p, interestadual) {
+        let ncm = if it.ncm.trim().is_empty() {
+            &p.ncm
+        } else {
+            &it.ncm
+        };
+        let cfop = match motor.cfop_do_item(
+            operacao,
+            &contexto,
+            &crate::cfop::item_do_contexto(p, ncm, it.com_st),
+            &[],
+            i + 1,
+            trilha,
+        ) {
+            Ok(c) => c,
+            Err(e) => {
+                problemas.push(format!("Item {}: {e}", i + 1));
+                continue;
+            }
+        };
+        match item_da_nota(it, p, cfop) {
             Ok(item) => itens.push(item),
             Err(e) => problemas.push(format!("Item {}: {e}", i + 1)),
         }
@@ -227,7 +252,7 @@ pub fn montar_nfe_de_devolucao(
         emitente,
         destinatario,
         itens,
-        natureza: "Devolucao de compra para comercializacao".into(),
+        natureza: operacao.natureza.clone(),
         saida: true,
         finalidade: FinalidadeNfe::Devolucao,
         referencias: chave.into_iter().collect(),
@@ -307,7 +332,12 @@ pub(crate) mod sqlite {
         dados: &DadosDaDevolucao,
         serie: u32,
         numero: u64,
-    ) -> Resultado<Result<cardeal_fiscal::Nfe, Vec<String>>> {
+    ) -> Resultado<(
+        Result<cardeal_fiscal::Nfe, Vec<String>>,
+        crate::regras::Trilha,
+    )> {
+        let motor = crate::regras::MotorDaNota::da_sessao(c, ctx)?;
+        let mut trilha = crate::regras::Trilha::default();
         let mut problemas = Vec::new();
         if crate::sql::certificado(c, ctx.empresa)?.is_none() {
             problemas.push(
@@ -319,21 +349,26 @@ pub(crate) mod sqlite {
         let ids: Vec<Id> = dados.itens.iter().map(|i| i.produto).collect();
         let produtos = mod_estoque::produtos_para_nota(c, ctx.organizacao, &ids)?;
         let nota = match (emitente, destinatario) {
-            (Ok(e), Ok(d)) => montar_nfe_de_devolucao(e, d, dados, &produtos, serie, numero),
+            (Ok(e), Ok(d)) => {
+                montar_nfe_de_devolucao(e, d, dados, &produtos, serie, numero, &motor, &mut trilha)
+            }
             (Err(mut a), Err(mut b)) => {
                 a.append(&mut b);
                 Err(a)
             }
             (Err(a), _) | (_, Err(a)) => Err(a),
         };
-        Ok(match nota {
-            Ok(n) if problemas.is_empty() => Ok(n),
-            Ok(_) => Err(problemas),
-            Err(mut p) => {
-                problemas.append(&mut p);
-                Err(problemas)
-            }
-        })
+        Ok((
+            match nota {
+                Ok(n) if problemas.is_empty() => Ok(n),
+                Ok(_) => Err(problemas),
+                Err(mut p) => {
+                    problemas.append(&mut p);
+                    Err(problemas)
+                }
+            },
+            trilha,
+        ))
     }
 
     pub(super) fn emitir(
@@ -354,10 +389,7 @@ pub(crate) mod sqlite {
             total_sem_nota,
             ctx,
             uow,
-            |ctx, uow, serie, numero| {
-                montar(uow.conexao(), ctx, fornecedor, dados, serie, numero)
-                    .map(|n| (n, crate::regras::Trilha::default()))
-            },
+            |ctx, uow, serie, numero| montar(uow.conexao(), ctx, fornecedor, dados, serie, numero),
         )
     }
 
@@ -486,6 +518,13 @@ mod testes {
         }
     }
 
+    fn motor() -> MotorDaNota {
+        MotorDaNota {
+            regras: crate::regras::ConjuntoDeRegras::da_biblioteca(),
+            data: Data::de_ymd(2026, 12, 8).unwrap(),
+        }
+    }
+
     fn fornecedor(uf: Uf) -> Destinatario {
         Destinatario {
             documento: DocumentoConsumidor::Cnpj(Cnpj::novo("45543915000181").unwrap()),
@@ -552,6 +591,8 @@ mod testes {
             &produtos,
             1,
             90,
+            &motor(),
+            &mut Trilha::default(),
         )
         .unwrap();
         assert_eq!(n.finalidade, FinalidadeNfe::Devolucao);
@@ -569,8 +610,27 @@ mod testes {
         assert!(info.contains("IPI devolvido: R$ 1,50"));
         assert!(info.ends_with(TEXTO_DO_SIMPLES));
         // Para outra UF, o CFOP de fora; sem ST, o 5202/6202.
-        assert_eq!(cfop_da_devolucao(true, true), "6411");
-        assert_eq!(cfop_da_devolucao(false, false), "5202");
+        let cfop = |uf: Uf, com_st: bool| {
+            let mut d = dados(id);
+            d.itens[0].com_st = com_st;
+            let mut trilha = Trilha::default();
+            let n = montar_nfe_de_devolucao(
+                emitente(Crt::SimplesNacional),
+                fornecedor(uf),
+                &d,
+                &produtos,
+                1,
+                90,
+                &motor(),
+                &mut trilha,
+            )
+            .unwrap();
+            assert_eq!(trilha.itens.len(), 1);
+            n.itens[0].cfop.clone()
+        };
+        assert_eq!(cfop(Uf::Sc, true), "6411");
+        assert_eq!(cfop(Uf::Sc, false), "6202");
+        assert_eq!(cfop(Uf::Rs, false), "5202");
         let _ = MeioPagamento::Outros;
     }
 
@@ -587,6 +647,8 @@ mod testes {
             &produtos,
             1,
             90,
+            &motor(),
+            &mut Trilha::default(),
         )
         .unwrap_err();
         assert_eq!(e.len(), 2, "{e:?}");

@@ -22,7 +22,6 @@
 #![allow(clippy::result_large_err)]
 
 pub mod calendario;
-#[cfg(feature = "sqlite")]
 pub mod cfop;
 mod comandos;
 mod consultas;

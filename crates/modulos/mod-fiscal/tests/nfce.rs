@@ -2100,10 +2100,51 @@ fn a_devolucao_de_compra_vira_nfe_que_se_remonta_e_transmite() {
         },
     );
     assert!(reenvio.unwrap_err().mensagem.contains("em Compras"));
+    // A rejeitada já guarda de onde veio o CFOP (a operação 120, interna com ST).
+    let trilha = |doc: Id| -> Vec<mod_fiscal::LinhaDaTrilha> {
+        m.consultar(
+            "fiscal.trilha_do_documento.v1",
+            &mod_fiscal::TrilhaDoDocumento { documento: doc },
+        )
+    };
+    let antes = trilha(rejeitada.id);
+    assert_eq!(antes.len(), 1, "{antes:?}");
+    assert_eq!(antes[0].cfop, "5411");
+
+    // A empresa troca a regra da biblioteca (interna com ST) por 5949: a remontagem usa a nova
+    // e troca a trilha — uma linha por item, não duas.
+    {
+        use mod_fiscal::motor::biblioteca::{chave, id_da_operacao};
+        use mod_fiscal::motor::{Condicoes, Destino};
+        m.executar::<mod_fiscal::RegraGravada>(
+            "fiscal.gravar_regra_de_cfop.v1",
+            &mod_fiscal::GravarRegraDeCfop {
+                id: Some("bib:devolucao_compra:interna_st".into()),
+                condicoes: Condicoes {
+                    operacao: Some(id_da_operacao(chave::DEVOLUCAO_COMPRA)),
+                    destino: Some(Destino::Interna),
+                    com_st: Some(true),
+                    ..Condicoes::default()
+                },
+                cfop: "5949".into(),
+                prioridade: 0,
+                vigencia_inicio: Data::de_ymd(2026, 1, 1).unwrap(),
+            },
+        )
+        .unwrap();
+    }
 
     // Com a chave, remonta no mesmo número e vai para a fila; de novo, é a mesma nota.
     dados.chave_da_compra = Some("4".repeat(44));
     let pendente = emitir(&dados);
+    let depois = trilha(pendente.id);
+    assert_eq!(depois.len(), 1, "{depois:?}");
+    assert_eq!(depois[0].cfop, "5949");
+    assert!(
+        depois[0].explicacao.contains("emp:"),
+        "{}",
+        depois[0].explicacao
+    );
     assert_eq!(
         (pendente.id, pendente.numero),
         (rejeitada.id, rejeitada.numero)
@@ -2119,7 +2160,7 @@ fn a_devolucao_de_compra_vira_nfe_que_se_remonta_e_transmite() {
     let nfe = m.documento(pendente.id).nfe.unwrap();
     assert_eq!(nfe.finalidade, FinalidadeNfe::Devolucao);
     assert_eq!(nfe.referencias, vec!["4".repeat(44)]);
-    assert_eq!(nfe.itens[0].cfop, "5411");
+    assert_eq!(nfe.itens[0].cfop, "5949");
     assert_eq!(nfe.total(), Dinheiro::centavos(2_316));
 }
 
@@ -3145,6 +3186,101 @@ mod regras {
         ));
         let e = gravar(&sem, None, da_devolucao_interna(), "5202").unwrap_err();
         assert_eq!(e.codigo, CodigoErro::SEM_PERMISSAO, "{e:?}");
+    }
+
+    #[test]
+    fn operacao_120_desativada_rejeita_a_nfe_e_volta_ao_reativar() {
+        use mod_fiscal::devolucao_compra::{
+            emitir_nfe_de_devolucao_comum, DadosDaDevolucao, ItemDevolvidoNaNota,
+        };
+        let m = Mundo::novo();
+        let cen = m.cenario();
+        m.configurar(1);
+        m.rodar(
+            "clientes.adicionar_endereco.v1",
+            &mod_clientes::AdicionarEndereco {
+                pessoa: cen.cliente,
+                tipo: mod_clientes::TipoEndereco::Comercial,
+                logradouro: "Rua Sinimbu".into(),
+                numero: "100".into(),
+                complemento: None,
+                bairro: "Centro".into(),
+                cidade: "Caxias do Sul".into(),
+                uf: "RS".into(),
+                cep: "95020000".into(),
+                principal: true,
+            },
+        )
+        .unwrap();
+        let ajustar = |ativa: bool| {
+            m.rodar(
+                "fiscal.ajustar_operacao.v1",
+                &AjustarOperacao {
+                    id: id_da_operacao(chave::DEVOLUCAO_COMPRA),
+                    ativa,
+                    natureza: "Devolução ao fornecedor".into(),
+                },
+            )
+            .unwrap();
+        };
+        let devolucao = Id::novo();
+        let dados = DadosDaDevolucao {
+            chave_da_compra: Some("4".repeat(44)),
+            numero_da_compra: "4600".into(),
+            serie_da_compra: "1".into(),
+            emissao_da_compra: Data::de_ymd(2026, 9, 1).unwrap(),
+            motivo: "Produto com a embalagem avariada".into(),
+            itens: vec![ItemDevolvidoNaNota {
+                produto: cen.produto,
+                ncm: String::new(),
+                quantidade: Quantidade::unidades(1),
+                valor_unitario: Preco::de_str("4").unwrap(),
+                valor_bruto: Dinheiro::reais(4),
+                desconto: Dinheiro::ZERO,
+                origem: 0,
+                icms: None,
+                com_st: false,
+                devolvido: cardeal_fiscal::DevolucaoDoItem::default(),
+            }],
+        };
+        let emitir = || -> DocumentoResumo {
+            let ctx = cardeal_modkit::Ctx::de_sessao(&m.sessao, &m.amb);
+            let d = dados.clone();
+            m.arm
+                .escritor()
+                .executar(
+                    ContextoEscrita::novo(m.empresa, Id::novo(), Id::novo(), Id::novo()),
+                    move |uow| {
+                        emitir_nfe_de_devolucao_comum(devolucao, cen.cliente, &d, &ctx, uow)
+                            .map_err(ErroArmazenamento::Dominio)
+                    },
+                )
+                .unwrap()
+                .valor
+        };
+        // Desativada: a nota nasce rejeitada, dizendo onde ativar (a devolução fica como está).
+        ajustar(false);
+        let rejeitada = emitir();
+        assert_eq!(rejeitada.estado, EstadoDocumento::Rejeitada);
+        let motivo = rejeitada.motivo.clone().unwrap_or_default();
+        assert!(motivo.contains("está desativada"), "{motivo}");
+        assert!(motivo.contains("Operações e regras"), "{motivo}");
+        // Reativada, remonta no mesmo número, com a natureza da empresa e o CFOP da 120.
+        ajustar(true);
+        let pendente = emitir();
+        assert_eq!(
+            pendente.estado,
+            EstadoDocumento::Pendente,
+            "{:?}",
+            pendente.motivo
+        );
+        assert_eq!(
+            (pendente.id, pendente.numero),
+            (rejeitada.id, rejeitada.numero)
+        );
+        let nfe = m.documento(pendente.id).nfe.unwrap();
+        assert_eq!(nfe.natureza, "Devolução ao fornecedor");
+        assert_eq!(nfe.itens[0].cfop, "5202");
     }
 
     #[test]

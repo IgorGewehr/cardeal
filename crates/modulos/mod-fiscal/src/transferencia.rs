@@ -22,7 +22,10 @@ use cardeal_fiscal::{
 use cardeal_kernel::{Dinheiro, Id, Percentual, Preco, Quantidade};
 use mod_estoque::ProdutoParaNota;
 
+use cardeal_regras_fiscais::biblioteca::chave;
+
 use crate::montagem::TEXTO_DO_SIMPLES;
+use crate::regras::{MotorDaNota, Trilha};
 
 /// A origem do documento fiscal da transferência (o id é o da transferência).
 pub const ORIGEM_TRANSFERENCIA: &str = "compras_transferencia";
@@ -49,16 +52,6 @@ pub struct DadosDaTransferencia {
     pub observacao: Option<String>,
     /// Os itens.
     pub itens: Vec<ItemTransferidoNaNota>,
-}
-
-/// O CFOP da transferência de mercadoria adquirida de terceiros: 5152, ou 6152 para outra UF.
-#[must_use]
-pub const fn cfop_da_transferencia(interestadual: bool) -> &'static str {
-    if interestadual {
-        "6152"
-    } else {
-        "5152"
-    }
 }
 
 /// Os dois CNPJs são do mesmo titular (a mesma raiz, os 8 primeiros dígitos)?
@@ -111,7 +104,7 @@ pub fn destinatario_da_filial(filial: &Emitente) -> Destinatario {
 fn item_da_nota(
     it: &ItemTransferidoNaNota,
     p: &ProdutoParaNota,
-    interestadual: bool,
+    cfop: String,
 ) -> Result<ItemDocumento, String> {
     let ncm: String = p.ncm.chars().filter(char::is_ascii_digit).collect();
     if ncm.len() != 8 {
@@ -135,7 +128,7 @@ fn item_da_nota(
             .cest
             .as_ref()
             .map(|c| c.chars().filter(char::is_ascii_digit).collect()),
-        cfop: cfop_da_transferencia(interestadual).into(),
+        cfop,
         unidade: p.unidade.trim().chars().take(6).collect(),
         quantidade: it.quantidade,
         valor_unitario: it.custo_unitario,
@@ -182,9 +175,14 @@ pub fn impedimentos_da_transferencia(origem: &Emitente, destino: &Emitente) -> V
 
 /// Monta a NF-e de transferência — ou o que impede, em frases.
 ///
+/// O CFOP vem da operação 130 (Transferência), com a filial como destinatária. Sem ST por
+/// enquanto: a nota sai com o CSOSN 400 em todo item (o ICMS da transferência entra no motor
+/// na fase do ICMS).
+///
 /// # Errors
-/// O que impede: regime normal, raízes diferentes, produto sem NCM, transferência vazia.
-#[allow(clippy::implicit_hasher)]
+/// O que impede: regime normal, raízes diferentes, produto sem NCM, transferência vazia, a
+/// operação desativada ou sem regra.
+#[allow(clippy::implicit_hasher, clippy::too_many_arguments)]
 pub fn montar_nfe_de_transferencia(
     emitente: Emitente,
     filial: &Emitente,
@@ -192,12 +190,17 @@ pub fn montar_nfe_de_transferencia(
     produtos: &HashMap<Id, ProdutoParaNota>,
     serie: u32,
     numero: u64,
+    motor: &MotorDaNota,
+    trilha: &mut Trilha,
 ) -> Result<Nfe, Vec<String>> {
+    let operacao = motor.operacao(chave::TRANSFERENCIA).map_err(|e| vec![e])?;
+    trilha.operacao = Some(operacao.id);
+    let destinatario = destinatario_da_filial(filial);
+    let contexto = crate::cfop::contexto(&emitente, Some(&destinatario), operacao, motor.data);
     let mut problemas = impedimentos_da_transferencia(&emitente, filial);
     if d.itens.is_empty() {
         problemas.push("a transferência não tem itens".into());
     }
-    let interestadual = filial.endereco.uf != emitente.endereco.uf;
     let mut itens = Vec::with_capacity(d.itens.len());
     for (i, it) in d.itens.iter().enumerate() {
         let Some(p) = produtos.get(&it.produto) else {
@@ -207,7 +210,21 @@ pub fn montar_nfe_de_transferencia(
             ));
             continue;
         };
-        match item_da_nota(it, p, interestadual) {
+        let cfop = match motor.cfop_do_item(
+            operacao,
+            &contexto,
+            &crate::cfop::item_do_contexto(p, &p.ncm, false),
+            &[],
+            i + 1,
+            trilha,
+        ) {
+            Ok(c) => c,
+            Err(e) => {
+                problemas.push(format!("Item {}: {e}", i + 1));
+                continue;
+            }
+        };
+        match item_da_nota(it, p, cfop) {
             Ok(item) => itens.push(item),
             Err(e) => problemas.push(format!("Item {}: {e}", i + 1)),
         }
@@ -234,13 +251,12 @@ pub fn montar_nfe_de_transferencia(
     }
     informacoes.push(' ');
     informacoes.push_str(TEXTO_DO_SIMPLES);
-    let destinatario = destinatario_da_filial(filial);
     let consumidor_final = destinatario.indicador_ie != IndicadorIe::Contribuinte;
     Ok(Nfe {
         emitente,
         destinatario,
         itens,
-        natureza: "Transferencia de mercadoria adquirida de terceiros".into(),
+        natureza: operacao.natureza.clone(),
         saida: true,
         finalidade: FinalidadeNfe::Normal,
         referencias: Vec::new(),
@@ -333,7 +349,12 @@ pub(crate) mod sqlite {
         dados: &DadosDaTransferencia,
         serie: u32,
         numero: u64,
-    ) -> Resultado<Result<cardeal_fiscal::Nfe, Vec<String>>> {
+    ) -> Resultado<(
+        Result<cardeal_fiscal::Nfe, Vec<String>>,
+        crate::regras::Trilha,
+    )> {
+        let motor = crate::regras::MotorDaNota::da_sessao(c, ctx)?;
+        let mut trilha = crate::regras::Trilha::default();
         let mut problemas = Vec::new();
         if crate::sql::certificado(c, ctx.empresa)?.is_none() {
             problemas.push(
@@ -349,21 +370,33 @@ pub(crate) mod sqlite {
         let ids: Vec<Id> = dados.itens.iter().map(|i| i.produto).collect();
         let produtos = mod_estoque::produtos_para_nota(c, ctx.organizacao, &ids)?;
         let nota = match (emitente, filial) {
-            (Ok(e), Ok(f)) => montar_nfe_de_transferencia(e, &f, dados, &produtos, serie, numero),
+            (Ok(e), Ok(f)) => montar_nfe_de_transferencia(
+                e,
+                &f,
+                dados,
+                &produtos,
+                serie,
+                numero,
+                &motor,
+                &mut trilha,
+            ),
             (Err(mut a), Err(mut b)) => {
                 a.append(&mut b);
                 Err(a)
             }
             (Err(a), _) | (_, Err(a)) => Err(a),
         };
-        Ok(match nota {
-            Ok(n) if problemas.is_empty() => Ok(n),
-            Ok(_) => Err(problemas),
-            Err(mut p) => {
-                problemas.append(&mut p);
-                Err(problemas)
-            }
-        })
+        Ok((
+            match nota {
+                Ok(n) if problemas.is_empty() => Ok(n),
+                Ok(_) => Err(problemas),
+                Err(mut p) => {
+                    problemas.append(&mut p);
+                    Err(problemas)
+                }
+            },
+            trilha,
+        ))
     }
 
     pub(super) fn emitir(
@@ -379,10 +412,7 @@ pub(crate) mod sqlite {
             total,
             ctx,
             uow,
-            |ctx, uow, serie, numero| {
-                montar(uow.conexao(), ctx, dados, serie, numero)
-                    .map(|n| (n, crate::regras::Trilha::default()))
-            },
+            |ctx, uow, serie, numero| montar(uow.conexao(), ctx, dados, serie, numero),
         )
     }
 }
@@ -392,6 +422,13 @@ mod testes {
     use super::*;
     use cardeal_fiscal::{Crt, EnderecoEmitente};
     use cardeal_kernel::{Cnpj, Uf};
+
+    fn motor() -> MotorDaNota {
+        MotorDaNota {
+            regras: crate::regras::ConjuntoDeRegras::da_biblioteca(),
+            data: cardeal_kernel::Data::de_ymd(2026, 12, 8).unwrap(),
+        }
+    }
 
     fn empresa(cnpj: &str, uf: Uf, crt: Crt) -> Emitente {
         Emitente {
@@ -451,8 +488,17 @@ mod testes {
         };
         let matriz = empresa("11222333000181", Uf::Rs, Crt::SimplesNacional);
         let filial = empresa("11222333000262", Uf::Rs, Crt::SimplesNacional);
-        let nfe =
-            montar_nfe_de_transferencia(matriz.clone(), &filial, &dados, &produtos, 1, 7).unwrap();
+        let nfe = montar_nfe_de_transferencia(
+            matriz.clone(),
+            &filial,
+            &dados,
+            &produtos,
+            1,
+            7,
+            &motor(),
+            &mut Trilha::default(),
+        )
+        .unwrap();
         assert_eq!(nfe.itens[0].cfop, "5152");
         assert_eq!(nfe.itens[0].impostos.icms.csosn.as_deref(), Some("400"));
         assert_eq!(nfe.total(), Dinheiro::reais(25));
@@ -466,18 +512,45 @@ mod testes {
 
         // Outra UF: 6152.
         let fora = empresa("11222333000262", Uf::Sc, Crt::SimplesNacional);
-        let nfe =
-            montar_nfe_de_transferencia(matriz.clone(), &fora, &dados, &produtos, 1, 8).unwrap();
+        let nfe = montar_nfe_de_transferencia(
+            matriz.clone(),
+            &fora,
+            &dados,
+            &produtos,
+            1,
+            8,
+            &motor(),
+            &mut Trilha::default(),
+        )
+        .unwrap();
         assert_eq!(nfe.itens[0].cfop, "6152");
 
         // Empresa de outra raiz e regime normal: recusa, com o porquê.
         let outra = empresa("45543915000181", Uf::Rs, Crt::SimplesNacional);
-        let erro =
-            montar_nfe_de_transferencia(matriz, &outra, &dados, &produtos, 1, 9).unwrap_err();
+        let erro = montar_nfe_de_transferencia(
+            matriz,
+            &outra,
+            &dados,
+            &produtos,
+            1,
+            9,
+            &motor(),
+            &mut Trilha::default(),
+        )
+        .unwrap_err();
         assert!(erro[0].contains("por venda"), "{erro:?}");
         let normal = empresa("11222333000181", Uf::Rs, Crt::RegimeNormal);
-        let erro =
-            montar_nfe_de_transferencia(normal, &filial, &dados, &produtos, 1, 9).unwrap_err();
+        let erro = montar_nfe_de_transferencia(
+            normal,
+            &filial,
+            &dados,
+            &produtos,
+            1,
+            9,
+            &motor(),
+            &mut Trilha::default(),
+        )
+        .unwrap_err();
         assert!(erro[0].contains("regime normal"), "{erro:?}");
     }
 }

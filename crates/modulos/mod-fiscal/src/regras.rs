@@ -91,6 +91,51 @@ pub struct MotorDaNota {
     pub data: Data,
 }
 
+impl MotorDaNota {
+    /// A operação pela chave da biblioteca (ativa), ou a frase do que impede.
+    ///
+    /// # Errors
+    /// A operação não existe ou está desativada.
+    pub fn operacao(&self, chave: &str) -> Result<&Operacao, String> {
+        self.regras.operacao(chave)
+    }
+
+    /// Pede ao motor o CFOP do item `n` (1, 2…) e anota a decisão na trilha.
+    ///
+    /// # Errors
+    /// A frase do motor: sem regra, ou regras empatadas.
+    pub fn cfop_do_item(
+        &self,
+        operacao: &Operacao,
+        contexto: &Contexto,
+        item: &ItemDoContexto,
+        extras: &[Regra],
+        n: usize,
+        trilha: &mut Trilha,
+    ) -> Result<String, String> {
+        let d = self.regras.cfop(operacao, contexto, item, extras)?;
+        let cfop = d.resultado.valor().to_string();
+        trilha
+            .itens
+            .push((u32::try_from(n).unwrap_or(u32::MAX), d, MOTIVO_REGRA));
+        Ok(cfop)
+    }
+
+    /// Anota na trilha um CFOP copiado da nota de origem (devolução de produção própria).
+    pub fn copiado_da_origem(cfop: &str, n: usize, trilha: &mut Trilha) {
+        trilha.itens.push((
+            u32::try_from(n).unwrap_or(u32::MAX),
+            Decisao {
+                regra: "origem".into(),
+                versao: 1,
+                resultado: cardeal_regras_fiscais::Resultado::Cfop(cfop.into()),
+                fonte: cardeal_regras_fiscais::FonteRegra::Biblioteca,
+            },
+            MOTIVO_COPIA_DA_ORIGEM,
+        ));
+    }
+}
+
 #[cfg(feature = "sqlite")]
 impl MotorDaNota {
     /// O motor da empresa da sessão, na data de hoje.
