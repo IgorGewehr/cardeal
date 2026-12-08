@@ -139,19 +139,6 @@ pub(super) fn lista(
                 .opcoes(opcoes_categoria)
                 .mostrar(ui);
         })
-        .filtro(|ui| {
-            SeletorOpcao::novo("Situação", &mut estado.filtro_situacao)
-                .sem_rotulo()
-                .placeholder("Todas as parcelas")
-                .opcao(FiltroParcelas::Todas, "Todas as parcelas")
-                .opcao(FiltroParcelas::EmAberto, "Em aberto")
-                .opcao(FiltroParcelas::Vencidas, "Vencidas")
-                .opcao(
-                    FiltroParcelas::Quitadas,
-                    if a_receber { "Recebidas" } else { "Pagas" },
-                )
-                .mostrar(ui);
-        })
         .acao(|ui| {
             // "Receber/Pagar várias" liga o modo de seleção; ligado, a faixa abaixo assume.
             if estado.selecao.is_none() {
@@ -167,6 +154,36 @@ pub(super) fn lista(
         })
         .mostrar(ui);
 
+    // A situação em abas com a contagem de cada uma (a busca e a categoria valem para todas),
+    // como "A receber · Recebidas" do protótipo — antes ficava escondida num seletor.
+    ui.add_space(Espaco::E8);
+    let situacoes = [
+        (FiltroParcelas::Todas, "Todas"),
+        (FiltroParcelas::EmAberto, "Em aberto"),
+        (FiltroParcelas::Vencidas, "Vencidas"),
+        (
+            FiltroParcelas::Quitadas,
+            if a_receber { "Recebidas" } else { "Pagas" },
+        ),
+    ];
+    let rotulos: Vec<String> = situacoes
+        .iter()
+        .map(|(s, nome)| format!("{nome} · {}", estado.parcelas_filtradas(*s, hoje).len()))
+        .collect();
+    let itens: Vec<(FiltroParcelas, &str)> = situacoes
+        .iter()
+        .zip(&rotulos)
+        .map(|((s, _), r)| (*s, r.as_str()))
+        .collect();
+    let situacao = estado.filtro_situacao.unwrap_or(FiltroParcelas::Todas);
+    if let Some(s) = Abas::nova(&itens)
+        .selecionada(situacao)
+        .id_salt("financeiro-situacao")
+        .mostrar(ui)
+    {
+        estado.filtro_situacao = Some(s);
+    }
+    ui.add_space(Espaco::E8);
     let situacao = estado.filtro_situacao.unwrap_or(FiltroParcelas::Todas);
     let indices = estado.parcelas_filtradas(situacao, hoje);
     barra_selecao(ui, estado);
