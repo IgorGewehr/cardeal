@@ -84,6 +84,7 @@ impl Comando for BaixarPagamentosEmLote {
     fn executar(self, ctx: &Ctx, uow: &mut UnidadeDeTrabalho) -> Resultado<Self::Saida> {
         let d = self.0;
         quitar_todas(&d, uow, |parcela, valor, uow| {
+            crate::aprovacao::exigir_aprovacao(parcela, ctx, uow)?;
             baixar_pagamento_comum(
                 parcela,
                 valor,

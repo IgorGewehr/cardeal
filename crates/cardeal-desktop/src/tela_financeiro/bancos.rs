@@ -23,7 +23,7 @@ fn hoje_texto() -> String {
     Data::hoje(Fuso::BRASILIA).to_string()
 }
 
-fn valor_de(texto: &str) -> Option<Dinheiro> {
+pub(super) fn valor_de(texto: &str) -> Option<Dinheiro> {
     Dinheiro::de_str(texto.trim()).ok()
 }
 

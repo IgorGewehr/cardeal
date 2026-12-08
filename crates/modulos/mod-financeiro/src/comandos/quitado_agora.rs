@@ -73,6 +73,7 @@ pub(super) fn quitar(
                 .map(|_| ())
         }
         EspecieTitulo::Pagar => {
+            crate::aprovacao::exigir_aprovacao(parcela, ctx, uow)?;
             baixar_pagamento_comum(parcela, valor, data, q.meio_pagamento, q.conta, ctx, uow)
                 .map(|_| ())
         }

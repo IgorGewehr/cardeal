@@ -66,6 +66,7 @@
 #![allow(clippy::result_large_err)]
 
 pub mod aging;
+pub mod aprovacao;
 mod baixa;
 mod caixa;
 mod categoria;

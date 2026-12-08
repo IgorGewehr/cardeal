@@ -3368,3 +3368,151 @@ fn editar_e_encerrar_recorrencia_cancela_so_as_contas_futuras_sem_baixa() {
         .valor();
     assert!(gerados2.is_empty());
 }
+
+#[test]
+fn pagamento_acima_do_limite_precisa_de_aprovacao() {
+    use mod_financeiro::aprovacao::{
+        AprovacoesDePagamento, DecidirPagamento, DefinirLimiteDeAprovacao, EstadoAprovacao,
+        PainelAprovacoes,
+    };
+    let (_dir, arm, empresa) = base();
+    let d = Despachante::construir(&[&ModuloFinanceiro]).unwrap();
+    let financeiro = sessao(
+        empresa,
+        &[
+            "financeiro.pagar.criar",
+            "financeiro.pagar.baixar",
+            "financeiro.pagar.ver",
+        ],
+    );
+    let dono = sessao(
+        empresa,
+        &[
+            "financeiro.pagar.criar",
+            "financeiro.pagar.baixar",
+            "financeiro.pagar.ver",
+            "financeiro.pagar.autorizar",
+        ],
+    );
+    let cmd = |s: &Sessao, nome: &str, c: Vec<u8>| {
+        d.executar_comando(nome, &c, s, &ambiente(empresa), arm.escritor())
+    };
+    let lancar = |valor: i64| -> TituloAPagarLancado {
+        postcard::from_bytes(
+            &cmd(
+                &financeiro,
+                "financeiro.lancar_titulo_a_pagar.v1",
+                carga(&LancarTituloAPagar {
+                    fornecedor: Some(Id::novo()),
+                    valor_total: Dinheiro::reais(valor),
+                    emissao: hoje(),
+                    parcelas: 1,
+                    primeiro_vencimento: hoje(),
+                    intervalo_dias: 0,
+                    observacao: Some(format!("conta de {valor}")),
+                    categoria: None,
+                    quitado_agora: None,
+                }),
+            )
+            .unwrap(),
+        )
+        .unwrap()
+    };
+    let pagar = |s: &Sessao, parcela: Id, valor: i64| {
+        cmd(
+            s,
+            "financeiro.baixar_pagamento.v1",
+            carga(&BaixarPagamento {
+                parcela,
+                valor: Dinheiro::reais(valor),
+                data: hoje(),
+                meio_pagamento: MeioPagamento::Pix,
+                conta_destino: None,
+            }),
+        )
+    };
+    let painel = || -> PainelAprovacoes {
+        postcard::from_bytes(
+            &d.executar_consulta(
+                "financeiro.aprovacoes_de_pagamento.v1",
+                &carga(&AprovacoesDePagamento),
+                &financeiro,
+                &ambiente(empresa),
+                arm.leitor(),
+            )
+            .unwrap(),
+        )
+        .unwrap()
+    };
+
+    // Sem limite, tudo se paga; quem não aprova não define o limite.
+    let pequena = lancar(500);
+    let grande = lancar(2_000);
+    assert!(cmd(
+        &financeiro,
+        "financeiro.definir_limite_de_aprovacao.v1",
+        carga(&DefinirLimiteDeAprovacao {
+            limite: Some(Dinheiro::reais(1_000)),
+        }),
+    )
+    .is_err());
+    cmd(
+        &dono,
+        "financeiro.definir_limite_de_aprovacao.v1",
+        carga(&DefinirLimiteDeAprovacao {
+            limite: Some(Dinheiro::reais(1_000)),
+        }),
+    )
+    .unwrap();
+
+    // Abaixo do limite: paga. Acima: pendente, recusada.
+    pagar(&financeiro, pequena.parcelas[0], 500).unwrap();
+    let erro = pagar(&financeiro, grande.parcelas[0], 2_000).unwrap_err();
+    assert_eq!(erro.codigo, CodigoErro::REGRA_VIOLADA);
+    let p = painel();
+    assert_eq!(p.limite, Some(Dinheiro::reais(1_000)));
+    assert_eq!(p.itens.len(), 1);
+    assert_eq!(p.itens[0].estado, EstadoAprovacao::Pendente);
+
+    // Rejeitar pede o motivo, e o motivo volta no erro de quem tenta pagar.
+    let decidir = |aprovar: bool, comentario: &str| {
+        cmd(
+            &dono,
+            "financeiro.decidir_pagamento.v1",
+            carga(&DecidirPagamento {
+                titulo: grande.titulo,
+                aprovar,
+                comentario: comentario.into(),
+            }),
+        )
+    };
+    assert!(decidir(false, " ").is_err());
+    decidir(false, "fornecedor errado").unwrap();
+    let erro = pagar(&financeiro, grande.parcelas[0], 2_000).unwrap_err();
+    assert!(
+        erro.mensagem.contains("fornecedor errado"),
+        "{}",
+        erro.mensagem
+    );
+    assert_eq!(painel().itens[0].estado, EstadoAprovacao::Rejeitada);
+
+    // Aprovada, o financeiro paga.
+    decidir(true, "").unwrap();
+    pagar(&financeiro, grande.parcelas[0], 2_000).unwrap();
+    assert!(painel().itens.is_empty());
+
+    // Quem aprova paga direto (a aprovação fica gravada junto).
+    let outra = lancar(3_000);
+    pagar(&dono, outra.parcelas[0], 3_000).unwrap();
+
+    // Sem limite, volta a valer tudo.
+    cmd(
+        &dono,
+        "financeiro.definir_limite_de_aprovacao.v1",
+        carga(&DefinirLimiteDeAprovacao { limite: None }),
+    )
+    .unwrap();
+    let ultima = lancar(5_000);
+    pagar(&financeiro, ultima.parcelas[0], 5_000).unwrap();
+    assert_eq!(painel(), PainelAprovacoes::default());
+}

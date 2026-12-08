@@ -4,6 +4,7 @@
 //! "+ Lançar título" e o clique numa linha abrem o `Dialogo` — ver a parcela e **dar baixa**.
 
 mod ajustes;
+mod aprovacoes;
 mod baixa;
 mod balancete;
 mod bancos;
@@ -90,6 +91,8 @@ enum Aba {
     Visao,
     Receber,
     Pagar,
+    /// As contas a pagar acima do limite de aprovação.
+    Aprovacoes,
     Custos,
     Cobranca,
     Resultado,
@@ -542,6 +545,8 @@ pub struct EstadoTelaFinanceiro {
     /// cada `carregar` (a OS pode ter mudado).
     margens_os: HashMap<Id, Option<mod_os::MargemDaOrdemServico>>,
     contas_disp: Vec<ItemContaDisponivel>,
+    /// O limite de aprovação e as contas a pagar acima dele.
+    aprovacoes: aprovacoes::EstadoAprovacoes,
     /// O tipo e os dados bancários de cada conta do Disponível.
     dados_contas: Vec<mod_financeiro::DadosContaBancaria>,
     /// As transferências entre contas (aba Contas bancárias).
@@ -618,6 +623,7 @@ pub fn mostrar(
                 Aba::Plano => painel_plano(ui, motor, sessao, estado),
                 Aba::Conciliacao => painel_conciliacao(ui, motor, sessao, estado),
                 Aba::Cheques => cheques::painel_cheques(ui, motor, sessao, estado),
+                Aba::Aprovacoes => aprovacoes::painel(ui, motor, sessao, estado),
                 Aba::Grupo => grupo::painel(ui, motor, sessao, &mut estado.grupo),
                 Aba::Contador => contador::painel(ui, motor, sessao, &mut estado.contador),
                 _ => lista(ui, motor, sessao, estado),
@@ -766,6 +772,10 @@ fn abas(
     if sessao.concede("financeiro.contador.ver") {
         plano.push((Aba::Contador, "Contador"));
     }
+    let rotulo_aprovacoes = match estado.aprovacoes.pendentes() {
+        0 => "Aprovações".to_owned(),
+        n => format!("Aprovações · {n}"),
+    };
     let grupos = [
         Grupo::novo("Visão geral", vec![(Aba::Visao, "Visão geral")]),
         Grupo::novo(
@@ -775,7 +785,15 @@ fn abas(
                 (Aba::Cobranca, "Cobrança"),
             ],
         ),
-        Grupo::novo("A pagar", vec![(Aba::Pagar, "Contas a pagar")]),
+        Grupo::novo("A pagar", {
+            let mut pagar = vec![(Aba::Pagar, "Contas a pagar")];
+            if estado.aprovacoes.painel.limite.is_some()
+                || sessao.concede(mod_financeiro::aprovacao::PERMISSAO_APROVAR)
+            {
+                pagar.push((Aba::Aprovacoes, rotulo_aprovacoes.as_str()));
+            }
+            pagar
+        }),
         Grupo::novo(
             "Caixa e bancos",
             vec![
@@ -892,6 +910,16 @@ impl EstadoTelaFinanceiro {
                 };
             }
             "financeiro-pagar" => self.aba = Aba::Pagar,
+            "financeiro-aprovacoes" => {
+                self.aba = Aba::Aprovacoes;
+                let _: Result<(), _> = motor.executar(
+                    sessao,
+                    "financeiro.definir_limite_de_aprovacao.v1",
+                    &mod_financeiro::aprovacao::DefinirLimiteDeAprovacao {
+                        limite: Some(Dinheiro::reais(1_000)),
+                    },
+                );
+            }
             "financeiro-fluxo" => self.aba = Aba::Fluxo,
             "financeiro-bancos" | "financeiro-conta-editar" => self.aba = Aba::Bancos,
             "financeiro-extrato-conta" => {
@@ -926,6 +954,21 @@ impl EstadoTelaFinanceiro {
                 } else if cena == "financeiro-recorrencia-editar" {
                     self.dlg = Dlg::EditarRecorrencia(recorrencias::FormEditarRecorrencia::de(r));
                 }
+            }
+        }
+        if cena == "financeiro-aprovacoes" {
+            // Uma rejeitada, para a cena mostrar as situações.
+            if let Some(i) = self.aprovacoes.painel.itens.get(1) {
+                let _: Result<(), _> = motor.executar(
+                    sessao,
+                    "financeiro.decidir_pagamento.v1",
+                    &mod_financeiro::aprovacao::DecidirPagamento {
+                        titulo: i.titulo,
+                        aprovar: false,
+                        comentario: "Conferir a nota antes".into(),
+                    },
+                );
+                self.aprovacoes.carregar(motor, sessao);
             }
         }
         if cena == "financeiro-conta-editar" {

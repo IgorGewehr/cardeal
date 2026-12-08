@@ -96,6 +96,13 @@ impl Modulo for ModuloFinanceiro {
             .consulta::<ContasDeCaixa>("financeiro.contas_caixa.v1")
             .consulta::<ContasDisponiveis>("financeiro.contas_disponiveis.v1")
             .consulta::<crate::DadosContasBancarias>("financeiro.dados_contas_bancarias.v1")
+            .consulta::<crate::aprovacao::AprovacoesDePagamento>(
+                "financeiro.aprovacoes_de_pagamento.v1",
+            )
+            .comando::<crate::aprovacao::DefinirLimiteDeAprovacao>(
+                "financeiro.definir_limite_de_aprovacao.v1",
+            )
+            .comando::<crate::aprovacao::DecidirPagamento>("financeiro.decidir_pagamento.v1")
             .consulta::<ExtratoDisponivel>("financeiro.extrato_disponivel.v1")
             .consulta::<TituloDaOrigem>("financeiro.titulo_da_origem.v1")
             .consulta::<BaixasDaParcela>("financeiro.baixas_da_parcela.v1")

@@ -229,6 +229,7 @@ pub(super) fn lista(
         colunas.push(ColunaGrade::nova("").largura(104.0));
     }
     let rotulo_baixa = if a_receber { "Receber" } else { "Pagar" };
+    let aprova = sessao.concede(mod_financeiro::aprovacao::PERMISSAO_APROVAR);
     let visivel = |logica: usize| logicas.iter().position(|&l| l == logica);
     let ordem_visivel = estado
         .ordenacao
@@ -305,7 +306,21 @@ pub(super) fn lista(
                     // Um botão neutro só: a fileira de links coloridos (Pagar · Editar ·
                     // Excluir) em toda linha pesava a tela. Editar e excluir ficam no diálogo
                     // que o clique na linha abre.
-                    if p.estado.aceita_baixa()
+                    // Acima do limite de aprovação e sem aprovação, quem não aprova vê a
+                    // situação em vez do botão (pagar daria erro).
+                    let travada = !a_receber
+                        && !aprova
+                        && matches!(
+                            estado.aprovacoes.estado_do_titulo(p.titulo),
+                            Some(
+                                mod_financeiro::aprovacao::EstadoAprovacao::Pendente
+                                    | mod_financeiro::aprovacao::EstadoAprovacao::Rejeitada
+                            )
+                        );
+                    if p.estado.aceita_baixa() && travada {
+                        ui.add(Etiqueta::atencao("Aprovação"))
+                            .on_hover_text("Acima do limite: precisa ser aprovada antes de pagar (A pagar › Aprovações)");
+                    } else if p.estado.aceita_baixa()
                         && ui.add(Botao::secundario(rotulo_baixa).pequeno()).clicked()
                     {
                         acao_clicada = Some(i);

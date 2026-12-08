@@ -78,6 +78,8 @@ impl EstadoTelaFinanceiro {
         if matches!(self.aba, Aba::Receber | Aba::Pagar) {
             self.carregar_parcelas_periodo(motor, sessao);
         }
+        // O número de pendentes aparece no nome da aba e na lista a pagar: lê sempre.
+        self.aprovacoes.carregar(motor, sessao);
         if self.aba == Aba::Custos {
             self.carregar_custos(motor, sessao);
         }

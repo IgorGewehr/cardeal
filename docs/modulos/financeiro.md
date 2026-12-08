@@ -347,6 +347,9 @@ stateDiagram-v2
 | `CriarRecorrencia` ✅ | `financeiro.recorrencia.criar` | Médio | Grava a regra (`categoria` opcional); não gera título imediatamente | `RegraDeRecorrenciaInvalida` |
 | `EditarRecorrencia` ✅ | `financeiro.recorrencia.criar` | Médio | Descrição, valor, dia, fim e categoria da regra; vale para o que ainda vai nascer | `RegraDeRecorrenciaInvalida` |
 | `EncerrarRecorrencia` ✅ | `financeiro.recorrencia.criar` | Alto | Desativa a regra; com `cancelar_futuras`, cancela as contas geradas que vencem de hoje em diante sem baixa | — |
+| `DefinirLimiteDeAprovacao` ✅ | `financeiro.pagar.autorizar` | Alto | Conta a pagar com valor total acima do limite só se paga aprovada (baixa, lote, "já pago" ao lançar; não a conciliação nem o pago no ato da compra/encomenda); `None` tira a regra | `VALOR_INVALIDO` |
+| `DecidirPagamento` ✅ | `financeiro.pagar.autorizar` | Alto | Aprova ou rejeita (com motivo) o pagamento de uma conta acima do limite; quem tem a permissão aprova ao pagar | `CAMPO_OBRIGATORIO`, `REGRA_VIOLADA` na baixa |
+| `DefinirDadosContaBancaria` ✅ | `financeiro.banco.editar` | Baixo | Tipo (corrente, poupança, investimento, caixa físico), banco, agência e número de uma conta do Disponível | `NAO_ENCONTRADO` |
 | `MaterializarRecorrencia` ✅ | (tarefa agendada, sem permissão de usuário) | Baixo | `materializar_recorrencias_pendentes` — gera `Titulo` real quando falta `antecedencia_geracao_dias`, idempotente por `(origem_id, emissao)` | — |
 | `CriarCategoria` ✅ | `financeiro.categoria.criar` | Baixo | Cria `CategoriaFinanceira` | `NomeDeCategoriaVazio` |
 | `CriarContaBancaria` ✅ | `financeiro.banco.criar` | Baixo | Abre uma conta analítica nova, filha de `1.1` (Disponível) — `1.1.05`, `1.1.06`… (`CodigoConta::proximo_filho`, novo em `cardeal-ledger`). **Decisão**: não mexe em `1.1.02 "Bancos"`, que continua sendo o destino de `BaixarPagamento`/`BaixarRecebimento` quando `meio_pagamento` não é `Dinheiro` e `conta_destino` não escolhe uma conta específica; cada conta nova nasce com `papel: None` — só endereçável pelo `Id`, escolhido na tela | — |
@@ -848,7 +851,7 @@ que o módulo financeiro precisa cobrir em `testes/receituario.rs`.
 | `financeiro.pagar.ver` | Consultar contas a pagar | Baixo |
 | `financeiro.pagar.criar` | Lançar título a pagar | Baixo |
 | `financeiro.pagar.baixar` | Dar baixa em pagamento | Médio |
-| `financeiro.pagar.autorizar` | Autorizar pagamento acima do teto do papel | Alto |
+| `financeiro.pagar.autorizar` | Definir o limite de aprovação e aprovar/rejeitar conta a pagar acima dele (`aprovacao.rs`); quem tem paga direto, aprovando junto. De fábrica: Administrador e Gerente (o papel Financeiro não) | Alto |
 | `financeiro.banco.ver` | Consultar contas bancárias e extratos | Baixo |
 | `financeiro.banco.criar` | Cadastrar conta bancária | Médio |
 | `financeiro.banco.editar` | Definir o saldo inicial e desativar conta do caixa/banco | Médio |

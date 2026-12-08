@@ -441,7 +441,31 @@ const MIGRACOES: &[Migracao] = &[
         sql: SQL_DADOS_CONTA_BANCARIA,
         tipo: TipoMigracao::Esquema,
     },
+    Migracao {
+        versao: 19,
+        nome: "financeiro_aprovacao_de_pagamento",
+        sql: SQL_APROVACAO,
+        tipo: TipoMigracao::Esquema,
+    },
 ];
+
+/// v19: a aprovação de pagamento acima de um limite (`aprovacao.rs`): o limite da empresa e a
+/// decisão (aprovada/rejeitada) de cada conta a pagar. Conta sem linha e acima do limite está
+/// pendente.
+const SQL_APROVACAO: &str = "
+CREATE TABLE financeiro_aprovacao_limite (
+    empresa BLOB    NOT NULL PRIMARY KEY,
+    limite  INTEGER NOT NULL CHECK (limite > 0)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE financeiro_aprovacao (
+    titulo       BLOB    NOT NULL PRIMARY KEY REFERENCES financeiro_titulo(id),
+    empresa      BLOB    NOT NULL,
+    estado       TEXT    NOT NULL CHECK (estado IN ('Aprovada','Rejeitada')),
+    comentario   TEXT    NOT NULL DEFAULT '',
+    decidido_por BLOB    NOT NULL,
+    decidido_em  INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
+";
 
 /// v18: o tipo (corrente, poupança, investimento, caixa físico), o banco, a agência e o número
 /// de cada conta do Disponível (`comandos/dados_conta_bancaria.rs`). Conta sem linha tem o tipo

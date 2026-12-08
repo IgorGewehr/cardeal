@@ -228,7 +228,9 @@ impl PapelDeFabrica {
             },
             Self::Financeiro => PoliticaPapel {
                 tudo: false,
-                nega_prefixo: &["razao.reabrir_periodo"],
+                // Aprovar pagamento acima do limite é de quem não lança nem paga: o
+                // Financeiro não aprova as próprias contas.
+                nega_prefixo: &["razao.reabrir_periodo", "financeiro.pagar.autorizar"],
                 modulos: &["financeiro", "razao"],
                 concede_prefixo: &[],
                 concede_sufixo: LEITURA,
@@ -469,6 +471,7 @@ mod testes {
         assert!(p.contains("vendas.pedido.ver"));
         assert!(!p.contains("vendas.pedido.faturar"));
         assert!(!p.contains("razao.reabrir_periodo"));
+        assert!(!p.contains("financeiro.pagar.autorizar"));
     }
 
     #[test]

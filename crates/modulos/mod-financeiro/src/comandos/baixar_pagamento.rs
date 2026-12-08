@@ -65,6 +65,7 @@ impl Comando for BaixarPagamento {
 
     #[cfg(feature = "sqlite")]
     fn executar(self, ctx: &Ctx, uow: &mut UnidadeDeTrabalho) -> Resultado<Self::Saida> {
+        crate::aprovacao::exigir_aprovacao(self.parcela, ctx, uow)?;
         baixar_pagamento_comum(
             self.parcela,
             self.valor,
