@@ -147,6 +147,12 @@ impl EstadoTelaCompras {
         devolucoes::preparar_demo(&mut self.devolucoes, motor, sessao, abrir);
     }
 
+    /// A NF-e da primeira devolução que já tem uma (a demonstração de Notas fiscais).
+    #[cfg(feature = "demo")]
+    pub fn primeira_nfe_de_devolucao(&self) -> Option<Id> {
+        self.devolucoes.primeira_nfe()
+    }
+
     /// Abre a aba Devoluções (os testes e a demonstração).
     #[cfg(any(test, feature = "demo"))]
     pub fn abrir_devolucoes(&mut self, motor: &Motor, sessao: &Sessao) {
@@ -2280,10 +2286,8 @@ mod testes {
         quadro(&mut estado);
     }
 
-    #[test]
-    fn aba_devolucoes_faz_e_emite() {
-        let t = motor_de_teste();
-        let (m, s) = (&t.motor, &t.sessao);
+    /// A nota do `XML` importada, com o produto criado e a entrada confirmada.
+    fn nota_confirmada(m: &cardeal_cliente::Motor, s: &cardeal_cliente::Sessao) -> Id {
         let r: mod_compras::RelatorioImportacao = m
             .executar(
                 s,
@@ -2336,6 +2340,14 @@ mod testes {
             )
             .expect("confirma");
 
+        r.nota_entrada
+    }
+
+    #[test]
+    fn aba_devolucoes_faz_e_emite() {
+        let t = motor_de_teste();
+        let (m, s) = (&t.motor, &t.sessao);
+        let r_nota = nota_confirmada(m, s);
         let mut estado = EstadoTelaCompras::default();
         estado.abrir_devolucoes(m, s);
         let ctx = apoio_testes::contexto();
@@ -2349,10 +2361,10 @@ mod testes {
 
         // Nova devolução: a nota confirmada está entre as que se devolvem; 5 dos 24 voltam.
         estado.devolucoes.abrir_nova(m, s);
-        assert_eq!(estado.devolucoes.notas_devolviveis(), vec![r.nota_entrada]);
+        assert_eq!(estado.devolucoes.notas_devolviveis(), vec![r_nota]);
         quadro(&mut estado);
         let nova = estado.devolucoes.nova_mut().expect("diálogo aberto");
-        nova.escolher(m, s, r.nota_entrada);
+        nova.escolher(m, s, r_nota);
         let (form, itens) = nova.form().expect("nota escolhida");
         let item = itens[0].id;
         assert!(!form.pronto(itens));
@@ -2384,5 +2396,59 @@ mod testes {
         assert!(estado.devolucoes.ficha_trilha().is_empty());
         quadro(&mut estado);
         quadro(&mut estado);
+    }
+
+    #[test]
+    fn detalhe_da_nota_mostra_a_operacao() {
+        let t = motor_de_teste();
+        let (m, s) = (&t.motor, &t.sessao);
+        let nota = nota_confirmada(m, s);
+        let itens: Vec<ItemNotaEntrada> = m
+            .consultar(s, "compras.itens_da_nota.v1", &ItensDaNota { nota })
+            .expect("itens");
+        let feito: mod_compras::DevolucaoFeita = m
+            .executar(
+                s,
+                "compras.devolver_ao_fornecedor.v1",
+                &mod_compras::DevolverAoFornecedor {
+                    nota_entrada: nota,
+                    itens: vec![mod_compras::ItemADevolver {
+                        item: itens[0].id,
+                        quantidade: cardeal_kernel::Quantidade::unidades(2),
+                    }],
+                    motivo: "Pacotes furados na entrega".into(),
+                },
+            )
+            .expect("devolve");
+        let doc: mod_fiscal::DocumentoResumo = m
+            .executar(
+                s,
+                "compras.emitir_nfe_da_devolucao.v1",
+                &mod_compras::EmitirNfeDaDevolucao {
+                    devolucao: feito.devolucao,
+                },
+            )
+            .expect("cria a NF-e");
+
+        // "Ver em Notas fiscais": o detalhe abre e diz a operação da nota.
+        let mut notas = crate::tela_notas::EstadoNotas::default();
+        notas.abrir_documento(m, s, doc.id);
+        assert_eq!(notas.detalhe.as_ref().map(|d| d.resumo.id), Some(doc.id));
+        let ctx = apoio_testes::contexto();
+        for _ in 0..2 {
+            let _ = ctx.run(egui::RawInput::default(), |ctx| {
+                egui::CentralPanel::default()
+                    .show(ctx, |ui| crate::tela_notas::mostrar(ui, m, s, &mut notas));
+            });
+        }
+        let por_que = notas.por_que.as_ref().expect("carregado com o detalhe");
+        assert_eq!(por_que.documento, doc.id);
+        assert_eq!(
+            por_que
+                .operacao
+                .as_ref()
+                .map(mod_fiscal::OperacaoNoDocumento::rotulo),
+            Some("120 — Devolução de compra".to_owned())
+        );
     }
 }

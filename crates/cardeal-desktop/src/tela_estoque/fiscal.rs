@@ -73,6 +73,8 @@ pub(super) struct FormFiscal {
     pub(super) beneficio: String,
     pub(super) aliquota_fcp: String,
     pub(super) aliquota_ipi: String,
+    /// As seções do perfil fiscal começam abertas (a demonstração).
+    pub(super) abrir_secoes: bool,
 }
 
 fn pct(p: Option<Percentual>) -> String {
@@ -113,6 +115,7 @@ impl FormFiscal {
             beneficio: c.beneficio_fiscal.clone().unwrap_or_default(),
             aliquota_fcp: pct(c.aliquota_fcp),
             aliquota_ipi: pct(c.aliquota_ipi),
+            abrir_secoes: false,
         }
     }
 
@@ -170,6 +173,25 @@ impl FormFiscal {
         }
     }
 
+    /// O CFOP de saída que o cadastro ainda carrega, em texto ("na UF 5405 · fora da UF 6404");
+    /// `None` sem nenhum.
+    pub(super) fn cfop_de_saida_do_cadastro(&self) -> Option<String> {
+        let dentro = self.cfop_saida_dentro.trim();
+        let fora = self.cfop_saida_fora.trim();
+        match (dentro.is_empty(), fora.is_empty()) {
+            (true, true) => None,
+            (false, true) => Some(format!("na UF {dentro} · fora da UF (do de dentro)")),
+            (true, false) => Some(format!("fora da UF {fora}")),
+            (false, false) => Some(format!("na UF {dentro} · fora da UF {fora}")),
+        }
+    }
+
+    /// Tira o CFOP de saída do cadastro (vale ao salvar): as regras passam a decidir.
+    pub(super) fn remover_cfop_de_saida(&mut self) {
+        self.cfop_saida_dentro.clear();
+        self.cfop_saida_fora.clear();
+    }
+
     /// O seletor em palavras do dono, com os campos completos recolhidos embaixo.
     pub(super) fn mostrar_com_opcoes(&mut self, ui: &mut egui::Ui, ctx: &ContextoTributacao) {
         let atual = self.opcao(ctx.simples);
@@ -203,25 +225,39 @@ impl FormFiscal {
             ui.add(Campo::novo("Alíquota de ICMS (%)", &mut self.aliquota_icms).marcador("18"));
         }
         ui.add_space(Espaco::E8);
-        SecaoExpansivel::nova("Campos fiscais completos").mostrar(ui, |ui| self.mostrar(ui));
+        let abrir = self.abrir_secoes;
+        SecaoExpansivel::nova("Campos fiscais completos")
+            .aberta_por_padrao(abrir)
+            .mostrar(ui, |ui| self.mostrar(ui));
     }
 
     /// Desenha os campos em três colunas.
     pub(super) fn mostrar(&mut self, ui: &mut egui::Ui) {
-        ui.columns(3, |c| {
+        ui.columns(4, |c| {
             c[0].add(Campo::novo("Origem (0 a 8)", &mut self.origem).marcador("0"));
             c[1].add(Campo::novo("CST/CSOSN do ICMS", &mut self.cst_icms).marcador("102"));
             c[2].add(Campo::novo("CEST", &mut self.cest).marcador("7 dígitos"));
+            c[3].add(Campo::novo("CFOP de entrada", &mut self.cfop_entrada).marcador("1102"));
         });
         ui.add_space(Espaco::E8);
-        ui.columns(3, |c| {
-            c[0].add(Campo::novo("CFOP saída na UF", &mut self.cfop_saida_dentro).marcador("5102"));
-            c[1].add(
-                Campo::novo("CFOP saída fora da UF", &mut self.cfop_saida_fora).marcador("6102"),
+        // O CFOP de saída vem das regras da operação; o do cadastro antigo ainda vale (como
+        // regra do produto) e só aparece para ser visto e removido.
+        if let Some(t) = self.cfop_de_saida_do_cadastro() {
+            ui.horizontal(|ui| {
+                ui.add(Rotulo::campo(format!("CFOP de saída deste cadastro: {t}")));
+                if ui.add(Botao::secundario("Remover").pequeno()).clicked() {
+                    self.remover_cfop_de_saida();
+                }
+            });
+            ui.add(
+                Rotulo::apoio(
+                    "Ele vence as regras nas vendas deste produto. Prefira uma regra em \
+                     Configurações › Fiscal › Operações e regras.",
+                )
+                .quebravel(),
             );
-            c[2].add(Campo::novo("CFOP de entrada", &mut self.cfop_entrada).marcador("1102"));
-        });
-        ui.add_space(Espaco::E8);
+            ui.add_space(Espaco::E8);
+        }
         ui.columns(5, |c| {
             c[0].add(Campo::novo("Alíquota de ICMS (%)", &mut self.aliquota_icms).marcador("18"));
             c[1].add(Campo::novo("FCP (%)", &mut self.aliquota_fcp));
@@ -306,5 +342,52 @@ mod testes {
         f.aliquota_icms.clear();
         f.origem = "x".into();
         assert!(f.para().unwrap_err().contains("Origem"));
+    }
+
+    fn desenhar(f: &mut FormFiscal) {
+        let ctx = egui::Context::default();
+        cardeal_ui::tokens::instalar_fontes(&ctx);
+        cardeal_ui::tokens::instalar_estilo(&ctx, cardeal_ui::tokens::Tema::Claro);
+        for _ in 0..2 {
+            let _ = ctx.run(egui::RawInput::default(), |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| f.mostrar(ui));
+            });
+        }
+    }
+
+    #[test]
+    fn perfil_fiscal_sem_cfop_nao_mostra_os_campos() {
+        let mut f = FormFiscal {
+            cfop_entrada: "1102".into(),
+            ..FormFiscal::default()
+        };
+        assert_eq!(f.cfop_de_saida_do_cadastro(), None);
+        desenhar(&mut f);
+    }
+
+    #[test]
+    fn perfil_com_cfop_mostra_em_leitura_e_remove() {
+        let mut f = FormFiscal {
+            cfop_saida_dentro: "5405".into(),
+            cfop_entrada: "1403".into(),
+            ..FormFiscal::default()
+        };
+        assert_eq!(
+            f.cfop_de_saida_do_cadastro().as_deref(),
+            Some("na UF 5405 · fora da UF (do de dentro)")
+        );
+        desenhar(&mut f);
+        f.remover_cfop_de_saida();
+        assert_eq!(f.cfop_de_saida_do_cadastro(), None);
+        let c = f.para().unwrap();
+        assert_eq!(
+            (
+                c.cfop_saida_dentro_uf,
+                c.cfop_saida_fora_uf,
+                c.cfop_entrada.as_deref()
+            ),
+            (None, None, Some("1403")),
+            "remove só os de saída"
+        );
     }
 }

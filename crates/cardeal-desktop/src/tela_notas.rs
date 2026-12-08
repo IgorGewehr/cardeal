@@ -15,8 +15,9 @@ use eframe::egui;
 use mod_fiscal::correcao::{CartaDeCorrecao, CartasDeCorrecao, EmitirCartaDeCorrecao, EstadoCarta};
 use mod_fiscal::{
     AmbienteFiscal, CancelarNfce, DetalheDocumento, DocumentoFiscal, DocumentoResumo,
-    DocumentosFiscais, EstadoDocumento, InutilizarNumero, PedidoDocumento, ReenviarDocumento,
-    ResumoDaFilaFiscal, ResumoFiscal,
+    DocumentosFiscais, EstadoDocumento, InutilizarNumero, LinhaDaTrilha, OperacaoDoDocumento,
+    OperacaoNoDocumento, PedidoDocumento, ReenviarDocumento, ResumoDaFilaFiscal, ResumoFiscal,
+    TrilhaDoDocumento,
 };
 
 use crate::fiscal_fundo;
@@ -67,6 +68,78 @@ pub struct EstadoNotas {
     pub cartas: Option<(Id, Vec<CartaDeCorrecao>)>,
     /// A carta de correção sendo escrita no detalhe.
     pub corrigindo: Option<String>,
+    /// A operação e o porquê do CFOP de cada item do documento aberto no detalhe.
+    pub por_que: Option<PorQueDoCfop>,
+}
+
+/// A operação fiscal de um documento e de onde veio o CFOP de cada item (a trilha do motor).
+#[derive(Debug, Clone)]
+pub struct PorQueDoCfop {
+    /// O documento.
+    pub documento: Id,
+    /// A operação ("120 — Devolução de compra"); `None` nos documentos de antes do motor.
+    pub operacao: Option<OperacaoNoDocumento>,
+    /// O CFOP de cada item e o porquê.
+    pub trilha: Vec<LinhaDaTrilha>,
+    /// Os itens com o porquê aberto.
+    pub abertos: std::collections::HashSet<u32>,
+}
+
+impl PorQueDoCfop {
+    fn carregar(motor: &Motor, sessao: &Sessao, documento: Id) -> Self {
+        Self {
+            documento,
+            operacao: motor
+                .consultar(
+                    sessao,
+                    "fiscal.operacao_do_documento.v1",
+                    &OperacaoDoDocumento { documento },
+                )
+                .unwrap_or_default(),
+            trilha: motor
+                .consultar(
+                    sessao,
+                    "fiscal.trilha_do_documento.v1",
+                    &TrilhaDoDocumento { documento },
+                )
+                .unwrap_or_default(),
+            abertos: std::collections::HashSet::new(),
+        }
+    }
+
+    /// A operação e, item a item, o CFOP com "Ver por quê".
+    fn mostrar(&mut self, ui: &mut egui::Ui) {
+        if self.operacao.is_none() && self.trilha.is_empty() {
+            return;
+        }
+        ui.add(Rotulo::sobrelinha("Operação e CFOP"));
+        if let Some(op) = &self.operacao {
+            ui.add(Rotulo::campo(format!("Operação fiscal: {}", op.rotulo())));
+        }
+        for linha in &self.trilha {
+            let aberto = self.abertos.contains(&linha.item);
+            ui.horizontal(|ui| {
+                ui.add(Rotulo::campo(format!(
+                    "Item {}: CFOP {}",
+                    linha.item, linha.cfop
+                )));
+                if ui
+                    .add(Botao::fantasma(if aberto { "Esconder" } else { "Ver por quê" }).pequeno())
+                    .clicked()
+                {
+                    if aberto {
+                        self.abertos.remove(&linha.item);
+                    } else {
+                        self.abertos.insert(linha.item);
+                    }
+                }
+            });
+            if aberto {
+                ui.add(Rotulo::apoio(linha.explicacao.clone()).quebravel());
+            }
+        }
+        ui.add_space(Espaco::E8);
+    }
 }
 
 /// Pede a carta de correção da NF-e e dispara a transmissão.
@@ -512,6 +585,10 @@ fn detalhe(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut Estad
             .unwrap_or_default();
         estado.cartas = Some((d.resumo.id, cartas));
     }
+    if estado.por_que.as_ref().map(|p| p.documento) != Some(d.resumo.id) {
+        estado.por_que = Some(PorQueDoCfop::carregar(motor, sessao, d.resumo.id));
+    }
+    let mut por_que = estado.por_que.take();
     let cartas = estado
         .cartas
         .as_ref()
@@ -606,6 +683,9 @@ fn detalhe(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut Estad
                     ui.add(Rotulo::apoio(format!("Consumidor: {doc}")));
                 }
                 ui.add_space(Espaco::E8);
+            }
+            if let Some(p) = por_que.as_mut() {
+                p.mostrar(ui);
             }
             if let Some(p) = d.resumo.pedido {
                 ui.add(Etiqueta::atencao(p.rotulo()).com_ponto());
@@ -727,6 +807,7 @@ fn detalhe(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut Estad
                 fechar = ui.add(Botao::secundario("Fechar")).clicked();
             });
         });
+    estado.por_que = por_que;
     if let Some(p) = abrir_pedido {
         estado.pedindo = Some((p, String::new()));
     }

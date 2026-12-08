@@ -260,6 +260,12 @@ impl EstadoTelaEstoque {
             _ => AbaEstoque::Produtos,
         };
         self.carregar(motor, sessao);
+        // `estoque-fiscal`: a edição do primeiro produto, com o CFOP de saída do cadastro antigo.
+        if cena == "estoque-fiscal" && !self.produtos.is_empty() {
+            abrir_editar(motor, sessao, self, 0);
+            self.fisc.cfop_saida_dentro = "5405".into();
+            self.fisc.abrir_secoes = true;
+        }
         if self.aba == AbaEstoque::Lote {
             self.lote.carregar(motor, sessao);
         }
@@ -779,7 +785,9 @@ fn dialogo_editar(
                 ui.add_space(Espaco::E8);
                 bloco_detalhes_tecnicos(ui, estado);
                 ui.add_space(Espaco::E12);
-                SecaoExpansivel::nova("Perfil fiscal").mostrar(ui, |ui| {
+                SecaoExpansivel::nova("Perfil fiscal")
+                    .aberta_por_padrao(estado.fisc.abrir_secoes)
+                    .mostrar(ui, |ui| {
                     ui.add(Rotulo::apoio(
                         "O que está em branco vale o do grupo. A tabela mostra o perfil vigente e de onde cada campo vem.",
                     ));

@@ -786,6 +786,14 @@ fn xml_demo(cnpj: &str, nome: &str, numero: u32, itens: &[(&str, &str, &str, u32
     )
 }
 
+#[cfg(feature = "demo")]
+impl EstadoDevolucoes {
+    /// A NF-e da primeira devolução que já tem uma.
+    pub(super) fn primeira_nfe(&self) -> Option<Id> {
+        self.lista.iter().find_map(|l| l.nfe.as_ref().map(|d| d.id))
+    }
+}
+
 /// A cena `compras-devolucoes`: duas notas confirmadas, duas devoluções (uma com a NF-e já
 /// pedida) e a aba aberta; `abrir`: "ficha" abre a da NF-e, "nova" abre "Nova devolução" com a
 /// nota que ainda tem o que devolver.

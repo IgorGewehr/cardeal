@@ -513,6 +513,14 @@ impl EstadoAutenticado {
             self.compras.carregar(motor, s);
             return;
         }
+        if cena == "notas-devolucao" {
+            self.compras.preparar_demo_devolucoes(motor, s, "");
+            if let Some(doc) = self.compras.primeira_nfe_de_devolucao() {
+                self.area = Area::Fiscal;
+                self.notas.abrir_documento(motor, s, doc);
+            }
+            return;
+        }
         if cena == "notas" {
             self.area = Area::Fiscal;
             self.notas.carregar(motor, s);
