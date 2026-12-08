@@ -134,6 +134,29 @@ impl EstadoRecorte {
     }
 }
 
+/// Os nós da árvore de grupos do estoque, prontos para um [`SeletorEmArvore`] (vazio sem
+/// permissão de ver o estoque).
+pub fn nos_dos_grupos(motor: &Motor, sessao: &Sessao) -> Vec<NoArvore> {
+    let arvore: Vec<mod_estoque::NoArvoreGrupo> = motor
+        .consultar(
+            sessao,
+            "estoque.arvore_grupos_produto.v1",
+            &ArvoreGruposProduto,
+        )
+        .unwrap_or_default();
+    let nos: Vec<NoDaEstrutura> = arvore
+        .iter()
+        .map(|n| NoDaEstrutura {
+            id: n.id,
+            pai: n.pai,
+            nome: n.nome.clone(),
+            codigo: n.codigo.clone(),
+            nivel: n.nivel,
+        })
+        .collect();
+    nos_para_ui(&nos)
+}
+
 /// "12%" do total (vazio se o total é zero).
 fn participacao(valor: Dinheiro, total: Dinheiro) -> String {
     if total.e_zero() {

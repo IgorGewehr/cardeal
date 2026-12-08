@@ -168,6 +168,25 @@ impl EstadoTelaSettings {
         self.aba = Aba::Fiscal;
         self.carregar(motor, sessao);
     }
+
+    /// Abre a aba Fiscal num passo (a cena de demonstração das regras).
+    #[cfg_attr(not(feature = "demo"), allow(dead_code))]
+    pub fn abrir_fiscal_em(
+        &mut self,
+        motor: &Motor,
+        sessao: &Sessao,
+        secao: crate::tela_fiscal::SecaoFiscal,
+    ) {
+        self.abrir_fiscal(motor, sessao);
+        self.fiscal.secao = Some(secao);
+    }
+
+    /// A cena com o diálogo de regra nova aberto.
+    #[cfg_attr(not(feature = "demo"), allow(dead_code))]
+    pub fn abrir_regra_nova(&mut self, motor: &Motor, sessao: &Sessao) {
+        self.abrir_fiscal_em(motor, sessao, crate::tela_fiscal::SecaoFiscal::Regras);
+        self.fiscal.regras.abrir_nova();
+    }
 }
 
 /// Desenha a tela.

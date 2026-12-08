@@ -548,6 +548,17 @@ impl EstadoAutenticado {
             self.settings.abrir_fiscal(motor, s);
             return;
         }
+        if cena == "config-fiscal-regra-nova" {
+            self.area = Area::Configuracoes;
+            self.settings.abrir_regra_nova(motor, s);
+            return;
+        }
+        if cena == "config-fiscal-regras" {
+            self.area = Area::Configuracoes;
+            self.settings
+                .abrir_fiscal_em(motor, s, tela_fiscal::SecaoFiscal::Regras);
+            return;
+        }
         if cena.starts_with("estoque") {
             self.area = Area::Estoque;
             self.estoque.preparar_demo(motor, s, cena);
