@@ -1,0 +1,4 @@
+# `cargo xtask <tarefa>` (verificar-ui, empacotar-windows…), como dizem o CLAUDE.md e os docs.
+# Sem este alias, numa máquina nova o comando falha com "no such command: xtask".
+[alias]
+xtask = "run --quiet --package xtask --"
