@@ -1111,6 +1111,7 @@ fn aba_relatorios_mostra_faixas_por_dia_e_o_previsto() {
     for busca in ["", "alug"] {
         estado.relatorios.busca = busca.to_owned();
         for qual in [
+            QualRelatorio::Central,
             QualRelatorio::ContasAPagar,
             QualRelatorio::ContasAReceber,
             QualRelatorio::PagamentosPorDia,

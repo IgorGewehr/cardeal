@@ -11,8 +11,8 @@ use cardeal_ui::atoms::{
 };
 use cardeal_ui::molecules::{
     Abas, AcaoRegistro, AcoesLinha, AcoesRegistro, BarraFiltros, CabecalhoTela, Campo, CampoBusca,
-    CartaoKpi, EstadoVazio, ItemDeLista, LinhaDeAcao, LinhaDoTempo, MenuAcoes, PassoLinhaDoTempo,
-    SeletorOpcao, Severidade, SituacaoPasso,
+    CartaoAtalho, CartaoKpi, EstadoVazio, ItemDeLista, LinhaDeAcao, LinhaDoTempo, MenuAcoes,
+    PassoLinhaDoTempo, SeletorOpcao, Severidade, SituacaoPasso,
 };
 use cardeal_ui::organisms::{
     dialogo_confirmacao, dialogo_confirmacao_primaria, notificar, AbasEmGrupos, AcaoDaBarra,
@@ -254,6 +254,21 @@ impl Galeria {
                     .perigosa(2)
                     .mostrar(ui);
             });
+        });
+
+        // Central (a de relatórios do financeiro): cartões inteiros clicáveis, três por linha.
+        ui.add_space(Espaco::E16);
+        ui.columns(3, |colunas| {
+            for (coluna, (t, d)) in colunas.iter_mut().zip([
+                (
+                    "Contas a pagar por vencimento",
+                    "Vencidas, hoje, 7, 15 e 30 dias.",
+                ),
+                ("Recebimentos por dia", "O que entrou em cada dia, de quem."),
+                ("DRE", "Receitas, custos e o lucro do período."),
+            ]) {
+                let _ = CartaoAtalho::novo(t, d).mostrar(coluna);
+            }
         });
     }
 

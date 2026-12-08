@@ -13,7 +13,9 @@ use mod_financeiro::relatorios::{
 /// Qual relatório está aberto.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(super) enum QualRelatorio {
+    /// A central: todos os relatórios do financeiro em cartões, agrupados pelo que respondem.
     #[default]
+    Central,
     ContasAPagar,
     ContasAReceber,
     PagamentosPorDia,
@@ -29,6 +31,7 @@ impl QualRelatorio {
             Self::PagamentosPorDia => "Pagamentos por dia",
             Self::RecebimentosPorDia => "Recebimentos por dia",
             Self::FluxoPrevisto => "Fluxo de caixa previsto",
+            Self::Central => "Todos os relatórios",
         }
     }
 }
@@ -193,7 +196,7 @@ pub(super) fn painel(
     sessao: &Sessao,
     estado: &mut EstadoTelaFinanceiro,
 ) {
-    let mut opcoes = Vec::new();
+    let mut opcoes = vec![(QualRelatorio::Central, "Todos")];
     if sessao.concede("financeiro.pagar.ver") {
         opcoes.push((QualRelatorio::ContasAPagar, "Contas a pagar"));
     }
@@ -209,7 +212,7 @@ pub(super) fn painel(
     if sessao.concede("financeiro.banco.ver") {
         opcoes.push((QualRelatorio::FluxoPrevisto, "Fluxo de caixa previsto"));
     }
-    if opcoes.is_empty() {
+    if opcoes.len() == 1 {
         EstadoVazio::novo(Icone::Dinheiro, "Sem permissão para os relatórios.").mostrar(ui);
         return;
     }
@@ -225,6 +228,10 @@ pub(super) fn painel(
     }
     ui.add_space(Espaco::E12);
     match estado.relatorios.qual {
+        QualRelatorio::Central => {
+            let disponiveis: Vec<QualRelatorio> = opcoes.iter().map(|(q, _)| *q).collect();
+            central(ui, motor, sessao, estado, &disponiveis);
+        }
         QualRelatorio::ContasAPagar | QualRelatorio::ContasAReceber => {
             contas_por_faixa(ui, motor, estado);
         }
@@ -232,6 +239,149 @@ pub(super) fn painel(
             baixas_por_dia(ui, motor, sessao, estado);
         }
         QualRelatorio::FluxoPrevisto => previsto(ui, motor, sessao, estado),
+    }
+}
+
+/// Aonde um cartão da central leva.
+#[derive(Clone, Copy)]
+enum Destino {
+    /// Um relatório desta aba.
+    Aqui(QualRelatorio),
+    /// Uma visão de Resultados (`visao_resultado`, `dfc_visao`).
+    Resultado(u8, u8),
+    /// A aba Por categoria.
+    Categorias,
+}
+
+/// Um cartão da central: aonde leva, o título e o que responde.
+type CartaoDaCentral = (Destino, &'static str, &'static str);
+
+/// A central de relatórios: cada cartão diz o que o relatório responde, agrupados por assunto
+/// — a pessoa escolhe pela pergunta ("quanto vence esta semana?"), não pelo nome técnico. Os
+/// demonstrativos que moram em Resultados entram aqui também, para tudo estar num lugar só.
+fn central(
+    ui: &mut egui::Ui,
+    motor: &Motor,
+    sessao: &Sessao,
+    estado: &mut EstadoTelaFinanceiro,
+    disponiveis: &[QualRelatorio],
+) {
+    let aqui = |q: QualRelatorio| disponiveis.contains(&q);
+    let mut grupos: Vec<(&str, Vec<CartaoDaCentral>)> = Vec::new();
+    let contas: Vec<_> = [
+        (
+            QualRelatorio::ContasAPagar,
+            "Contas a pagar por vencimento",
+            "O que está vencido, vence hoje, nesta semana, em 15 ou 30 dias e depois — a quem e quanto.",
+        ),
+        (
+            QualRelatorio::ContasAReceber,
+            "Contas a receber por vencimento",
+            "Quem deve, quanto e desde quando, nas mesmas faixas de vencimento.",
+        ),
+    ]
+    .into_iter()
+    .filter(|(q, _, _)| aqui(*q))
+    .map(|(q, t, d)| (Destino::Aqui(q), t, d))
+    .collect();
+    if !contas.is_empty() {
+        grupos.push(("Contas em aberto", contas));
+    }
+    let caixa: Vec<_> = [
+        (
+            QualRelatorio::RecebimentosPorDia,
+            "Recebimentos por dia",
+            "O que entrou em cada dia do período, de quem e por qual meio.",
+        ),
+        (
+            QualRelatorio::PagamentosPorDia,
+            "Pagamentos por dia",
+            "O que saiu em cada dia do período e para quem.",
+        ),
+        (
+            QualRelatorio::FluxoPrevisto,
+            "Fluxo de caixa previsto",
+            "O saldo de hoje somado ao que vence nos próximos 30, 60 ou 90 dias, dia a dia.",
+        ),
+    ]
+    .into_iter()
+    .filter(|(q, _, _)| aqui(*q))
+    .map(|(q, t, d)| (Destino::Aqui(q), t, d))
+    .collect();
+    if !caixa.is_empty() {
+        grupos.push(("Entradas e saídas", caixa));
+    }
+    grupos.push((
+        "Resultado",
+        vec![
+            (
+                Destino::Resultado(0, 0),
+                "DRE",
+                "Receitas, custos e despesas do período, e o lucro que sobrou.",
+            ),
+            (
+                Destino::Resultado(1, 0),
+                "DFC · fluxo de caixa",
+                "De onde veio e para onde foi o dinheiro: operação, investimento e financiamento.",
+            ),
+            (
+                Destino::Resultado(1, 2),
+                "DFC mês a mês",
+                "Cada conta do plano, mês a mês, em reais ou em % da receita.",
+            ),
+            (
+                Destino::Resultado(1, 3),
+                "Orçado × realizado",
+                "O que foi planejado para cada conta contra o que de fato aconteceu.",
+            ),
+            (
+                Destino::Categorias,
+                "Gastos por categoria",
+                "Para onde vai o dinheiro, categoria por categoria, nos últimos meses.",
+            ),
+            (
+                Destino::Resultado(2, 0),
+                "Balancete",
+                "O saldo de cada conta do plano, para conferir com o contador.",
+            ),
+        ],
+    ));
+
+    let mut escolhido: Option<Destino> = None;
+    for (i, (titulo, cartoes)) in grupos.iter().enumerate() {
+        if i > 0 {
+            ui.add_space(Espaco::E24);
+        }
+        ui.add(Rotulo::titulo_secao(*titulo));
+        ui.add_space(Espaco::E8);
+        for linha in cartoes.chunks(3) {
+            ui.columns(3, |colunas| {
+                for (coluna, (destino, t, d)) in colunas.iter_mut().zip(linha) {
+                    if cardeal_ui::molecules::CartaoAtalho::novo(*t, *d)
+                        .altura(104.0)
+                        .mostrar(coluna)
+                    {
+                        escolhido = Some(*destino);
+                    }
+                }
+            });
+            ui.add_space(Espaco::E12);
+        }
+    }
+
+    match escolhido {
+        Some(Destino::Aqui(q)) => estado.relatorios.qual = q,
+        Some(Destino::Resultado(visao, dfc)) => {
+            estado.aba = Aba::Resultado;
+            estado.visao_resultado = visao;
+            estado.dfc_visao = dfc;
+            estado.carregar(motor, sessao);
+        }
+        Some(Destino::Categorias) => {
+            estado.aba = Aba::Custos;
+            estado.carregar(motor, sessao);
+        }
+        None => {}
     }
 }
 

@@ -876,6 +876,7 @@ impl EstadoTelaFinanceiro {
                 self.relatorios.qual = match cena {
                     "financeiro-relatorio-dia" => relatorios::QualRelatorio::PagamentosPorDia,
                     "financeiro-relatorio-previsto" => relatorios::QualRelatorio::FluxoPrevisto,
+                    "financeiro-relatorios" => relatorios::QualRelatorio::Central,
                     _ => relatorios::QualRelatorio::ContasAPagar,
                 };
             }
