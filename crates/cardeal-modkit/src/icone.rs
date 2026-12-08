@@ -43,6 +43,8 @@ pub enum Icone {
     Conciliar,
     /// Alerta, pendência.
     Alerta,
+    /// Seta para baixo sobre uma bandeja: baixar, versão nova para instalar.
+    Baixar,
 }
 
 impl fmt::Display for Icone {

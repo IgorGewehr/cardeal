@@ -2,6 +2,11 @@
 //! pra desfazer com um clique (excluir cliente/produto, cancelar OS). Fino sobre [`Dialogo`],
 //! só padroniza mensagem + par de botões Confirmar/Cancelar — sem isso cada tela reinventava
 //! o próprio modal de confirmação.
+//!
+//! Duas variantes, pela consequência da ação: [`dialogo_confirmacao`] para a que destrói
+//! (confirmar em vermelho) e [`dialogo_confirmacao_primaria`] para a que só pede um "sim"
+//! antes de algo demorado ou que interrompe o trabalho, como atualizar o app (confirmar no
+//! botão primário). Vermelho numa ação boa assusta sem motivo.
 
 use crate::atoms::{Botao, Rotulo};
 
@@ -17,14 +22,34 @@ pub struct RespostaConfirmacao {
     pub fechar: bool,
 }
 
-/// Mostra um dialog modal de confirmação simples: título, mensagem e um par de botões
-/// Confirmar/Cancelar. Chamado a cada frame enquanto a tela mantiver algo "pendente de
-/// confirmação" no seu próprio estado.
+/// Mostra um dialog modal de confirmação simples para uma ação **que destrói** (excluir,
+/// cancelar): título, mensagem e um par de botões Confirmar (vermelho) / Cancelar. Chamado a
+/// cada frame enquanto a tela mantiver algo "pendente de confirmação" no seu próprio estado.
 pub fn dialogo_confirmacao(
     ctx: &egui::Context,
     titulo: &str,
     mensagem: &str,
     rotulo_confirmar: &str,
+) -> RespostaConfirmacao {
+    confirmar(ctx, titulo, mensagem, Botao::destrutivo(rotulo_confirmar))
+}
+
+/// Como [`dialogo_confirmacao`], para uma ação **que não destrói** mas merece um "sim"
+/// (atualizar e reabrir o app, enviar algo demorado): o botão de confirmar é o primário.
+pub fn dialogo_confirmacao_primaria(
+    ctx: &egui::Context,
+    titulo: &str,
+    mensagem: &str,
+    rotulo_confirmar: &str,
+) -> RespostaConfirmacao {
+    confirmar(ctx, titulo, mensagem, Botao::primario(rotulo_confirmar))
+}
+
+fn confirmar(
+    ctx: &egui::Context,
+    titulo: &str,
+    mensagem: &str,
+    botao_confirmar: Botao,
 ) -> RespostaConfirmacao {
     let mut confirmado = false;
     let mut cancelado = false;
@@ -35,7 +60,7 @@ pub fn dialogo_confirmacao(
             ui.add(Rotulo::interface(mensagem.to_owned()).quebravel());
         },
         |ui, ()| {
-            if ui.add(Botao::destrutivo(rotulo_confirmar)).clicked() {
+            if ui.add(botao_confirmar).clicked() {
                 confirmado = true;
             }
             if ui.add(Botao::secundario("Cancelar")).clicked() {

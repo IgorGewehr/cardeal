@@ -26,6 +26,8 @@ tracing.workspace   = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 reqwest = { workspace = true, features = ["blocking"] }
+# O autoatualizador confere o SHA-256 do binário baixado (docs/build/atualizacao.md).
+sha2.workspace = true
 
 [dev-dependencies]
 cardeal-server.workspace = true

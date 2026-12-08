@@ -17,6 +17,8 @@ Leia primeiro `docs/19-estado-e-processo.md` (estado real do projeto e o que nã
   copie a lista de outra tela: o padrão já é componente.
 - Procure antes de criar: inventário em `docs/12-ui-ux.md` §7.1 (ex.: `dialogo_confirmacao` já existe).
 - Só tokens: `ui.cores()`, `Espaco`, `Raio`, `Rotulo`. Nenhuma cor/tamanho literal numa tela.
+- Mexeu em tela ou componente? Siga a skill `conferir-e-polir-tela` (`.claude/skills/`): captura nos
+  três tamanhos (1280/1536/1920 lógicos), crítica do PNG e nova captura antes de dar por pronto.
 - Antes de commitar UI: `cargo xtask verificar-ui` (catraca: `xtask/ui-baseline.toml` só pode
   descer). Exceção rara: `// ui-livre: <motivo>`.
 - Atalho anunciado tem que funcionar: `Botao::tecla(ATALHO_NOVO)` mostra e trata a tecla;

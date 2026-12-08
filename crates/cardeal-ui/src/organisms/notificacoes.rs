@@ -118,10 +118,12 @@ impl Notificacao {
         Self::nova(Tom::Carregando, titulo)
     }
 
-    /// Segunda linha, menor, quebrável.
+    /// Segunda linha, menor, quebrável. Começa com maiúscula: o detalhe costuma ser a mensagem
+    /// de um erro do motor, que vem em minúscula (`"não foi possível falar com o GitHub"`)
+    /// para poder ser composta em outras frases — no aviso, ela é uma frase solta.
     #[must_use]
     pub fn detalhe(mut self, d: impl Into<String>) -> Self {
-        self.detalhe = Some(d.into());
+        self.detalhe = Some(primeira_maiuscula(d.into()));
         self
     }
 
@@ -361,4 +363,36 @@ fn botao_fechar(ui: &mut Ui, sempre: bool) -> bool {
             .line_segment([c + vec2(3.5, -3.5), c + vec2(-3.5, 3.5)], t);
     }
     resp.clicked()
+}
+
+/// A frase com a primeira letra em maiúscula (o resto como está).
+fn primeira_maiuscula(frase: String) -> String {
+    let mut letras = frase.chars();
+    match letras.next() {
+        Some(primeira) if primeira.is_lowercase() => {
+            primeira.to_uppercase().chain(letras).collect()
+        }
+        _ => frase,
+    }
+}
+
+#[cfg(test)]
+mod testes_detalhe {
+    use super::*;
+
+    #[test]
+    fn detalhe_comeca_com_maiuscula() {
+        let n = Notificacao::erro("A atualização não foi instalada")
+            .detalhe("não foi possível falar com o GitHub");
+        assert_eq!(
+            n.detalhe.as_deref(),
+            Some("Não foi possível falar com o GitHub")
+        );
+        let n = Notificacao::info("x").detalhe("Já começa assim");
+        assert_eq!(n.detalhe.as_deref(), Some("Já começa assim"));
+        let n = Notificacao::info("x").detalhe("ç");
+        assert_eq!(n.detalhe.as_deref(), Some("Ç"));
+        let n = Notificacao::info("x").detalhe("");
+        assert_eq!(n.detalhe.as_deref(), Some(""));
+    }
 }

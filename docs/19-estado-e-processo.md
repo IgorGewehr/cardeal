@@ -5,15 +5,21 @@
 > Mantenha este arquivo curto: estado e pendências, não diário. Se ele mentir sobre o
 > repositório, é pior que não existir.
 
-## 0. Estado em 2026-12-05
+## 0. Estado em 2026-12-07
 
 **Produto:** o app se chama **Lunno** (crates, binário e pacotes seguem "Cardeal"). Foco: comércio e
 serviços de pequeno porte (MVP: fiscal forte, financeiro para leigos, módulos básicos uniformes; sem
-IA, Open Banking ou integrações). Branch de trabalho: `lunno`.
+IA, Open Banking ou integrações). Branch de trabalho: `gustavo` (a partir da `lunno`; uma branch
+só, rumo à produção).
 
 **O que está em uso:**
 - Desktop (Windows e Linux/RPM) com o motor no processo; servidor multi-tenant numa VPS atrás do
   Cloudflare Tunnel; cliente web mínimo (login, conta, equipe, empresas, clientes).
+- Windows: instalador por usuário (`cargo xtask empacotar-windows`, Inno Setup; a release publica
+  Linux e Windows), ícone e versão no .exe, atualização pela pílula "Atualizar para vX" na barra de
+  título (baixa, confere o SHA-256, troca o .exe em uso e reabre), log em `%APPDATA%\Lunno\logs`
+  sem dado pessoal e aviso de travamento (`docs/build/empacotamento.md`, `atualizacao.md`,
+  `docs/13-observabilidade.md` §1.1).
 - Módulos distribuídos: empresa, clientes, estoque, financeiro, vendas, pdv, compras, os,
   orcamentos, agenda, fiscal. Os seis verticais (crm, alugueis, combustivel, hotelaria, industria,
   contabil) são crates vazios.
@@ -32,6 +38,16 @@ compilações ao mesmo tempo (o rust-analyzer conta como uma).
 
 ## 1. Onde retomar
 
+0. **Telas nos três tamanhos** (1280/1536/1920 lógicos; skill `conferir-e-polir-tela`). A `Grade`
+   já reparte a largura sozinha. Achados ainda abertos:
+   - Grade dentro do `LayoutTela`: o corpo ganha a altura da sobra da primeira tela e vira uma
+     rolagem dentro da rolagem (ao rolar a página, linhas cortadas e espaço vazio embaixo);
+   - a barra de rolagem da página fica por cima da borda direita (o 3º KPI e "Receber várias" em
+     Financeiro › A receber, a 1280);
+   - dicas de tecla do PDV: a quebra de linha separa a tecla do texto ("Esc" numa linha, "limpa" na
+     outra) — pede um `Tecla` com legenda que não se separa;
+   - `cargo clippy -p cardeal-desktop --features demo --all-targets` não compila: um exemplo inclui
+     arquivos do PDV por caminho e não acha `crate::danfce`, `crate::pessoa`…
 1. **Tributos aproximados (Lei 12.741)** na NF-e e na NFC-e: falta decidir a fonte (IBPT ou a
    alíquota efetiva do Simples).
 2. **Uniformizar os módulos** no padrão da tela de OS (listagem, ficha, ações).

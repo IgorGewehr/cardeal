@@ -1,4 +1,4 @@
-# Empacotamento Linux — instalador do Cardeal
+# Empacotamento — instaladores do Lunno (Linux e Windows)
 
 > Complementa `docs/02-pilar-eficiencia.md` (o binário já é leve e sem dependência gráfica de
 > sistema — este documento é só sobre como entregá-lo pronto para uso). Ver também
@@ -109,31 +109,39 @@ verdade. Quando a logo estiver na branch, `cargo xtask empacotar-linux --formato
 deve funcionar sem mudança de código — é o próximo passo de verificação, não uma lacuna de
 design.
 
-## 5. Windows — viabilidade pesquisada, cross-compile não tentado nesta rodada
+## 5. Windows — `cargo xtask empacotar-windows`
 
-Pesquisa real feita nesta sessão, na própria máquina:
+Roda **no Windows** (build nativo, sem cross-compile: o ícone do `.exe` usa o `rc.exe` do SDK do
+Windows, que vem com as Build Tools do Visual Studio que o Rust já exige). Requisito além do Rust:
+o **Inno Setup 6** (`winget install JRSoftware.InnoSetup`, ou `choco install innosetup` no CI). O
+xtask procura o `ISCC.exe` no `PATH` e nas pastas padrão de instalação.
 
-- `rustup target add x86_64-pc-windows-gnu` — funciona, baixa o `rust-std` normalmente.
-- O bloqueio real: **não há toolchain C para Windows nesta máquina**
-  (`x86_64-w64-mingw32-gcc` ausente). Isso importa porque `rusqlite` está com a feature
-  `bundled` (compila o próprio SQLite a partir do C, ver Cargo.toml raiz) — cross-compilar
-  para Windows exige um compilador C cruzado funcionando, não só o target Rust.
-- Confirmado que o pacote existe nos repositórios Fedora
-  (`dnf list mingw64-gcc mingw64-winpthreads-static` — ambos disponíveis), mas **instalar
-  pacotes de sistema é uma mudança persistente na máquina do usuário** que esta sessão não
-  tomou por conta própria, por ser fora do escopo autônomo esperado (compare com a decisão
-  de não rodar `sudo dnf install` do `.rpm` gerado, §3).
+Gera em `dist/`:
 
-**Para retomar** (próxima rodada): `sudo dnf install mingw64-gcc mingw64-winpthreads-static`,
-depois `rustup target add x86_64-pc-windows-gnu` e
-`cargo build --release --target x86_64-pc-windows-gnu --bin cardeal-desktop`. Os dois pontos
-de atenção mais prováveis depois disso, ainda não verificados: (a) `wgpu`/`eframe` com
-backend Windows (Direct3D12/Vulkan) — a maioria dos exemplos `eframe` cross-compilam de
-Linux para Windows sem drama, mas não foi testado aqui; (b) `rfd` (diálogo de arquivo nativo)
-tem backend Windows próprio via `windows-sys`, também não exercitado. Se ambos compilarem
-limpo, um instalador `.msi` simples via `cargo-wix` (gera WiX a partir de metadados do
-`Cargo.toml`, sem exigir escrever XML na mão) é o caminho mais rápido depois disso — mais
-rápido de montar que Inno Setup/NSIS para quem já tem o binário compilando.
+- `Lunno-Instalador.exe` — o que se manda ao cliente. Link fixo da última versão:
+  `https://github.com/IgorGewehr/cardeal/releases/latest/download/Lunno-Instalador.exe`.
+- `cardeal-desktop-windows-x86_64.exe` e `.sha256` — o executável puro e o hash que o
+  autoatualizador baixa e confere (`docs/build/atualizacao.md`).
+
+O instalador (`packaging/windows/lunno.iss`):
+
+- **Por usuário, sem pedir administrador**, em `%LOCALAPPDATA%\Programs\Lunno\Lunno.exe`. É
+  isso que deixa o autoatualizador trocar o executável sozinho; numa pasta do sistema
+  (`Program Files`) ele precisaria de uma permissão que o app nunca pede.
+- Atalho no menu Iniciar e, marcado por padrão, na área de trabalho; desinstalador em
+  Configurações › Aplicativos; textos em português.
+- **Os dados ficam fora da pasta do programa** (`%APPDATA%\Lunno`): desinstalar ou reinstalar não
+  apaga a base do cliente.
+- `AppId` fixo: reinstalar uma versão nova por cima é reconhecido como atualização.
+- Windows 10 ou mais novo (o app desenha com DirectX 12 ou Vulkan).
+
+**Sem assinatura de código.** Na primeira vez que alguém baixa, o SmartScreen mostra "O Windows
+protegeu o computador" (Mais informações › Executar assim mesmo). Resolver exige um certificado
+de assinatura de código, que é pago e precisa ser emitido em nome de quem distribui. Quando
+houver, assinar o `Lunno.exe` e o instalador é um passo a mais no xtask (`signtool`).
+
+O build de release no CI (`.github/workflows/release.yml`, job `build-windows`) roda o mesmo
+comando num runner `windows-latest`.
 
 ## 6. Identificação da janela na barra/dock — `app_id` (Wayland) e ícone do executável (Windows)
 
@@ -158,10 +166,8 @@ o app de verdade é preciso ou instalar o `.rpm` (que já copia o `.desktop`/íc
 `~/.local/share/icons/hicolor/256x256/apps/cardeal.png`, seguido de
 `update-desktop-database ~/.local/share/applications`.
 
-**Windows — pendente, não implementado ainda** (bloqueado pelo mesmo motivo do §5: cross-compile
-não tentado): o ícone que a barra de tarefas do Windows mostra **antes** do app rodar (atalho
-fixado, Explorer) vem de um recurso `.ico` embutido no `.exe`, não do ícone que o `eframe`
-define em runtime (`with_icon`, que já funciona para a barra de título/Alt+Tab depois que o
-processo sobe). Isso exige um `build.rs` com a crate `winres` (ou `embed-resource`) gerando o
-recurso a partir de um `.ico` — não implementado porque não há como testar sem o toolchain
-Windows (ver §5); fica registrado aqui para não esquecer quando o cross-compile for retomado.
+**Windows:** o ícone que o Explorer, o atalho fixado e o Gerenciador de Tarefas mostram vem de um
+recurso embutido no `.exe`, não do ícone que o `eframe` define depois que a janela abre
+(`with_icon`). O `build.rs` do `cardeal-desktop` embute `assets/marca/lunno.ico` e os dados do
+produto (nome "Lunno", versão do workspace) com a crate `winresource`; fora do Windows ele não
+faz nada.

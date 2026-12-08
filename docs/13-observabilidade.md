@@ -34,6 +34,28 @@ Rotação diária, compressão zstd, teto de 500 MB total.
 nome próprio. O teste `logs_sem_pii` gera cenário com dados sintéticos reconhecíveis e falha se
 algum aparecer no arquivo.
 
+### 1.1 O que o desktop faz hoje (`cardeal-desktop/src/diagnostico.rs`)
+
+- **Arquivo diário** `lunno.AAAA-MM-DD.log` em `<pasta de dados>/logs` (no Windows,
+  `%APPDATA%\Lunno\logs`), `INFO` do nosso código e só `WARN`/`ERROR` das bibliotecas (o driver
+  de vídeo escreve centenas de linhas por abertura), ou o que `RUST_LOG` pedir; guardado por 30
+  dias. A
+  saída padrão continua recebendo o mesmo log, para quem roda pelo terminal.
+- **Sem dado pessoal:** cada linha passa por `cardeal_kernel::texto::redigir_dados_pessoais`
+  (CPF, CNPJ, telefone, e-mail) antes de chegar ao arquivo. A data no começo da linha fica de
+  fora da redação, senão viraria `[telefone]`. Nome próprio ainda não é redigido.
+- **Travamento:** o release aborta no pânico (`panic = "abort"`), em qualquer thread. O
+  gancho grava `logs/ultimo-travamento.txt` (versão, local no código, thread, mensagem
+  redigida), registra no log e mostra uma caixa de mensagem dizendo ao cliente que arquivo
+  mandar ao suporte.
+- **Janela que não abre** (placa de vídeo sem DirectX 12 nem Vulkan): o erro vai para o log e
+  para uma caixa de mensagem. Sem isso o executável de produção, que no Windows não tem console,
+  só "não abria".
+- **Paleta (Ctrl+K) › "Abrir a pasta de registros"**: o que o suporte pede ao cliente.
+
+Ainda não: compressão, teto de tamanho, retenção diferente por nível e o teste `logs_sem_pii`
+de ponta a ponta.
+
 ## 2. Métricas
 
 Coletadas em memória (histogramas HDR compactos, ~200 KB) e expostas em `/metrics`

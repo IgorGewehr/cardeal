@@ -11,7 +11,10 @@ definitiva quando o lunno tiver identidade visual.
 - `lunno-icone-256.png` / `lunno-icone-512.png` — rasterizações usadas pelo ícone da janela e
   pela barra de título (`cardeal-desktop/src/main.rs`, `LOGO_PNG`, via `include_bytes!`).
 - `lunno-logo-horizontal.png` — a marca ao lado do nome, para material de divulgação.
-- `gerar_lunno.py` — gera os três PNGs com Pillow (mesma geometria do SVG):
+- `lunno.ico` — o ícone do Windows (16 a 256 px, cada tamanho desenhado no seu tamanho):
+  embutido no `.exe` pelo `build.rs` do `cardeal-desktop` e usado pelo instalador
+  (`packaging/windows/lunno.iss`).
+- `gerar_lunno.py` — gera os PNGs e o `.ico` com Pillow (mesma geometria do SVG):
   `python gerar_lunno.py <pasta-destino> <caminho/Inter-SemiBold.ttf>`.
 
 ### Cores

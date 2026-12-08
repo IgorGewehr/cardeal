@@ -26,6 +26,20 @@ use mod_os::{
 /// Quadros até o layout e as animações assentarem antes da captura.
 const QUADROS_ANTES_DA_CAPTURA: u32 = 20;
 
+/// `CARDEAL_DEMO_ATUALIZACAO=v0.3.0`: finge que há essa versão nova, para capturar a pílula
+/// "Atualizar para v0.3.0" da barra de título e a confirmação (com
+/// `CARDEAL_DEMO_GESTOS=clique:x,y` na pílula). Sem download: confirmar dá o erro de
+/// "release sem o arquivo desta plataforma", que também é uma tela a conferir.
+pub fn atualizacao_simulada() -> Option<cardeal_cliente::atualizador::VersaoDisponivel> {
+    let versao = std::env::var("CARDEAL_DEMO_ATUALIZACAO").ok()?;
+    Some(cardeal_cliente::atualizador::VersaoDisponivel {
+        url_release: format!("https://github.com/IgorGewehr/cardeal/releases/tag/{versao}"),
+        versao,
+        notas: String::new(),
+        download: None,
+    })
+}
+
 /// O que a demo pediu, lido do ambiente.
 pub struct Captura {
     pub cena: String,

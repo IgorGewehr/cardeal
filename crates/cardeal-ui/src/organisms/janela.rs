@@ -7,11 +7,117 @@
 //!
 //! Os cantos: a barra de título arredonda os de cima; a sidebar, o canto inferior esquerdo; o
 //! painel central, o inferior direito (e o esquerdo quando não há sidebar).
+//!
+//! A barra aceita uma [`AcaoDaBarra`] à esquerda dos botões da janela — o aviso de versão nova.
+//! Fica ali porque vale para o app todo (não para a tela aberta) e porque ali ela não some
+//! como uma notificação que passa.
 
-use egui::{Context, Frame, Margin, Rounding};
+use cardeal_modkit::Icone;
+use egui::{Context, CursorIcon, Frame, Margin, Rounding, Sense, Ui};
 
-use crate::atoms::{BotaoJanela, Rotulo, TipoBotaoJanela};
-use crate::tokens::{Espaco, Tema};
+use crate::atoms::{desenhar_icone, BotaoJanela, Rotulo, Spinner, TipoBotaoJanela};
+use crate::tokens::{ativar, lerp_cor, Espaco, Mov, Papel, Raio, Tema, TemaUi};
+
+/// Altura da pílula de ação: cabe na barra de 40px com folga dos dois lados, sem encostar.
+const ALTURA_ACAO: f32 = 28.0;
+
+/// Lado do ícone (ou do spinner) dentro da pílula.
+const LADO_ICONE_ACAO: f32 = 14.0;
+
+/// Vão entre o ícone e o rótulo da pílula.
+const VAO_ICONE_ACAO: f32 = 6.0;
+
+/// Uma ação na barra de título, à esquerda dos botões da janela: a pílula "Atualizar para
+/// v0.3.0". No tint da marca — chama o olho sem competir com o botão primário da tela, que é
+/// o único preenchido.
+#[derive(Debug, Clone, Copy)]
+#[must_use]
+pub struct AcaoDaBarra<'a> {
+    rotulo: &'a str,
+    dica: Option<&'a str>,
+    ocupada: bool,
+}
+
+impl<'a> AcaoDaBarra<'a> {
+    /// Uma ação com o rótulo dado (verbo + objeto: "Atualizar para v0.3.0").
+    pub const fn nova(rotulo: &'a str) -> Self {
+        Self {
+            rotulo,
+            dica: None,
+            ocupada: false,
+        }
+    }
+
+    /// O que acontece ao clicar, mostrado ao parar o mouse em cima.
+    pub const fn dica(mut self, dica: &'a str) -> Self {
+        self.dica = Some(dica);
+        self
+    }
+
+    /// Em andamento ("Baixando v0.3.0…"): um spinner no lugar do ícone e sem clique.
+    pub const fn ocupada(mut self, ocupada: bool) -> Self {
+        self.ocupada = ocupada;
+        self
+    }
+
+    /// Desenha a pílula; devolve se foi clicada.
+    fn mostrar(self, ui: &mut Ui) -> bool {
+        let cores = ui.cores();
+        let galley = ui.painter().layout_no_wrap(
+            self.rotulo.to_owned(),
+            Papel::RotuloCampo.font_id(),
+            cores.rubro,
+        );
+        let largura =
+            Espaco::E12 + LADO_ICONE_ACAO + VAO_ICONE_ACAO + galley.size().x + Espaco::E12;
+        let sentido = if self.ocupada {
+            Sense::hover()
+        } else {
+            Sense::click()
+        };
+        let (rect, mut resp) = ui.allocate_exact_size(egui::vec2(largura, ALTURA_ACAO), sentido);
+        // O ícone e o spinner também são widgets; o realce vem do ponteiro sobre a pílula, não
+        // do `hovered()` dela, para não piscar quando o mouse passa por cima do ícone.
+        let sobre = !self.ocupada && ui.rect_contains_pointer(rect);
+        let realce = ativar(ui, resp.id.with("realce"), sobre, Mov::RAPIDO);
+        let pressao = ativar(
+            ui,
+            resp.id.with("pressao"),
+            sobre && resp.is_pointer_button_down_on(),
+            Mov::RAPIDO,
+        );
+        if ui.is_rect_visible(rect) {
+            let fundo = lerp_cor(
+                cores.rubro_ativo,
+                cores.rubro,
+                0.10_f32 * realce + 0.08_f32 * pressao,
+            );
+            ui.painter().rect_filled(rect, Raio::PILULA, fundo);
+            let topo_icone = rect.center().y - LADO_ICONE_ACAO / 2.0;
+            let caixa_icone = egui::Rect::from_min_size(
+                egui::pos2(rect.left() + Espaco::E12, topo_icone),
+                egui::Vec2::splat(LADO_ICONE_ACAO),
+            );
+            let mut icone = ui.new_child(egui::UiBuilder::new().max_rect(caixa_icone));
+            if self.ocupada {
+                icone.add(Spinner::novo().pequeno().cor(cores.rubro));
+            } else {
+                desenhar_icone(&mut icone, Icone::Baixar, LADO_ICONE_ACAO, cores.rubro);
+            }
+            let x_texto = caixa_icone.right() + VAO_ICONE_ACAO;
+            let y_texto = rect.center().y - galley.size().y / 2.0;
+            ui.painter()
+                .galley(egui::pos2(x_texto, y_texto), galley, cores.rubro);
+        }
+        if !self.ocupada {
+            resp = resp.on_hover_cursor(CursorIcon::PointingHand);
+        }
+        if let Some(dica) = self.dica {
+            resp = resp.on_hover_text(dica);
+        }
+        resp.clicked()
+    }
+}
 
 /// O shell de uma janela sem decoração nativa.
 #[derive(Debug, Clone, Copy)]
@@ -27,9 +133,11 @@ impl Janela {
         Self { raio, altura_barra }
     }
 
-    /// A barra de título: logo, nome, o contexto (a empresa aberta, quando há uma) e
-    /// minimizar/maximizar/fechar. Arrasta a janela, e o duplo-clique maximiza ou restaura.
-    /// Sempre visível — inclusive antes do login.
+    /// A barra de título: logo, nome, o contexto (a empresa aberta, quando há uma), a ação
+    /// (quando há uma) e minimizar/maximizar/fechar. Arrasta a janela, e o duplo-clique
+    /// maximiza ou restaura. Sempre visível — inclusive antes do login.
+    ///
+    /// Devolve se a ação foi clicada neste quadro.
     pub fn barra_titulo(
         self,
         ctx: &Context,
@@ -37,8 +145,10 @@ impl Janela {
         logo: (&'static str, &'static [u8]),
         titulo: &str,
         contexto: Option<&str>,
-    ) {
+        acao: Option<AcaoDaBarra<'_>>,
+    ) -> bool {
         let cores = tema.cores();
+        let mut acao_clicada = false;
         let raio = self.raio;
         egui::TopBottomPanel::top("barra_titulo")
             .exact_height(self.altura_barra)
@@ -81,10 +191,15 @@ impl Janela {
 
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             self.botoes(ui, ctx, maximizada);
+                            if let Some(acao) = acao {
+                                ui.add_space(Espaco::E12);
+                                acao_clicada = acao.mostrar(ui);
+                            }
                         });
                     });
                 });
             });
+        acao_clicada
     }
 
     /// Fechar, maximizar/restaurar e minimizar — da direita para a esquerda.

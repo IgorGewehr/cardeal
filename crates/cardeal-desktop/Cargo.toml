@@ -54,6 +54,7 @@ serde_json.workspace  = true
 anyhow.workspace      = true
 tracing.workspace     = true
 tracing-subscriber.workspace = true
+tracing-appender.workspace = true
 image.workspace       = true
 rfd.workspace         = true
 open.workspace        = true
@@ -70,6 +71,11 @@ windows-sys.workspace = true
 # O backend DirectX 12 do wgpu (o eframe só liga Vulkan/OpenGL no Windows): a alternativa ao
 # Vulkan nas máquinas sem ele, já que o OpenGL fica de fora (ver `main`).
 wgpu = { version = "22.1", default-features = false, features = ["dx12"] }
+
+# O ícone e a identificação do Lunno dentro do `.exe` do Windows (ver `build.rs`; fora do Windows
+# não faz nada).
+[build-dependencies]
+winresource.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

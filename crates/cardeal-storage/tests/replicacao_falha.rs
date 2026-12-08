@@ -23,6 +23,11 @@ fn gravar(arm: &Armazenamento, sql: &'static str) {
 }
 
 #[test]
+#[cfg_attr(
+    windows,
+    ignore = "simula o disco sumindo renomeando a pasta da réplica com o segmento aberto, o que o \
+              Windows não deixa; a replicação roda no servidor (Linux)"
+)]
 fn falha_da_replica_aparece_na_saude_e_some_quando_recupera() {
     let pasta = tempfile::tempdir().unwrap();
     let (db, replica) = (pasta.path().join("e.db"), pasta.path().join("replica"));

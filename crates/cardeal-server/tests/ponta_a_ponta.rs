@@ -546,10 +546,15 @@ async fn metricas_so_com_token_e_contam_o_que_aconteceu() {
         "cardeal_requisicoes_total{tipo=\"sessao\"} 2",
         "cardeal_logins_recusados_total 1",
         "cardeal_empresas_abertas 1",
-        "process_resident_memory_bytes",
     ] {
         assert!(texto.contains(esperado), "faltou {esperado:?} em:\n{texto}");
     }
+    // A memória do processo vem de /proc/self/statm: só existe no Linux, onde o servidor roda.
+    assert_eq!(
+        texto.contains("process_resident_memory_bytes"),
+        cfg!(target_os = "linux"),
+        "{texto}"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

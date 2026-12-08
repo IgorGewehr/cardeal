@@ -6,11 +6,26 @@
 //! Construída sobre `egui_extras::TableBuilder` (virtualização já resolvida lá) com a
 //! aparência do design system por cima.
 //!
-//! A coluna sem largura explícita usa `Column::remainder()` (com um mínimo), não
-//! `Column::auto()`: com `auto` nenhuma coluna ocupa o espaço que sobra e a tabela fica
-//! estreita numa janela grande. O cabeçalho tem fundo próprio e linha divisória, as linhas têm
-//! zebra sutil (`faint_bg_color` = `superficie_2`), a grade tem moldura com cantos
-//! arredondados, e número/dinheiro alinham à direita (`ColunaGrade::numero`).
+//! O cabeçalho tem fundo próprio e linha divisória, as linhas são separadas por um fio, a grade
+//! tem moldura com cantos arredondados, e número/dinheiro alinham à direita
+//! (`ColunaGrade::numero`).
+//!
+//! **Larguras.** A grade reparte a largura ela mesma, a cada quadro ([`distribuir`]), e passa
+//! ao `egui_extras` larguras exatas:
+//!
+//! - sobrando espaço, a coluna flexível (sem largura fixa, ou a de texto mais larga —
+//!   [`coluna_que_absorve`]) fica com a sobra: a grade ocupa a largura do cartão num monitor
+//!   grande;
+//! - faltando, a flexível desce até o mínimo dela e as fixas encolhem na mesma proporção, até
+//!   [`PISO_FIXAS`] da largura pedida; abaixo disso a grade rola na horizontal. Nenhuma coluna
+//!   some cortada pela moldura (era assim que o Total do PDV sumia numa tela de 1280).
+//!
+//! Por isso as colunas não se redimensionam à mão: o `egui_extras` 0.29 guarda a largura de
+//! coluna redimensionável do quadro anterior, e a "sobra" ficava congelada na largura do
+//! primeiro quadro. E cada célula desenha num filho que não ocupa espaço nela
+//! ([`celula_livre`]): a tabela nunca deixa uma coluna menor do que o conteúdo usou no quadro
+//! anterior, e um texto cortado em "…" ou um número alinhado à direita usa a largura toda — a
+//! coluna nunca mais encolheria.
 
 use egui::{CursorIcon, Response, Rounding, Sense, Stroke, Ui};
 use egui_extras::{Column, TableBuilder};
@@ -24,9 +39,13 @@ const ALTURA_CABECALHO: f32 = 40.0;
 /// Quantas linhas de esqueleto a grade mostra enquanto carrega.
 const LINHAS_ESQUELETO: usize = 6;
 
-/// Largura mínima de uma coluna sem largura fixa (`Column::remainder`), para que ela nunca
-/// colapse a ponto de truncar o próprio cabeçalho num redimensionamento agressivo.
+/// Largura mínima de uma coluna sem largura fixa, para que ela nunca colapse a ponto de
+/// truncar o próprio cabeçalho numa janela estreita.
 const LARGURA_MINIMA_FLEXIVEL: f32 = 140.0;
+
+/// Até quanto da largura pedida uma coluna fixa encolhe quando falta espaço, antes de a grade
+/// passar a rolar na horizontal. 75%: um "R$ 1.234,56" ainda cabe na coluna de Total.
+const PISO_FIXAS: f32 = 0.75;
 
 /// Alinhamento horizontal do conteúdo de uma coluna. `docs/12-ui-ux.md` §7: números e
 /// dinheiro alinham à direita para escanear (e comparar) uma coluna de cima a baixo.
@@ -101,12 +120,12 @@ impl Ordenacao {
     }
 }
 
-/// Uma coluna da grade: rótulo do cabeçalho e largura inicial (`Column::remainder` se
-/// `None` — a coluna reparte o espaço sobrando da tabela).
+/// Uma coluna da grade: rótulo do cabeçalho e largura pedida (`None` — a coluna reparte o
+/// espaço sobrando da tabela). Ver "Larguras" no topo do módulo.
 pub struct ColunaGrade {
     /// O texto do cabeçalho.
     pub rotulo: &'static str,
-    /// Largura inicial em pixels; `None` deixa a coluna repartir o espaço sobrando.
+    /// Largura pedida em pixels; `None` deixa a coluna repartir o espaço sobrando.
     pub largura_inicial: Option<f32>,
     alinhamento: Alinhamento,
 }
@@ -123,7 +142,8 @@ impl ColunaGrade {
     }
 
     #[must_use]
-    /// Fixa a largura inicial (o usuário ainda pode redimensionar).
+    /// Pede uma largura fixa. Numa janela estreita a coluna encolhe até [`PISO_FIXAS`] dela; a
+    /// de texto mais larga fica com a sobra quando nenhuma coluna é flexível.
     pub const fn largura(mut self, px: f32) -> Self {
         self.largura_inicial = Some(px);
         self
@@ -151,6 +171,8 @@ pub struct LinhaGrade<'t, 'r, 'c> {
     linha: egui_extras::TableRow<'t, 'r>,
     colunas: &'c [ColunaGrade],
     indice_coluna: usize,
+    /// A linha inteira é clicável: o texto das células não é selecionável (ver `col`).
+    selecionavel: bool,
     /// Pinta o fio sob a linha (todas menos a última, que fecha na moldura).
     com_fio: bool,
     cor_fio: egui::Color32,
@@ -166,6 +188,7 @@ impl LinhaGrade<'_, '_, '_> {
         let recuo = recuo(self.indice_coluna);
         self.indice_coluna += 1;
         let (fio_ligado, fio_cor) = (self.com_fio, self.cor_fio);
+        let selecionavel = self.selecionavel;
         self.linha.col(|ui| {
             if fio_ligado {
                 // O fio da célula cobre também meio espaçamento de cada lado: as células
@@ -178,15 +201,21 @@ impl LinhaGrade<'_, '_, '_> {
                     Stroke::new(1.0_f32, fio_cor),
                 );
             }
+            let mut celula = celula_livre(ui);
+            if selecionavel {
+                // Rótulo selecionável sente clique e arrasto e fica por cima da linha: clicar no
+                // nome do produto não selecionava a linha, só o espaço vazio em volta dele.
+                celula.style_mut().interaction.selectable_labels = false;
+            }
             // O mesmo recuo do rótulo do cabeçalho: o texto não encosta na moldura e fica na
             // mesma vertical do título da coluna.
             match alinhamento {
                 Alinhamento::Esquerda => {
-                    ui.add_space(recuo);
-                    conteudo(ui);
+                    celula.add_space(recuo);
+                    conteudo(&mut celula);
                 }
                 Alinhamento::Direita => {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    celula.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.add_space(recuo);
                         conteudo(ui);
                     });
@@ -331,17 +360,15 @@ impl Grade {
             str::to_owned,
         );
         ui.push_id(sal, |ui| {
-            if self.rolagem_horizontal {
-                // A largura que as colunas pedem (as flexíveis no mínimo delas), com o espaço
-                // entre elas e a moldura: abaixo disso, a área rola em vez de espremer.
-                let colunas: f32 = self
-                    .colunas
-                    .iter()
-                    .map(|c| c.largura_inicial.unwrap_or(LARGURA_MINIMA_FLEXIVEL))
-                    .sum();
-                #[allow(clippy::cast_precision_loss)]
-                let vaos = self.colunas.len() as f32 * ui.spacing().item_spacing.x;
-                let largura = colunas + vaos + Espaco::E16;
+            // Abaixo da largura mínima das colunas (todas no piso), a área rola em vez de
+            // espremer — e nenhuma coluna some cortada pela moldura. Com `rolagem_horizontal`,
+            // o mínimo é a largura pedida: tabelas largas (os 12 meses do DFC) não encolhem.
+            let largura = largura_minima(
+                &self.colunas,
+                ui.spacing().item_spacing.x,
+                self.rolagem_horizontal,
+            );
+            if self.rolagem_horizontal || ui.available_width() < largura {
                 egui::ScrollArea::horizontal()
                     .auto_shrink([false, true])
                     .show(ui, |ui| {
@@ -382,10 +409,6 @@ impl Grade {
                     v.widgets.hovered.bg_fill = cores.superficie_hover;
                     v.selection.bg_fill = cores.rubro_ativo;
                     v.selection.stroke = Stroke::new(1.0_f32, cores.rubro);
-                    // O fio de redimensionar coluna só aparece sob o ponteiro: uma linha
-                    // vertical entre toda coluna, de cima a baixo, fazia a lista parecer uma
-                    // planilha. As colunas continuam redimensionáveis.
-                    v.widgets.noninteractive.bg_stroke = Stroke::NONE;
                 }
 
                 // Fundo do cabeçalho + linha divisória, pintados **antes** da tabela: o
@@ -410,6 +433,7 @@ impl Grade {
                 // pedir que cada tela escolha um id à mão; `Grade::id_salt` cobre só o caso
                 // raro de duas grades diferentes com os mesmos rótulos.
                 let salto_padrao: String = self.colunas.iter().map(|c| c.rotulo).collect();
+                let larguras = larguras_do_quadro(&self.colunas, ui);
                 // O id do clique de ordenação combina **onde** a grade está (o `ui` que a contém:
                 // duas grades em `push_id` diferentes não colidem) e o sal da tabela (duas com
                 // `id_salt` diferentes também não). Derivá-lo do `ui` da célula colidia.
@@ -423,7 +447,7 @@ impl Grade {
                     // Linhas separadas por um fio (não zebra): a primeira linha cinza colava no
                     // cabeçalho cinza e a lista parecia um bloco só.
                     .striped(false)
-                    .resizable(true)
+                    .resizable(false)
                     .sense(if self.selecionavel {
                         egui::Sense::click()
                     } else {
@@ -431,7 +455,11 @@ impl Grade {
                     })
                     .cell_layout(egui::Layout::left_to_right(egui::Align::Center));
 
-                builder = com_colunas(builder, &self.colunas);
+                // `exact` liga o `clip` do `egui_extras`, que apagaria o fio entre as linhas: o
+                // recorte do conteúdo é o de `celula_livre`.
+                for largura in larguras {
+                    builder = builder.column(Column::exact(largura).clip(false));
+                }
 
                 let colunas = &self.colunas;
                 let selecionada = self.selecionada;
@@ -451,7 +479,7 @@ impl Grade {
                             // clicar mesmo assim.
                             cabecalho.col(|ui| {
                                 if cabecalho_coluna(
-                                    ui,
+                                    &mut celula_livre(ui),
                                     &cores,
                                     coluna,
                                     (id_tabela, indice),
@@ -482,6 +510,7 @@ impl Grade {
                             let mut linha_grade = LinhaGrade {
                                 linha: row,
                                 colunas,
+                                selecionavel: self.selecionavel,
                                 indice_coluna: 0,
                                 com_fio: indice + 1 < n,
                                 cor_fio: cores.borda.gamma_multiply(0.6_f32),
@@ -518,6 +547,10 @@ fn cabecalho_coluna(
     (id_tabela, indice): (egui::Id, usize),
     ordenacao: Option<(usize, Direcao)>,
 ) -> Response {
+    // O rótulo do cabeçalho não é selecionável: rótulo selecionável sente clique e arrasto,
+    // fica por cima da área de ordenar, e clicar na palavra "Total" não ordenava — só o espaço
+    // vazio em volta dela. Este `ui` é o da `celula_livre`: a mudança não vaza para fora.
+    ui.style_mut().interaction.selectable_labels = false;
     let rect = ui.max_rect();
     let id = id_tabela.with(("ordenar", indice));
     let resp = ui.interact(rect, id, Sense::click());
@@ -584,6 +617,7 @@ fn linha_de_esqueleto(
 ) {
     for coluna in 0..colunas {
         row.col(|ui| {
+            let ui = &mut celula_livre(ui);
             // A largura varia por célula (determinística, sem sorteio) para não parecer uma
             // parede uniforme.
             let passo = u8::try_from((linha * 7 + coluna * 13) % 5).unwrap_or(0);
@@ -621,29 +655,94 @@ fn pintar_faixa_do_cabecalho(ui: &Ui, cores: &crate::tokens::Cores) {
     );
 }
 
-/// Sem nenhuma coluna flexível, qual delas absorve a sobra: a mais larga de texto (a descrição,
-/// o nome; no empate, a primeira) — só números, a última. `None` se já há uma flexível.
-/// As colunas da tabela, com a que absorve a sobra (ver [`coluna_que_absorve`]).
-fn com_colunas<'a>(mut builder: TableBuilder<'a>, colunas: &[ColunaGrade]) -> TableBuilder<'a> {
-    // A que absorve a sobra entra com a largura pedida como mínimo: senão sobrava uma
-    // faixa vazia à direita da grade. Ela não se redimensiona à mão: o `egui_extras`
-    // guarda a largura de coluna redimensionável e só recalcula as outras quando a
-    // janela muda — na primeira abertura (janela pequena, depois maximizada) a grade
-    // ficava estreita, com a sobra vazia à direita, até reabrir o programa.
-    let flexivel = coluna_que_absorve(colunas);
-    for (i, coluna) in colunas.iter().enumerate() {
-        builder = builder.column(match coluna.largura_inicial {
-            None => Column::remainder()
-                .at_least(LARGURA_MINIMA_FLEXIVEL)
-                .resizable(false),
-            Some(px) if flexivel == Some(i) => Column::remainder().at_least(px).resizable(false),
-            Some(px) => Column::initial(px),
-        });
-    }
-
-    builder
+/// Um filho do tamanho da célula que não ocupa espaço nela: a tabela não registra a largura
+/// usada e deixa a coluna encolher com a janela (ver "Larguras" no topo do módulo). Recorta na
+/// célula o que não couber. O recorte é este, e não o `clip` do `egui_extras`: aquele deixa 3px
+/// de folga em volta da célula e apagava o fio entre as linhas, pintado meio vão abaixo dela.
+fn celula_livre(ui: &mut Ui) -> Ui {
+    let celula = ui.max_rect();
+    let mut filho = ui.new_child(egui::UiBuilder::new().max_rect(celula).layout(*ui.layout()));
+    filho.set_clip_rect(celula.intersect(ui.clip_rect()));
+    filho
 }
 
+/// A largura pedida de uma coluna (a flexível, no mínimo dela).
+fn pedida(coluna: &ColunaGrade) -> f32 {
+    coluna.largura_inicial.unwrap_or(LARGURA_MINIMA_FLEXIVEL)
+}
+
+/// As larguras deste quadro (ver "Larguras" no topo do módulo), na largura que sobra no `ui`
+/// — descontadas, como faz o `TableBuilder`, a barra de rolagem vertical e os vãos.
+fn larguras_do_quadro(colunas: &[ColunaGrade], ui: &Ui) -> Vec<f32> {
+    let espaco = ui.spacing();
+    #[allow(clippy::cast_precision_loss)]
+    let vaos = espaco.item_spacing.x * colunas.len().saturating_sub(1) as f32;
+    let util = ui.available_rect_before_wrap().width() - espaco.scroll.allocated_width() - vaos;
+    distribuir(colunas, util)
+}
+
+/// As larguras das colunas para somarem `util` (a largura da grade sem os vãos):
+///
+/// - sobrando, a sobra vai para as flexíveis (sem largura, ou a de [`coluna_que_absorve`]);
+/// - faltando, as sem largura ficam no mínimo e as de largura pedida encolhem juntas, até
+///   [`PISO_FIXAS`] — abaixo disso a soma passa de `util` e [`Grade::mostrar`] rola.
+fn distribuir(colunas: &[ColunaGrade], util: f32) -> Vec<f32> {
+    let absorve = coluna_que_absorve(colunas);
+    let flexivel = |i: usize, c: &ColunaGrade| c.largura_inicial.is_none() || absorve == Some(i);
+    let soma_pedida: f32 = colunas.iter().map(pedida).sum();
+    let sobra = util - soma_pedida;
+    if sobra >= 0.0 {
+        let flexiveis = colunas
+            .iter()
+            .enumerate()
+            .filter(|&(i, c)| flexivel(i, c))
+            .count();
+        #[allow(clippy::cast_precision_loss)]
+        let extra = sobra / flexiveis.max(1) as f32;
+        return colunas
+            .iter()
+            .enumerate()
+            .map(|(i, c)| pedida(c) + if flexivel(i, c) { extra } else { 0.0 })
+            .collect();
+    }
+    let soma_sem_largura: f32 = colunas
+        .iter()
+        .filter(|c| c.largura_inicial.is_none())
+        .map(pedida)
+        .sum();
+    let soma_com_largura = soma_pedida - soma_sem_largura;
+    let fator = if soma_com_largura > 0.0 {
+        ((util - soma_sem_largura) / soma_com_largura).clamp(PISO_FIXAS, 1.0)
+    } else {
+        1.0
+    };
+    colunas
+        .iter()
+        .map(|c| {
+            c.largura_inicial
+                .map_or(LARGURA_MINIMA_FLEXIVEL, |px| px * fator)
+        })
+        .collect()
+}
+
+/// A menor largura em que a grade cabe sem rolar: as colunas no piso (ou, com
+/// `rolagem_horizontal`, na largura pedida), os vãos e a folga da moldura e da barra de rolagem.
+fn largura_minima(colunas: &[ColunaGrade], vao: f32, rolagem_horizontal: bool) -> f32 {
+    let piso = if rolagem_horizontal { 1.0 } else { PISO_FIXAS };
+    let soma: f32 = colunas
+        .iter()
+        .map(|c| {
+            c.largura_inicial
+                .map_or(LARGURA_MINIMA_FLEXIVEL, |px| px * piso)
+        })
+        .sum();
+    #[allow(clippy::cast_precision_loss)]
+    let vaos = vao * colunas.len().saturating_sub(1) as f32;
+    soma + vaos + Espaco::E16
+}
+
+/// Sem nenhuma coluna flexível, qual delas absorve a sobra: a mais larga de texto (a descrição,
+/// o nome; no empate, a primeira) — só números, a última. `None` se já há uma flexível.
 fn coluna_que_absorve(colunas: &[ColunaGrade]) -> Option<usize> {
     if colunas.iter().any(|c| c.largura_inicial.is_none()) {
         return None;
@@ -703,5 +802,71 @@ mod testes {
         let sem_clique = RespostaGrade::default();
         assert_eq!(o.clicar(&sem_clique), None);
         assert_eq!(o.atual(), Some((1, Direcao::Ascendente)));
+    }
+
+    /// As colunas do cupom do PDV (`tela_pdv/visao.rs`).
+    fn cupom() -> Vec<ColunaGrade> {
+        vec![
+            ColunaGrade::nova("Código").largura(150.0),
+            ColunaGrade::nova("Produto"),
+            ColunaGrade::nova("Qtd").largura(80.0).numero(),
+            ColunaGrade::nova("Unit.").largura(110.0).numero(),
+            ColunaGrade::nova("Desc.").largura(90.0).numero(),
+            ColunaGrade::nova("Total").largura(120.0).numero(),
+        ]
+    }
+
+    fn soma(larguras: &[f32]) -> f32 {
+        larguras.iter().sum()
+    }
+
+    #[test]
+    fn sobrando_espaco_a_coluna_flexivel_fica_com_a_sobra() {
+        let l = distribuir(&cupom(), 1000.0);
+        assert_eq!(l, vec![150.0, 450.0, 80.0, 110.0, 90.0, 120.0]);
+    }
+
+    #[test]
+    fn faltando_espaco_as_fixas_encolhem_e_o_total_continua_na_grade() {
+        // O cupom numa tela de 1280: ~590 de largura útil para 690 pedidos.
+        let l = distribuir(&cupom(), 590.0);
+        assert!((soma(&l) - 590.0).abs() < 0.01, "{l:?}");
+        assert!(
+            (l[1] - LARGURA_MINIMA_FLEXIVEL).abs() < 0.01,
+            "Produto fica no mínimo"
+        );
+        assert!(
+            l[5] < 120.0 && l[5] >= 120.0 * PISO_FIXAS,
+            "Total encolhe: {}",
+            l[5]
+        );
+    }
+
+    #[test]
+    fn abaixo_do_piso_a_grade_passa_da_largura_e_rola() {
+        let l = distribuir(&cupom(), 300.0);
+        assert!(
+            (l[0] - 150.0 * PISO_FIXAS).abs() < 0.01,
+            "Código no piso: {}",
+            l[0]
+        );
+        assert!(soma(&l) > 300.0);
+        // `mostrar` liga a rolagem abaixo desta largura (vãos de 8 e a folga da moldura).
+        let minima = largura_minima(&cupom(), 8.0, false);
+        assert!((minima - (soma(&l) + 5.0 * 8.0 + Espaco::E16)).abs() < 0.01);
+        assert!(largura_minima(&cupom(), 8.0, true) > minima);
+    }
+
+    #[test]
+    fn sem_coluna_flexivel_a_de_texto_mais_larga_absorve_e_tambem_encolhe() {
+        let colunas = vec![
+            ColunaGrade::nova("Data").largura(100.0),
+            ColunaGrade::nova("Descrição").largura(240.0),
+            ColunaGrade::nova("Valor").largura(120.0).numero(),
+        ];
+        assert_eq!(distribuir(&colunas, 560.0), vec![100.0, 340.0, 120.0]);
+        let apertado = distribuir(&colunas, 414.0);
+        assert!((soma(&apertado) - 414.0).abs() < 0.01, "{apertado:?}");
+        assert!(apertado[1] < 240.0);
     }
 }

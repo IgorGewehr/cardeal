@@ -98,9 +98,11 @@ pub(super) fn lista(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &
     let colunas = vec![
         ColunaGrade::nova("Nº").largura(56.0).numero(),
         ColunaGrade::nova("Aparelho"),
-        ColunaGrade::nova("Cliente").largura(160.0),
-        ColunaGrade::nova("Estado").largura(170.0),
-        ColunaGrade::nova("Previsão").largura(130.0),
+        ColunaGrade::nova("Cliente").largura(180.0),
+        // Estado cabe "Aguardando aprovação" mesmo encolhido numa tela de 1280; Ações cabe
+        // "Editar" e "Excluir" (~130), e Previsão, "06/12 · atrasada".
+        ColunaGrade::nova("Estado").largura(180.0),
+        ColunaGrade::nova("Previsão").largura(140.0),
         ColunaGrade::nova("Total").largura(110.0).numero(),
         ColunaGrade::nova("Ações").largura(AcoesRegistro::LARGURA_COLUNA),
     ];
