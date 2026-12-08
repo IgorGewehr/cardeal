@@ -417,6 +417,19 @@ CREATE INDEX fiscal_os_pecas_ordem ON fiscal_os_pecas(empresa, ordem);
 /// v16: as **operações e regras fiscais** da empresa (ADR-0023). A biblioteca padrão vive no
 /// código; aqui ficam os ajustes das operações, as regras da empresa (nunca apagadas: cada
 /// edição é uma versão) e a trilha de decisão de cada documento.
+/// O ajuste da empresa a uma operação: só o que ela muda (ativa e natureza); o resto vem da
+/// biblioteca, então as correções dela chegam a todas. `fiscal_operacao` (a cópia inteira, em
+/// postcard) fica sem uso.
+const SQL_V17: &str = "
+CREATE TABLE fiscal_operacao_ajuste (
+    empresa  BLOB    NOT NULL REFERENCES nucleo_empresa(id),
+    id       BLOB    NOT NULL,
+    ativa    INTEGER NOT NULL CHECK (ativa IN (0,1)),
+    natureza TEXT    NOT NULL,
+    PRIMARY KEY (empresa, id)
+) STRICT, WITHOUT ROWID;
+";
+
 const SQL_V16: &str = "
 CREATE TABLE fiscal_operacao (
     empresa BLOB NOT NULL REFERENCES nucleo_empresa(id),
@@ -563,6 +576,12 @@ const MIGRACOES: &[Migracao] = &[
         versao: 16,
         nome: "fiscal_operacoes_e_regras",
         sql: SQL_V16,
+        tipo: TipoMigracao::Esquema,
+    },
+    Migracao {
+        versao: 17,
+        nome: "fiscal_operacao_ajuste",
+        sql: SQL_V17,
         tipo: TipoMigracao::Esquema,
     },
 ];

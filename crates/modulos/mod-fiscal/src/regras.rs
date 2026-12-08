@@ -498,10 +498,10 @@ impl Consulta for TrilhaDoDocumento {
     #[cfg(feature = "sqlite")]
     fn executar(
         self,
-        _ctx: &cardeal_modkit::Ctx,
+        ctx: &cardeal_modkit::Ctx,
         c: &rusqlite::Connection,
     ) -> cardeal_kernel::Resultado<Vec<LinhaDaTrilha>> {
-        sqlite::trilha(c, self.documento)
+        sqlite::trilha(c, ctx.empresa, self.documento)
     }
 }
 

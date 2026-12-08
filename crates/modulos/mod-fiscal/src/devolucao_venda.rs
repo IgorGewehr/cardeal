@@ -87,6 +87,15 @@ pub fn cfop_de_entrada(
         MotorDaNota::copiado_da_origem(&cfop, n, trilha);
         return Ok(cfop);
     }
+    // A venda com CFOP de ST (x403/x404/x405, inclusive o do cadastro do produto sem CST de ST)
+    // volta com ST: o CFOP da venda é o que a nota de origem disse.
+    if matches!(cfop_da_venda.get(1..), Some("403" | "404" | "405")) && !item.com_st {
+        let com_st = ItemDoContexto {
+            com_st: true,
+            ..item.clone()
+        };
+        return motor.cfop_do_item(operacao, contexto, &com_st, &[], n, trilha);
+    }
     motor.cfop_do_item(operacao, contexto, item, &[], n, trilha)
 }
 
@@ -377,7 +386,7 @@ pub(crate) mod sqlite {
                     Err(problemas)
                 }
             },
-            crate::regras::Trilha::default(),
+            trilha,
         ))
     }
 
@@ -468,5 +477,12 @@ mod testes {
             assert_eq!(cfop, esperado, "{venda}");
             assert_eq!(trilha.itens[0].2, crate::regras::MOTIVO_REGRA);
         }
+    }
+
+    #[test]
+    fn venda_com_cfop_de_st_volta_com_st_mesmo_sem_cst_de_st() {
+        // O 5405 do cadastro do produto, sem CST de ST no perfil: a venda foi com ST.
+        assert_eq!(entrada("5405", "RS", false).0, "1411");
+        assert_eq!(entrada("6404", "SC", false).0, "2411");
     }
 }

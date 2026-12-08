@@ -1,10 +1,14 @@
-//! A escolha da regra: das vigentes e aprovadas cujas condições batem, a mais específica; a
-//! prioridade desempata; empate total é falta.
+//! A escolha da regra: das vigentes e aprovadas cujas condições batem, a que vence na ordem de
+//! [`ordem`] (o produto, o grupo mais próximo, a origem da regra, as condições, a prioridade);
+//! empate total é falta.
 
 use std::collections::HashSet;
 
+use cardeal_kernel::Data;
+
 use crate::modelo::{
-    Condicoes, Contexto, Decisao, Destino, EstadoRegra, Falta, ItemDoContexto, Regra, Tributo,
+    Condicoes, Contexto, Decisao, Destino, EstadoRegra, Falta, FonteRegra, ItemDoContexto, Regra,
+    Tributo,
 };
 
 /// Interna, interestadual ou exterior. Sem UF do destinatário (o consumidor da NFC-e), interna.
@@ -40,6 +44,40 @@ pub fn especificidade(c: &Condicoes) -> u32 {
         + um(c.regime_emitente.is_some())
         + um(c.regime_destinatario.is_some())
         + um(c.com_st.is_some())
+}
+
+/// O peso da origem da regra: a da empresa (gravada ou copiada) vence a do cadastro do produto,
+/// que vence a da biblioteca — o que a empresa configurou é a intenção dela.
+const fn peso_da_fonte(f: &FonteRegra) -> u8 {
+    match f {
+        FonteRegra::Empresa { .. } | FonteRegra::Replicada { .. } => 2,
+        FonteRegra::CadastroDoProduto => 1,
+        FonteRegra::Biblioteca => 0,
+    }
+}
+
+/// A ordem de duas regras que valem para o mesmo item, em degraus (a de cima decide antes):
+/// 1. a do **produto** vence qualquer outra;
+/// 2. a do **grupo mais próximo** do produto vence a do grupo de cima, e as duas a sem grupo;
+/// 3. a **origem**: da empresa, depois do cadastro do produto, depois da biblioteca;
+/// 4. a **especificidade** (quantas condições preenchidas);
+/// 5. a **prioridade**.
+#[must_use]
+pub fn ordem(r: &Regra, item: &ItemDoContexto) -> (bool, usize, u8, u32, i32) {
+    let c = &r.condicoes;
+    let proximidade = c.grupo_produto.map_or(0, |g| {
+        item.grupos
+            .iter()
+            .position(|x| *x == g)
+            .map_or(0, |i| item.grupos.len() - i)
+    });
+    (
+        c.produto.is_some(),
+        proximidade,
+        peso_da_fonte(&r.fonte),
+        especificidade(c),
+        r.prioridade,
+    )
 }
 
 /// O CST ou CSOSN é de substituição tributária (CSOSN 201, 202, 203 e 500; CST 10, 30, 60 e 70).
@@ -115,10 +153,13 @@ fn bate(c: &Condicoes, ctx: &Contexto, item: &ItemDoContexto) -> bool {
         && c.com_st.is_none_or(|s| s == item.com_st)
 }
 
-/// As regras que participam: as que nenhuma outra substitui.
-fn participantes(regras: &[Regra]) -> impl Iterator<Item = &Regra> {
+/// As regras que participam: as que nenhuma outra substitui. Com a data, a substituta só tira a
+/// original do jogo a partir do dia em que começa (e para sempre, mesmo encerrada ou inativa);
+/// sem a data (o cadastro), qualquer substituta tira.
+fn participantes(regras: &[Regra], data: Option<Data>) -> impl Iterator<Item = &Regra> {
     let substituidas: HashSet<&str> = regras
         .iter()
+        .filter(|r| data.is_none_or(|d| r.vigencia.0 <= d))
         .filter_map(|r| r.substitui.as_deref())
         .collect();
     regras
@@ -137,7 +178,7 @@ pub fn resolver(
     item: &ItemDoContexto,
     nome_operacao: &str,
 ) -> Result<Decisao, Falta> {
-    let candidatas: Vec<&Regra> = participantes(regras)
+    let candidatas: Vec<&Regra> = participantes(regras, Some(ctx.data))
         .filter(|r| {
             r.tributo() == tributo
                 && r.estado == EstadoRegra::Aprovada
@@ -145,7 +186,7 @@ pub fn resolver(
                 && bate(&r.condicoes, ctx, item)
         })
         .collect();
-    let chave = |r: &Regra| (especificidade(&r.condicoes), r.prioridade);
+    let chave = |r: &Regra| ordem(r, item);
     let Some(melhor) = candidatas.iter().map(|r| chave(r)).max() else {
         return Err(Falta::SemRegra {
             frase: format!(
@@ -189,7 +230,7 @@ pub fn conflita(nova: &Regra, existentes: &[Regra]) -> Option<String> {
     if nova.estado != EstadoRegra::Aprovada {
         return None;
     }
-    participantes(existentes)
+    participantes(existentes, None)
         .find(|r| {
             r.id != nova.id
                 && nova.substitui.as_deref() != Some(r.id.as_str())
@@ -205,7 +246,7 @@ pub fn conflita(nova: &Regra, existentes: &[Regra]) -> Option<String> {
 #[cfg(test)]
 mod testes {
     use super::*;
-    use crate::modelo::{FonteRegra, Regime, Resultado, TipoDestinatario};
+    use crate::modelo::{Regime, Resultado, TipoDestinatario};
     use cardeal_kernel::{Data, Id};
     use proptest::prelude::*;
 
@@ -431,6 +472,178 @@ mod testes {
             com_st: Some(true),
         };
         assert_eq!(especificidade(&todas), 16);
+    }
+
+    fn da_empresa(mut r: Regra) -> Regra {
+        r.fonte = FonteRegra::Empresa {
+            criada_por: Id::de_bytes([7; 16]),
+            aprovada_por: None,
+        };
+        r
+    }
+
+    /// A biblioteca de venda como ela é: destino e ST sempre preenchidos.
+    fn biblioteca_de_venda() -> Vec<Regra> {
+        vec![
+            regra(
+                "bib:venda:interna",
+                "5102",
+                Condicoes {
+                    destino: Some(Destino::Interna),
+                    com_st: Some(false),
+                    ..da_op()
+                },
+            ),
+            regra(
+                "bib:venda:inter",
+                "6102",
+                Condicoes {
+                    destino: Some(Destino::Interestadual),
+                    com_st: Some(false),
+                    ..da_op()
+                },
+            ),
+        ]
+    }
+
+    #[test]
+    fn a_regra_da_empresa_vence_a_biblioteca() {
+        // Por NCM (2 condições contra as 3 da biblioteca): vale a da empresa, não é ignorada.
+        let mut regras = biblioteca_de_venda();
+        regras.push(da_empresa(regra(
+            "emp:ncm",
+            "5405",
+            Condicoes {
+                ncm_prefixo: Some("2203".into()),
+                ..da_op()
+            },
+        )));
+        let r = resolver(&regras, Tributo::Cfop, &ctx("SC"), &item(), "Venda");
+        assert_eq!(cfop(r), "5405");
+        // Por grupo com o resto em "qualquer" (2+1 = 3, igual à biblioteca): vence, sem empate.
+        let mut regras = biblioteca_de_venda();
+        regras.push(da_empresa(regra(
+            "emp:grupo",
+            "5405",
+            Condicoes {
+                grupo_produto: Some(Id::de_bytes([3; 16])),
+                ..da_op()
+            },
+        )));
+        let r = resolver(&regras, Tributo::Cfop, &ctx("SC"), &item(), "Venda");
+        assert_eq!(cfop(r), "5405");
+    }
+
+    #[test]
+    fn o_grupo_mais_proximo_vence_o_de_cima() {
+        let no = |g: u8, cfop: &str| {
+            da_empresa(regra(
+                &format!("g{g}"),
+                cfop,
+                Condicoes {
+                    grupo_produto: Some(Id::de_bytes([g; 16])),
+                    ..da_op()
+                },
+            ))
+        };
+        // O item está em [3] (o seu), que fica dentro de [2].
+        let regras = [no(2, "5102"), no(3, "5405")];
+        let r = resolver(&regras, Tributo::Cfop, &ctx("SC"), &item(), "Venda");
+        assert_eq!(cfop(r), "5405");
+    }
+
+    #[test]
+    fn o_produto_vence_o_grupo_mesmo_com_menos_condicoes() {
+        let grupo = da_empresa(regra(
+            "g",
+            "5102",
+            Condicoes {
+                grupo_produto: Some(Id::de_bytes([3; 16])),
+                destino: Some(Destino::Interna),
+                com_st: Some(false),
+                ncm_prefixo: Some("22".into()),
+                origem: Some(0),
+                ..da_op()
+            },
+        ));
+        let produto = da_empresa(regra(
+            "p",
+            "5405",
+            Condicoes {
+                produto: Some(Id::de_bytes([1; 16])),
+                ..da_op()
+            },
+        ));
+        let r = resolver(
+            &[grupo, produto],
+            Tributo::Cfop,
+            &ctx("SC"),
+            &item(),
+            "Venda",
+        );
+        assert_eq!(cfop(r), "5405");
+    }
+
+    #[test]
+    fn a_da_empresa_vence_o_cadastro_do_mesmo_produto() {
+        let mut cadastro = regra(
+            "cad:p:interna",
+            "5405",
+            Condicoes {
+                produto: Some(Id::de_bytes([1; 16])),
+                destino: Some(Destino::Interna),
+                ..da_op()
+            },
+        );
+        cadastro.fonte = FonteRegra::CadastroDoProduto;
+        let empresa = da_empresa(regra(
+            "emp:p",
+            "5102",
+            Condicoes {
+                produto: Some(Id::de_bytes([1; 16])),
+                destino: Some(Destino::Interna),
+                ..da_op()
+            },
+        ));
+        let r = resolver(
+            &[cadastro, empresa],
+            Tributo::Cfop,
+            &ctx("SC"),
+            &item(),
+            "Venda",
+        );
+        assert_eq!(cfop(r), "5102");
+    }
+
+    #[test]
+    fn a_substituta_futura_so_tira_a_original_quando_comeca() {
+        let original = regra("bib:a", "5102", da_op());
+        let mut nova = da_empresa(regra("emp:a", "5405", da_op()));
+        nova.substitui = Some("bib:a".into());
+        nova.vigencia = (d(2027, 1, 1), None);
+        let regras = [original, nova];
+        let em = |data| {
+            let mut c = ctx("SC");
+            c.data = data;
+            resolver(&regras, Tributo::Cfop, &c, &item(), "Venda")
+        };
+        assert_eq!(
+            cfop(em(d(2026, 12, 8))),
+            "5102",
+            "até a nova começar, vale a original"
+        );
+        assert_eq!(cfop(em(d(2027, 1, 2))), "5405");
+        // Encerrada (inativa) a partir de uma data: até lá a original vale; depois, nenhuma.
+        let original = regra("bib:a", "5102", da_op());
+        let mut fim = da_empresa(regra("emp:b", "5102", da_op()));
+        fim.substitui = Some("bib:a".into());
+        fim.estado = EstadoRegra::Inativa;
+        fim.vigencia = (d(2027, 1, 1), None);
+        let regras = [original, fim];
+        let mut c = ctx("SC");
+        assert!(resolver(&regras, Tributo::Cfop, &c, &item(), "Venda").is_ok());
+        c.data = d(2027, 2, 1);
+        assert!(resolver(&regras, Tributo::Cfop, &c, &item(), "Venda").is_err());
     }
 
     #[test]

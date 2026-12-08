@@ -19,12 +19,16 @@ decidido por regras.
 ## Decisão
 
 1. **Um motor de regras por tributo** (`cardeal-regras-fiscais`, puro): a operação + o contexto
-   (UFs, regime, destinatário, ST) + o item (produto, grupo, NCM, origem) escolhem a regra mais
-   específica; empate ou falta de regra é erro com a frase do que falta. Começa pelo **CFOP**; o
+   (UFs, regime, destinatário, ST) + o item (produto, grupo, NCM, origem) escolhem a regra em
+   degraus: a do **produto**; depois a do **grupo mais próximo**; depois a **origem** (a da
+   empresa vence a do cadastro do produto, que vence a da biblioteca); depois quantas condições
+   tem; depois a prioridade. Empate ou falta de regra é erro com a frase do que falta. Uma regra
+   que substitui outra só a tira do jogo a partir do dia em que começa. Começa pelo **CFOP**; o
    mesmo formato recebe ICMS, PIS/COFINS e IBS/CBS (próxima fase).
 2. **A biblioteca fica no código** (`bib:<operação>:<caso>`, versionada com o app). A empresa
    guarda no banco **só o que é dela**: regras novas, regras que substituem uma da biblioteca,
-   regras encerradas, e o ajuste das operações (natureza, ativa). Configuração **por CNPJ**, com
+   regras encerradas, e o ajuste das operações — só natureza e ativa
+   (`fiscal_operacao_ajuste`), para as correções da biblioteca chegarem a todas. Configuração **por CNPJ**, com
    "copiar regra de outra empresa" do grupo.
 3. **O cadastro do produto vira regra**: os CFOPs de saída antigos valem como regra do produto
    (`cad:`), só nas vendas (100 e NFC-e), e vencem a biblioteca. A tela não deixa criar novos;

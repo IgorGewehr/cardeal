@@ -56,6 +56,8 @@ struct Mundo {
     sessao: Sessao,
     sim: Arc<FiscalSimulado>,
     empresa: Id,
+    /// Os módulos ativos (para montar o ambiente de outra empresa).
+    conjunto: Arc<cardeal_modkit::ConjuntoEfetivo>,
 }
 
 struct Cenario {
@@ -123,7 +125,9 @@ impl Mundo {
         let recursos = Recursos::novo()
             .com(Arc::new(Cofre::aleatorio()))
             .com(Arc::new(ProvedorFiscal::simulado(Arc::clone(&sim))));
-        let amb = Ambiente::novo(empresa, efetivo).com_recursos(Arc::new(recursos));
+        let conjunto = Arc::new(efetivo);
+        let amb = Ambiente::compartilhado(empresa, Arc::clone(&conjunto))
+            .com_recursos(Arc::new(recursos));
 
         let mut papel = PapelAuth::novo(empresa, "Dono");
         for p in [
@@ -188,6 +192,7 @@ impl Mundo {
             sessao,
             sim,
             empresa,
+            conjunto,
         }
     }
 
@@ -2117,6 +2122,34 @@ fn a_devolucao_de_compra_vira_nfe_que_se_remonta_e_transmite() {
         },
     );
     assert_eq!(op.unwrap().rotulo(), "120 — Devolução de compra");
+    // De outro CNPJ, a trilha deste documento não aparece.
+    {
+        let outra_empresa = Id::novo();
+        let papel = PapelAuth::novo(outra_empresa, "Fiscal").com_permissao("fiscal.ver");
+        let amb_outra = Ambiente::compartilhado(outra_empresa, Arc::clone(&m.conjunto));
+        let outra = Sessao::abrir(EmissaoSessao::padrao(
+            Id::novo(),
+            Id::novo(),
+            Escopo::empresa_inteira(outra_empresa),
+            AutorizacoesEfetivas::consolidar([&papel]),
+            Instante::EPOCA,
+        ));
+        let b = m
+            .desp
+            .executar_consulta(
+                "fiscal.trilha_do_documento.v1",
+                &postcard::to_stdvec(&mod_fiscal::TrilhaDoDocumento {
+                    documento: rejeitada.id,
+                })
+                .unwrap(),
+                &outra,
+                &amb_outra,
+                m.arm.leitor(),
+            )
+            .unwrap();
+        let vista: Vec<mod_fiscal::LinhaDaTrilha> = postcard::from_bytes(&b).unwrap();
+        assert!(vista.is_empty(), "a trilha é do CNPJ do documento");
+    }
 
     // A empresa troca a regra da biblioteca (interna com ST) por 5949: a remontagem usa a nova
     // e troca a trilha — uma linha por item, não duas.
@@ -2292,6 +2325,21 @@ fn a_devolucao_da_venda_em_nfe_vira_nfe_de_entrada() {
         entrada.motivo
     );
     assert_eq!(entrada.numero, venda.numero + 1, "a mesma série da NF-e");
+    // A nota de entrada guarda a operação e o porquê do CFOP de cada item.
+    let trilha: Vec<mod_fiscal::LinhaDaTrilha> = m.consultar(
+        "fiscal.trilha_do_documento.v1",
+        &mod_fiscal::TrilhaDoDocumento {
+            documento: entrada.id,
+        },
+    );
+    assert!(!trilha.is_empty(), "a devolução de venda tem trilha");
+    let op: Option<mod_fiscal::OperacaoNoDocumento> = m.consultar(
+        "fiscal.operacao_do_documento.v1",
+        &mod_fiscal::OperacaoDoDocumento {
+            documento: entrada.id,
+        },
+    );
+    assert!(op.is_some(), "a devolução de venda guarda a operação");
     assert!(m.transmitir().contains("1 autorizada"));
     let doc: Option<DocumentoResumo> = m.consultar(
         "fiscal.documento_da_devolucao_de_venda.v1",
@@ -3181,6 +3229,21 @@ mod regras {
         let d = ops.iter().find(|o| o.codigo == 120).unwrap();
         assert!(!d.ativa);
         assert_eq!(d.natureza, "Devolução ao fornecedor");
+        // A empresa guarda só o que mudou (ativa e natureza), não uma cópia da operação: o que a
+        // biblioteca corrigir na operação chega a ela, e um campo novo não quebra a leitura.
+        let (ativa, natureza): (i64, String) = m
+            .arm
+            .leitor()
+            .consultar(|c| {
+                c.query_row(
+                    "SELECT ativa, natureza FROM fiscal_operacao_ajuste WHERE empresa = ?1",
+                    [m.empresa.em_bytes().as_slice()],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .map_err(|e| ErroArmazenamento::Sqlite(e.to_string()))
+            })
+            .unwrap();
+        assert_eq!((ativa, natureza.as_str()), (0, "Devolução ao fornecedor"));
 
         let mut sem = m;
         let papel = PapelAuth::novo(sem.empresa, "Caixa").com_permissao("fiscal.regras.ver");

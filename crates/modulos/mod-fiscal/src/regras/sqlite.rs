@@ -4,7 +4,7 @@ use cardeal_kernel::{CodigoErro, Data, Erro, Id, Resultado};
 use cardeal_modkit::Ctx;
 use cardeal_regras_fiscais::biblioteca::{operacoes_padrao, regras_padrao};
 use cardeal_regras_fiscais::{
-    com_st, conflita, Condicoes, Destino, EstadoRegra, FonteRegra, Operacao, Regime, Regra,
+    com_st, conflita, Condicoes, Destino, EstadoRegra, FonteRegra, Regime, Regra,
     Resultado as ResultadoRegra, TipoDestinatario,
 };
 use cardeal_storage::UnidadeDeTrabalho;
@@ -171,17 +171,25 @@ pub(crate) fn regras_gravadas(c: &Connection, empresa: Id) -> Resultado<Vec<Regr
 pub fn conjunto_da_empresa(c: &Connection, empresa: Id) -> Resultado<ConjuntoDeRegras> {
     let mut operacoes = operacoes_padrao();
     let mut stmt = c
-        .prepare_cached("SELECT dados FROM fiscal_operacao WHERE empresa = ?1")
+        .prepare_cached("SELECT id, ativa, natureza FROM fiscal_operacao_ajuste WHERE empresa = ?1")
         .map_err(falha)?;
     let ajustes = stmt
-        .query_map([empresa.em_bytes().as_slice()], |r| r.get::<_, Vec<u8>>(0))
+        .query_map([empresa.em_bytes().as_slice()], |r| {
+            Ok((
+                r.get::<_, Vec<u8>>(0)?,
+                r.get::<_, bool>(1)?,
+                r.get::<_, String>(2)?,
+            ))
+        })
         .map_err(falha)?;
-    for blob in ajustes {
-        let op: Operacao = postcard::from_bytes(&blob.map_err(falha)?)
-            .map_err(|e| Erro::novo(CodigoErro::FALHA_INTERNA, e.to_string()))?;
-        match operacoes.iter_mut().find(|o| o.id == op.id) {
-            Some(o) => *o = op,
-            None => operacoes.push(op),
+    for ajuste in ajustes {
+        let (id, ativa, natureza) = ajuste.map_err(falha)?;
+        let Ok(id) = <[u8; 16]>::try_from(id.as_slice()) else {
+            continue;
+        };
+        if let Some(o) = operacoes.iter_mut().find(|o| o.id == Id::de_bytes(id)) {
+            o.ativa = ativa;
+            o.natureza = natureza;
         }
     }
     operacoes.sort_by_key(|o| o.codigo);
@@ -370,7 +378,8 @@ pub(crate) fn encerrar(
         substituta.versao = 1;
         substituta.substitui = Some(r.id.clone());
         substituta.estado = EstadoRegra::Inativa;
-        substituta.vigencia = (r.vigencia.0, Some(cmd.em));
+        // Inativa a partir de `em`: até lá a da biblioteca segue valendo.
+        substituta.vigencia = (cmd.em, None);
         substituta.fonte = FonteRegra::Empresa {
             criada_por: ctx.usuario,
             aprovada_por: Some(ctx.usuario),
@@ -394,18 +403,15 @@ pub(crate) fn ajustar_operacao(
     if natureza.is_empty() || natureza.chars().count() > 60 {
         return Err(recusa("A natureza da operação tem de 1 a 60 caracteres"));
     }
-    let mut op = op.clone();
-    op.ativa = cmd.ativa;
-    op.natureza = natureza.to_string();
-    let blob = postcard::to_stdvec(&op)
-        .map_err(|e| Erro::novo(CodigoErro::FALHA_INTERNA, e.to_string()))?;
     c.execute(
-        "INSERT INTO fiscal_operacao (empresa, id, dados) VALUES (?1, ?2, ?3)
-         ON CONFLICT(empresa, id) DO UPDATE SET dados = excluded.dados",
+        "INSERT INTO fiscal_operacao_ajuste (empresa, id, ativa, natureza) VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT(empresa, id) DO UPDATE SET ativa = excluded.ativa,
+                                                natureza = excluded.natureza",
         params![
             ctx.empresa.em_bytes().as_slice(),
             op.id.em_bytes().as_slice(),
-            blob
+            cmd.ativa,
+            natureza
         ],
     )
     .map_err(falha)?;
@@ -575,32 +581,40 @@ pub fn gravar_trilha(c: &Connection, documento: Id, trilha: &Trilha) -> Resultad
     Ok(())
 }
 
-pub(crate) fn trilha(c: &Connection, documento: Id) -> Resultado<Vec<LinhaDaTrilha>> {
+pub(crate) fn trilha(c: &Connection, empresa: Id, documento: Id) -> Resultado<Vec<LinhaDaTrilha>> {
     let mut stmt = c
         .prepare_cached(
-            "SELECT item, regra, versao, valor, motivo, fonte FROM fiscal_documento_trilha
-             WHERE documento = ?1 AND tributo = 'cfop' ORDER BY item",
+            "SELECT t.item, t.regra, t.versao, t.valor, t.motivo, t.fonte
+             FROM fiscal_documento_trilha t
+             JOIN fiscal_documento d ON d.id = t.documento AND d.empresa = ?2
+             WHERE t.documento = ?1 AND t.tributo = 'cfop' ORDER BY t.item",
         )
         .map_err(falha)?;
     let linhas = stmt
-        .query_map([documento.em_bytes().as_slice()], |r| {
-            let item: u32 = r.get(0)?;
-            let regra: String = r.get(1)?;
-            let versao: u32 = r.get(2)?;
-            let cfop: String = r.get(3)?;
-            let motivo: String = r.get(4)?;
-            let fonte: String = r.get(5)?;
-            let explicacao = if motivo == super::MOTIVO_COPIA_DA_ORIGEM {
-                format!("CFOP {cfop} copiado da nota de origem")
-            } else {
-                format!("CFOP {cfop} pela regra {regra} (versão {versao}) — {fonte}")
-            };
-            Ok(LinhaDaTrilha {
-                item,
-                cfop,
-                explicacao,
-            })
-        })
+        .query_map(
+            params![
+                documento.em_bytes().as_slice(),
+                empresa.em_bytes().as_slice()
+            ],
+            |r| {
+                let item: u32 = r.get(0)?;
+                let regra: String = r.get(1)?;
+                let versao: u32 = r.get(2)?;
+                let cfop: String = r.get(3)?;
+                let motivo: String = r.get(4)?;
+                let fonte: String = r.get(5)?;
+                let explicacao = if motivo == super::MOTIVO_COPIA_DA_ORIGEM {
+                    format!("CFOP {cfop} copiado da nota de origem")
+                } else {
+                    format!("CFOP {cfop} pela regra {regra} (versão {versao}) — {fonte}")
+                };
+                Ok(LinhaDaTrilha {
+                    item,
+                    cfop,
+                    explicacao,
+                })
+            },
+        )
         .map_err(falha)?;
     linhas.collect::<rusqlite::Result<Vec<_>>>().map_err(falha)
 }
