@@ -2191,6 +2191,15 @@ fn a_devolucao_de_compra_vira_nfe_que_se_remonta_e_transmite() {
     );
     assert_eq!(pendente.estado, EstadoDocumento::Pendente);
     assert_eq!(emitir(&dados).id, pendente.id);
+    // Sem internet a NF-e não tem contingência off-line: fica na fila, com o motivo, no mesmo
+    // número — e vai sozinha quando a rede volta.
+    m.sim.simular_sem_conexao(true);
+    m.transmitir();
+    let esperando = m.documento(pendente.id).resumo;
+    assert_eq!(esperando.estado, EstadoDocumento::Pendente, "{esperando:?}");
+    assert_eq!(esperando.numero, pendente.numero);
+    m.sim.simular_sem_conexao(false);
+    m.tentar_ja();
     assert!(m.transmitir().contains("1 autorizada"));
     let doc: Option<DocumentoResumo> = m.consultar(
         "fiscal.documento_da_devolucao.v1",

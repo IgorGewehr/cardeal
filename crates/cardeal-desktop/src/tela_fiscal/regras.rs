@@ -138,6 +138,8 @@ pub struct EstadoRegras {
     outras: Vec<EmpresaDoGrupo>,
     pub outra: Option<Id>,
     pub regras_da_outra: Vec<RegraNaLista>,
+    /// O CFOP de cada operação num relance ("5102 · 6102"), para a lista.
+    cfops: Vec<(Id, String)>,
 }
 
 impl EstadoRegras {
@@ -160,6 +162,21 @@ impl EstadoRegras {
                 .find(|o| o.emite_documento)
                 .map(|o| o.id);
         }
+        self.cfops = self
+            .operacoes
+            .iter()
+            .filter(|o| o.emite_documento)
+            .map(|o| {
+                let regras: Vec<RegraNaLista> = motor
+                    .consultar(
+                        sessao,
+                        "fiscal.regras_da_operacao.v1",
+                        &RegrasDaOperacao { operacao: o.id },
+                    )
+                    .unwrap_or_default();
+                (o.id, resumo_de_cfops(&regras))
+            })
+            .collect();
         self.carregar_regras(motor, sessao);
         let produtos: Vec<mod_estoque::ProdutoParaLote> = motor
             .consultar(
@@ -199,6 +216,22 @@ impl EstadoRegras {
                 .unwrap_or_default(),
             None => Vec::new(),
         };
+        // Gravou ou encerrou: o resumo da lista acompanha.
+        if let Some(o) = self.operacao {
+            let resumo = resumo_de_cfops(&self.regras);
+            match self.cfops.iter_mut().find(|(id, _)| *id == o) {
+                Some(c) => c.1 = resumo,
+                None => self.cfops.push((o, resumo)),
+            }
+        }
+    }
+
+    /// O CFOP da operação num relance, para a lista ("—" se não emite nota).
+    pub fn resumo_cfop(&self, operacao: Id) -> &str {
+        self.cfops
+            .iter()
+            .find(|(id, _)| *id == operacao)
+            .map_or("—", |(_, c)| c.as_str())
     }
 
     /// Abre o diálogo de regra nova (a cena de demonstração).
@@ -237,6 +270,43 @@ fn vigencia(r: &RegraNaLista) -> String {
     match r.regra.vigencia {
         (de, None) => de.formatar(),
         (de, Some(ate)) => format!("{} até {}", de.formatar(), ate.mais_dias(-1).formatar()),
+    }
+}
+
+/// O CFOP de dentro e de fora do estado (e do exterior, se houver) das regras gerais que valem
+/// hoje — sem produto, grupo, NCM, UF nem ST; a da empresa no lugar da biblioteca. O resto (ST,
+/// não contribuinte, produto…) aparece nas regras da operação.
+#[must_use]
+pub fn resumo_de_cfops(regras: &[RegraNaLista]) -> String {
+    let geral = |r: &&RegraNaLista| {
+        let c = &r.regra.condicoes;
+        vale(r)
+            && c.produto.is_none()
+            && c.grupo_produto.is_none()
+            && c.ncm_prefixo.is_none()
+            && c.origem.is_none()
+            && c.uf_origem.is_none()
+            && c.uf_destino.is_none()
+            && c.regime_emitente.is_none()
+            && c.regime_destinatario.is_none()
+            && c.com_st != Some(true)
+            && matches!(c.destinatario, None | Some(TipoDestinatario::Contribuinte))
+    };
+    let partes: Vec<&str> = [Destino::Interna, Destino::Interestadual, Destino::Exterior]
+        .into_iter()
+        .filter_map(|d| {
+            regras
+                .iter()
+                .filter(geral)
+                .filter(|r| r.regra.condicoes.destino == Some(d))
+                .min_by_key(|r| r.regra.fonte == FonteRegra::Biblioteca)
+                .map(|r| r.regra.resultado.valor())
+        })
+        .collect();
+    if partes.is_empty() {
+        "—".into()
+    } else {
+        partes.join(" · ")
     }
 }
 
@@ -396,7 +466,8 @@ fn operacoes(
         ui.add(TituloComAjuda::novo(
             "Operações",
             "Cada nota sai por uma operação (Venda, Devolução de compra…): é ela que diz o CFOP, \
-             pelas regras abaixo, e a natureza impressa na nota. Desativada, a nota daquela \
+             pelas regras abaixo, e a natureza impressa na nota. A coluna CFOP mostra o de dentro \
+             e o de fora do estado; clique na operação para ver e mudar as regras dela. Desativada, a nota daquela \
              operação não sai — diz onde ativar.",
         ));
         ui.add_space(Espaco::E12);
@@ -405,6 +476,7 @@ fn operacoes(
             let mut colunas = vec![
                 ColunaGrade::nova("Código").largura(70.0),
                 ColunaGrade::nova("Operação"),
+                ColunaGrade::nova("CFOP").largura(150.0),
                 ColunaGrade::nova("Tipo").largura(90.0),
                 ColunaGrade::nova("Situação").largura(100.0),
             ];
@@ -412,6 +484,10 @@ fn operacoes(
                 colunas.push(ColunaGrade::nova("").largura(AcoesRegistro::LARGURA_COLUNA));
             }
             let ops = &estado.operacoes;
+            let cfops_das_ops: Vec<String> = ops
+                .iter()
+                .map(|o| estado.resumo_cfop(o.id).to_owned())
+                .collect();
             let escolhida = estado
                 .operacao
                 .and_then(|o| ops.iter().position(|x| x.id == o));
@@ -427,6 +503,11 @@ fn operacoes(
                     });
                     row.col(|ui| {
                         ui.add(Rotulo::interface(o.nome.clone()));
+                    });
+                    row.col(|ui| {
+                        ui.add(Rotulo::interface(
+                            cfops_das_ops.get(i).cloned().unwrap_or_default(),
+                        ));
                     });
                     row.col(|ui| {
                         ui.add(Rotulo::campo(tipo(o.tipo)));
@@ -918,6 +999,36 @@ mod testes {
         assert_eq!(interna.regra.resultado.valor(), "5202");
         assert_eq!(origem(&interna.regra.fonte), "Biblioteca");
         desenhar(m, s, &mut e);
+    }
+
+    #[test]
+    fn a_lista_de_operacoes_mostra_o_cfop_de_dentro_e_de_fora_do_estado() {
+        let t = motor_de_teste();
+        let (m, s) = (&t.motor, &t.sessao);
+        let mut e = EstadoRegras::default();
+        e.carregar(m, s);
+        let venda = id_da_operacao(chave::VENDA);
+        let devolucao = id_da_operacao(chave::DEVOLUCAO_COMPRA);
+        assert_eq!(e.resumo_cfop(venda), "5102 · 6102");
+        assert_eq!(e.resumo_cfop(devolucao), "5202 · 6202");
+        // A regra da empresa entra no lugar da biblioteca, no resumo também.
+        e.operacao = Some(devolucao);
+        e.carregar_regras(m, s);
+        let mut regras = e.regras.clone();
+        let i = regras
+            .iter()
+            .position(|r| r.regra.id == "bib:devolucao_compra:interna")
+            .unwrap();
+        let mut sua = regras[i].clone();
+        sua.regra.id = "emp:x".into();
+        sua.regra.fonte = FonteRegra::Empresa {
+            criada_por: Id::novo(),
+            aprovada_por: None,
+        };
+        sua.regra.resultado = mod_fiscal::motor::Resultado::Cfop("5949".into());
+        regras.push(sua);
+        assert_eq!(resumo_de_cfops(&regras), "5949 · 6202");
+        assert_eq!(resumo_de_cfops(&[]), "—");
     }
 
     #[test]
