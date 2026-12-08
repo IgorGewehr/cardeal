@@ -346,6 +346,13 @@ impl EstadoTelaFinanceiro {
             Ok(v) => self.contas_disp = v,
             Err(e) => self.erro = Some(e.mensagem),
         }
+        self.dados_contas = motor
+            .consultar(
+                sessao,
+                "financeiro.dados_contas_bancarias.v1",
+                &mod_financeiro::DadosContasBancarias,
+            )
+            .unwrap_or_default();
         self.transferencias = super::bancos::carregar_transferencias(motor, sessao);
     }
 

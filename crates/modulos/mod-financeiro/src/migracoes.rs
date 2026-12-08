@@ -435,7 +435,27 @@ const MIGRACOES: &[Migracao] = &[
         sql: SQL_CATEGORIA_DAS_RECEITAS,
         tipo: TipoMigracao::Dados,
     },
+    Migracao {
+        versao: 18,
+        nome: "financeiro_dados_da_conta_bancaria",
+        sql: SQL_DADOS_CONTA_BANCARIA,
+        tipo: TipoMigracao::Esquema,
+    },
 ];
+
+/// v18: o tipo (corrente, poupança, investimento, caixa físico), o banco, a agência e o número
+/// de cada conta do Disponível (`comandos/dados_conta_bancaria.rs`). Conta sem linha tem o tipo
+/// deduzido do papel.
+const SQL_DADOS_CONTA_BANCARIA: &str = "
+CREATE TABLE financeiro_conta_bancaria_dados (
+    empresa BLOB NOT NULL,
+    conta   BLOB NOT NULL PRIMARY KEY,
+    tipo    TEXT NOT NULL CHECK (tipo IN ('Corrente','Poupanca','Investimento','CaixaFisico')),
+    banco   TEXT NOT NULL DEFAULT '',
+    agencia TEXT NOT NULL DEFAULT '',
+    numero  TEXT NOT NULL DEFAULT ''
+) STRICT, WITHOUT ROWID;
+";
 
 /// v17: as contas a receber que nasceram de uma OS, de um pedido ou do PDV sem categoria ganham
 /// a da receita que elas são (`repositorio::categoria_padrao_da_origem`, o mesmo critério dos

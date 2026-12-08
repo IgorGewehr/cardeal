@@ -1969,6 +1969,7 @@ fn conta_nova_com_saldo_e_transferencia_aparecem_na_aba_de_bancos() {
     estado.dlg = Dlg::NovaContaBancaria {
         nome: "Sicredi".to_owned(),
         saldo: "1.500,00".to_owned(),
+        dados: super::bancos::FormDadosConta::default(),
     };
     super::bancos::criar_conta(&ctx, &t.motor, &t.sessao, &mut estado);
     assert!(matches!(estado.dlg, Dlg::Fechado));

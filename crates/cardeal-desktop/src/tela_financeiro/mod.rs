@@ -191,6 +191,14 @@ enum Dlg {
         nome: String,
         /// O saldo de hoje, opcional — vira o saldo inicial da conta.
         saldo: String,
+        /// O tipo, o banco, a agência e o número.
+        dados: bancos::FormDadosConta,
+    },
+    /// Editar o tipo e os dados bancários de uma conta.
+    DadosConta {
+        conta: Id,
+        nome: String,
+        dados: bancos::FormDadosConta,
     },
     /// O saldo inicial de uma conta do Disponível.
     SaldoInicial {
@@ -534,6 +542,8 @@ pub struct EstadoTelaFinanceiro {
     /// cada `carregar` (a OS pode ter mudado).
     margens_os: HashMap<Id, Option<mod_os::MargemDaOrdemServico>>,
     contas_disp: Vec<ItemContaDisponivel>,
+    /// O tipo e os dados bancários de cada conta do Disponível.
+    dados_contas: Vec<mod_financeiro::DadosContaBancaria>,
     /// As transferências entre contas (aba Contas bancárias).
     transferencias: Vec<mod_financeiro::ItemTransferencia>,
     erro: Option<String>,
@@ -632,6 +642,7 @@ pub fn mostrar(
             dialogo_encerrar_recorrencia(ui.ctx(), motor, sessao, estado);
         }
         Dlg::NovaContaBancaria { .. } => dialogo_conta_bancaria(ui.ctx(), motor, sessao, estado),
+        Dlg::DadosConta { .. } => bancos::dialogo_dados_conta(ui.ctx(), motor, sessao, estado),
         Dlg::SaldoInicial { .. } => dialogo_saldo_inicial(ui.ctx(), motor, sessao, estado),
         Dlg::Transferir(_) => dialogo_transferir(ui.ctx(), motor, sessao, estado),
         Dlg::CancelarTransferencia { .. } => {
@@ -882,7 +893,7 @@ impl EstadoTelaFinanceiro {
             }
             "financeiro-pagar" => self.aba = Aba::Pagar,
             "financeiro-fluxo" => self.aba = Aba::Fluxo,
-            "financeiro-bancos" => self.aba = Aba::Bancos,
+            "financeiro-bancos" | "financeiro-conta-editar" => self.aba = Aba::Bancos,
             "financeiro-extrato-conta" => {
                 self.aba = Aba::Fluxo;
                 self.fluxo_dias = 90;
@@ -915,6 +926,15 @@ impl EstadoTelaFinanceiro {
                 } else if cena == "financeiro-recorrencia-editar" {
                     self.dlg = Dlg::EditarRecorrencia(recorrencias::FormEditarRecorrencia::de(r));
                 }
+            }
+        }
+        if cena == "financeiro-conta-editar" {
+            if let Some(c) = self.contas_disp.iter().find(|c| c.nome == "Nubank") {
+                self.dlg = Dlg::DadosConta {
+                    conta: c.conta,
+                    nome: c.nome.clone(),
+                    dados: bancos::FormDadosConta::default(),
+                };
             }
         }
         if cena == "financeiro-extrato-conta" {

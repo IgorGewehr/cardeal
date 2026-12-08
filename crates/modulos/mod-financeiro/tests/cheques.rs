@@ -65,6 +65,8 @@ fn cena() -> Cena {
     let mut papel = Papel::novo(empresa, "Financeiro");
     for p in [
         "financeiro.banco.criar",
+        "financeiro.banco.ver",
+        "financeiro.banco.editar",
         "financeiro.receber.criar",
         "financeiro.receber.ver",
         "financeiro.cheque.ver",
@@ -407,4 +409,68 @@ fn receber_compensar_conciliar_e_devolver_um_cheque() {
         },
     );
     assert_eq!(c.carteira().len(), 2);
+}
+
+#[test]
+fn tipo_e_dados_da_conta_bancaria() {
+    use mod_financeiro::{
+        DadosContaBancaria, DadosContasBancarias, DefinirDadosContaBancaria, TipoContaBancaria,
+    };
+    let c = cena();
+    let banco: ContaBancariaCriada = c.cmd(
+        "financeiro.criar_conta_bancaria.v1",
+        &CriarContaBancaria {
+            nome: "Sicredi".into(),
+        },
+    );
+    let ler = || -> Vec<DadosContaBancaria> {
+        c.consulta(
+            "financeiro.dados_contas_bancarias.v1",
+            &DadosContasBancarias,
+        )
+    };
+    // Sem dados informados: o tipo sai do papel (o Caixa do plano é caixa físico).
+    let antes = ler();
+    assert_eq!(antes[0].tipo, TipoContaBancaria::CaixaFisico);
+    let nova = antes.iter().find(|d| d.conta == banco.conta).unwrap();
+    assert_eq!(nova.tipo, TipoContaBancaria::Corrente);
+    assert!(nova.banco.is_empty());
+
+    for (tipo, agencia) in [
+        (TipoContaBancaria::Poupanca, "0101"),
+        (TipoContaBancaria::Investimento, " 0202 "),
+    ] {
+        let () = c.cmd(
+            "financeiro.definir_dados_conta_bancaria.v1",
+            &DefinirDadosContaBancaria {
+                dados: DadosContaBancaria {
+                    conta: banco.conta,
+                    tipo,
+                    banco: "Sicredi".into(),
+                    agencia: agencia.into(),
+                    numero: "12345-6".into(),
+                },
+            },
+        );
+    }
+    let depois = ler();
+    let nova = depois.iter().find(|d| d.conta == banco.conta).unwrap();
+    assert_eq!(nova.tipo, TipoContaBancaria::Investimento);
+    assert_eq!(nova.agencia, "0202");
+    assert_eq!(nova.numero, "12345-6");
+
+    // Uma conta que não é do Disponível é recusada.
+    let fora = c.tenta(
+        "financeiro.definir_dados_conta_bancaria.v1",
+        &DefinirDadosContaBancaria {
+            dados: DadosContaBancaria {
+                conta: Id::novo(),
+                tipo: TipoContaBancaria::Corrente,
+                banco: String::new(),
+                agencia: String::new(),
+                numero: String::new(),
+            },
+        },
+    );
+    assert!(fora.is_err());
 }

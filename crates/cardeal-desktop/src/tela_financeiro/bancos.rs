@@ -36,6 +36,7 @@ pub(super) fn painel_bancos(ui: &mut egui::Ui, sessao: &Sessao, estado: &mut Est
             estado.dlg = Dlg::NovaContaBancaria {
                 nome: String::new(),
                 saldo: String::new(),
+                dados: FormDadosConta::default(),
             };
         }
         return;
@@ -50,16 +51,17 @@ pub(super) fn painel_bancos(ui: &mut egui::Ui, sessao: &Sessao, estado: &mut Est
 
     let mut colunas = vec![
         ColunaGrade::nova("Conta"),
-        ColunaGrade::nova("Código").largura(90.0),
-        ColunaGrade::nova("Tipo").largura(90.0),
+        ColunaGrade::nova("Tipo").largura(130.0),
+        ColunaGrade::nova("Banco · agência · conta").largura(220.0),
         ColunaGrade::nova("Saldo").largura(140.0).numero(),
     ];
-    colunas.push(ColunaGrade::nova("").largura(if editar { 300.0 } else { 100.0 }));
+    colunas.push(ColunaGrade::nova("").largura(if editar { 370.0 } else { 100.0 }));
     let mut nova = false;
     let mut nova_transferencia = false;
     let mut saldo_inicial: Option<(Id, String)> = None;
     let mut desativar: Option<(Id, String)> = None;
     let mut extrato: Option<String> = None;
+    let mut editar_dados: Option<usize> = None;
     Painel::novo()
         .titulo(format!(
             "Total disponível · {}",
@@ -83,34 +85,62 @@ pub(super) fn painel_bancos(ui: &mut egui::Ui, sessao: &Sessao, estado: &mut Est
                     row.col(|ui| {
                         ui.add(Rotulo::interface(c.nome.clone()));
                     });
+                    let dados = estado.dados_contas.iter().find(|d| d.conta == c.conta);
                     row.col(|ui| {
-                        ui.add(Rotulo::campo(c.codigo.clone()));
+                        let tipo = dados.map_or(
+                            if c.e_caixa {
+                                "Caixa físico"
+                            } else {
+                                "Conta corrente"
+                            },
+                            |d| d.tipo.rotulo(),
+                        );
+                        ui.add(Rotulo::campo(tipo));
                     });
                     row.col(|ui| {
-                        ui.add(Rotulo::campo(if c.e_caixa { "Caixa" } else { "Banco" }));
+                        let texto = dados.map(resumo_bancario).unwrap_or_default();
+                        ui.add(Rotulo::campo(if texto.is_empty() {
+                            "—".to_owned()
+                        } else {
+                            texto
+                        }));
                     });
                     row.col(|ui| {
                         ui.add(ValorDinheiro::novo(c.saldo).por_sinal());
                     });
                     row.col(|ui| {
                         let acoes: &[&str] = if editar {
-                            &["Extrato", "Saldo inicial", "Desativar"]
+                            &["Extrato", "Editar", "Saldo inicial", "Desativar"]
                         } else {
                             &["Extrato"]
                         };
                         match cardeal_ui::molecules::AcoesLinha::novas(acoes)
-                            .perigosa(2)
+                            .perigosa(3)
                             .mostrar(ui)
                         {
                             Some(0) => extrato = Some(c.nome.clone()),
-                            Some(1) => saldo_inicial = Some((c.conta, c.nome.clone())),
-                            Some(2) => desativar = Some((c.conta, c.nome.clone())),
+                            Some(1) => editar_dados = Some(i),
+                            Some(2) => saldo_inicial = Some((c.conta, c.nome.clone())),
+                            Some(3) => desativar = Some((c.conta, c.nome.clone())),
                             _ => {}
                         }
                     });
                 });
             },
         );
+    if let Some(i) = editar_dados {
+        let c = &estado.contas_disp[i];
+        let dados = estado
+            .dados_contas
+            .iter()
+            .find(|d| d.conta == c.conta)
+            .map_or_else(FormDadosConta::default, FormDadosConta::de);
+        estado.dlg = Dlg::DadosConta {
+            conta: c.conta,
+            nome: c.nome.clone(),
+            dados,
+        };
+    }
     if let Some(nome) = extrato {
         estado.fluxo_conta = Some(nome);
         estado.fluxo_recorte = 0;
@@ -120,6 +150,7 @@ pub(super) fn painel_bancos(ui: &mut egui::Ui, sessao: &Sessao, estado: &mut Est
         estado.dlg = Dlg::NovaContaBancaria {
             nome: String::new(),
             saldo: String::new(),
+            dados: FormDadosConta::default(),
         };
     }
     if nova_transferencia {
@@ -223,11 +254,11 @@ pub(super) fn dialogo_conta_bancaria(
     sessao: &Sessao,
     estado: &mut EstadoTelaFinanceiro,
 ) {
-    let fechar = Dialogo::nova("Nova conta bancária").largura(460.0).mostrar(
+    let fechar = Dialogo::nova("Nova conta bancária").largura(540.0).mostrar(
         ctx,
         estado,
         |ui, estado| {
-            let Dlg::NovaContaBancaria { nome, saldo } = &mut estado.dlg else {
+            let Dlg::NovaContaBancaria { nome, saldo, dados } = &mut estado.dlg else {
                 return;
             };
             ui.add(Rotulo::apoio(
@@ -235,6 +266,8 @@ pub(super) fn dialogo_conta_bancaria(
             ));
             ui.add_space(Espaco::E8);
             ui.add(Campo::novo("Nome", nome).marcador("Nubank — cc 12345-6"));
+            ui.add_space(Espaco::E12);
+            campos_dados(ui, dados);
             ui.add_space(Espaco::E8);
             ui.add(Campo::novo("Saldo hoje (opcional)", saldo).marcador("0,00"));
         },
@@ -258,10 +291,11 @@ pub(super) fn criar_conta(
     sessao: &Sessao,
     estado: &mut EstadoTelaFinanceiro,
 ) {
-    let Dlg::NovaContaBancaria { nome, saldo } = &estado.dlg else {
+    let Dlg::NovaContaBancaria { nome, saldo, dados } = &estado.dlg else {
         return;
     };
     let nome = nome.trim().to_owned();
+    let dados = dados.clone();
     if nome.is_empty() {
         notificar(ctx, Notificacao::aviso("Informe o nome da conta."));
         return;
@@ -288,6 +322,12 @@ pub(super) fn criar_conta(
             return;
         }
     };
+    if let Err(e) = gravar_dados(motor, sessao, criada.conta, &dados) {
+        notificar(
+            ctx,
+            Notificacao::erro("A conta foi criada, mas o tipo e os dados bancários não").detalhe(e),
+        );
+    }
     if let Some(saldo) = saldo.filter(|s| !s.e_zero()) {
         let r: Result<SaldoInicialDefinido, _> = motor.executar(
             sessao,
@@ -326,7 +366,7 @@ pub(super) fn dialogo_saldo_inicial(
     };
     let titulo = format!("Saldo inicial · {nome}");
     let mut confirmar = false;
-    let fechar = Dialogo::nova(titulo).largura(460.0).mostrar(
+    let fechar = Dialogo::nova(titulo).largura(540.0).mostrar(
         ctx,
         estado,
         |ui, estado| {
@@ -604,4 +644,136 @@ pub(super) fn carregar_transferencias(motor: &Motor, sessao: &Sessao) -> Vec<Ite
             &mod_financeiro::Transferencias,
         )
         .unwrap_or_default()
+}
+
+/// O tipo, o banco, a agência e o número de uma conta, como digitados.
+#[derive(Debug, Clone, Default)]
+pub(super) struct FormDadosConta {
+    tipo: mod_financeiro::TipoContaBancaria,
+    banco: String,
+    agencia: String,
+    numero: String,
+}
+
+impl FormDadosConta {
+    fn de(d: &mod_financeiro::DadosContaBancaria) -> Self {
+        Self {
+            tipo: d.tipo,
+            banco: d.banco.clone(),
+            agencia: d.agencia.clone(),
+            numero: d.numero.clone(),
+        }
+    }
+}
+
+/// "Sicredi · ag. 0101 · cc 12345-6" (o que houver).
+fn resumo_bancario(d: &mod_financeiro::DadosContaBancaria) -> String {
+    let mut partes = Vec::new();
+    if !d.banco.is_empty() {
+        partes.push(d.banco.clone());
+    }
+    if !d.agencia.is_empty() {
+        partes.push(format!("ag. {}", d.agencia));
+    }
+    if !d.numero.is_empty() {
+        partes.push(d.numero.clone());
+    }
+    partes.join(" · ")
+}
+
+/// Os campos do tipo e dos dados bancários (o caixa físico não tem banco).
+fn campos_dados(ui: &mut egui::Ui, f: &mut FormDadosConta) {
+    use mod_financeiro::TipoContaBancaria as T;
+    ui.add(Rotulo::sobrelinha("Tipo"));
+    ui.add_space(Espaco::E4);
+    let itens: Vec<(T, &str)> = T::TODOS.iter().map(|t| (*t, t.rotulo())).collect();
+    if let Some(t) = Abas::nova(&itens)
+        .selecionada(f.tipo)
+        .id_salt("financeiro-tipo-conta")
+        .mostrar(ui)
+    {
+        f.tipo = t;
+    }
+    if f.tipo == T::CaixaFisico {
+        return;
+    }
+    ui.add_space(Espaco::E8);
+    ui.add(Campo::novo("Banco", &mut f.banco).marcador("Sicredi, Nubank, Banco do Brasil…"));
+    ui.add_space(Espaco::E8);
+    ui.columns(2, |c| {
+        c[0].add(Campo::novo("Agência", &mut f.agencia).marcador("0101"));
+        c[1].add(Campo::novo("Conta", &mut f.numero).marcador("12345-6"));
+    });
+}
+
+fn gravar_dados(
+    motor: &Motor,
+    sessao: &Sessao,
+    conta: Id,
+    f: &FormDadosConta,
+) -> Result<(), String> {
+    let caixa = f.tipo == mod_financeiro::TipoContaBancaria::CaixaFisico;
+    let campo = |s: &str| {
+        if caixa {
+            String::new()
+        } else {
+            s.trim().to_owned()
+        }
+    };
+    motor
+        .executar(
+            sessao,
+            "financeiro.definir_dados_conta_bancaria.v1",
+            &mod_financeiro::DefinirDadosContaBancaria {
+                dados: mod_financeiro::DadosContaBancaria {
+                    conta,
+                    tipo: f.tipo,
+                    banco: campo(&f.banco),
+                    agencia: campo(&f.agencia),
+                    numero: campo(&f.numero),
+                },
+            },
+        )
+        .map_err(|e| e.mensagem)
+}
+
+/// Editar o tipo e os dados bancários de uma conta.
+pub(super) fn dialogo_dados_conta(
+    ctx: &egui::Context,
+    motor: &Motor,
+    sessao: &Sessao,
+    estado: &mut EstadoTelaFinanceiro,
+) {
+    let titulo = match &estado.dlg {
+        Dlg::DadosConta { nome, .. } => nome.clone(),
+        _ => return,
+    };
+    let mut salvar = false;
+    let fechar = Dialogo::nova(titulo).largura(540.0).mostrar(
+        ctx,
+        estado,
+        |ui, estado| {
+            if let Dlg::DadosConta { dados, .. } = &mut estado.dlg {
+                campos_dados(ui, dados);
+            }
+        },
+        |ui, estado| {
+            salvar = ui.add(Botao::primario("Salvar")).clicked();
+            if ui.add(Botao::secundario("Cancelar")).clicked() {
+                estado.dlg = Dlg::Fechado;
+            }
+        },
+    );
+    if fechar {
+        estado.dlg = Dlg::Fechado;
+    }
+    if salvar {
+        let Dlg::DadosConta { conta, dados, .. } = &estado.dlg else {
+            return;
+        };
+        match gravar_dados(motor, sessao, *conta, dados) {
+            Ok(()) => concluir(ctx, motor, sessao, estado, "Conta atualizada".to_owned()),
+            Err(e) => notificar(ctx, Notificacao::erro(e)),
+        }
+    }
 }

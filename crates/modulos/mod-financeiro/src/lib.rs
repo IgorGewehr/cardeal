@@ -135,10 +135,11 @@ pub use comandos::{
     CadastrarCaixa, CaixaCadastrado, CaixaFoiAberto, CaixaFoiFechado, CancelarTitulo,
     CarteiraDeCheques, CategoriaCriada, ChequeCompensado, ChequeFoiDevolvido, ChequeRegistrado,
     CompensarCheque, ContaBancariaCriada, CriarCategoria, CriarContaBancaria, CriarRecorrencia,
-    DadosLancamentoTitulo, DevolverCheque, EstornarBaixa, FecharCaixa, ItemCheque,
-    LancarTituloAPagar, LancarTituloAReceber, MaterializarRecorrencias, PagamentoBaixado,
-    RecebimentoBaixado, RecorrenciaCriada, RegistrarCheque, RegistrarSangria, RegistrarSuprimento,
-    RenegociarTitulo, SangriaFoiRegistrada, SuprimentoFoiRegistrado, TituloAPagarLancado,
+    DadosContaBancaria, DadosContasBancarias, DadosLancamentoTitulo, DefinirDadosContaBancaria,
+    DevolverCheque, EstornarBaixa, FecharCaixa, ItemCheque, LancarTituloAPagar,
+    LancarTituloAReceber, MaterializarRecorrencias, PagamentoBaixado, RecebimentoBaixado,
+    RecorrenciaCriada, RegistrarCheque, RegistrarSangria, RegistrarSuprimento, RenegociarTitulo,
+    SangriaFoiRegistrada, SuprimentoFoiRegistrado, TipoContaBancaria, TituloAPagarLancado,
     TituloAReceberLancado, TituloDesfeito, TituloFoiCancelado, TituloFoiRenegociado, TituloGravado,
 };
 pub use comandos::{

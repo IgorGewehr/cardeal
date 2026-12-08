@@ -69,6 +69,9 @@ impl Modulo for ModuloFinanceiro {
             .comando::<crate::EditarTitulo>("financeiro.editar_titulo.v1")
             .comando::<crate::ExcluirTitulo>("financeiro.excluir_titulo.v1")
             .comando::<CriarContaBancaria>("financeiro.criar_conta_bancaria.v1")
+            .comando::<crate::DefinirDadosContaBancaria>(
+                "financeiro.definir_dados_conta_bancaria.v1",
+            )
             .comando::<CriarCategoria>("financeiro.criar_categoria.v1")
             .comando::<crate::comandos::CriarCategoriasSugeridas>(
                 "financeiro.criar_categorias_sugeridas.v1",
@@ -92,6 +95,7 @@ impl Modulo for ModuloFinanceiro {
             .consulta::<Caixas>("financeiro.caixas.v1")
             .consulta::<ContasDeCaixa>("financeiro.contas_caixa.v1")
             .consulta::<ContasDisponiveis>("financeiro.contas_disponiveis.v1")
+            .consulta::<crate::DadosContasBancarias>("financeiro.dados_contas_bancarias.v1")
             .consulta::<ExtratoDisponivel>("financeiro.extrato_disponivel.v1")
             .consulta::<TituloDaOrigem>("financeiro.titulo_da_origem.v1")
             .consulta::<BaixasDaParcela>("financeiro.baixas_da_parcela.v1")
