@@ -53,6 +53,8 @@ mod tela_vendas;
 mod telefone;
 #[cfg(test)]
 mod testes_comum;
+#[cfg(test)]
+mod testes_glifos;
 
 use std::path::PathBuf;
 

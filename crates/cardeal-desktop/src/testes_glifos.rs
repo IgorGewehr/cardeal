@@ -4,11 +4,14 @@
 //! da `BarraFiltros` e quatro botões de remover saíram assim por meses, com um "✕" (U+2715)
 //! que nem a Inter nem as reservas do egui têm. Este teste lê o código de `cardeal-desktop` e de
 //! `cardeal-ui` (comentários de fora) e cobra cada caractere fora do ASCII.
+//!
+//! Fica no binário, e não em `tests/`: um teste de integração faz o `cargo test` recompilar o
+//! `cardeal-desktop.exe` sem a feature `demo`, e a captura de tela seguinte abria o app de verdade.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use egui::FontId;
+use eframe::egui::{self, FontId};
 
 /// Os `.rs` de uma pasta, recursivamente.
 fn fontes_rust(pasta: &Path, saida: &mut Vec<PathBuf>) {

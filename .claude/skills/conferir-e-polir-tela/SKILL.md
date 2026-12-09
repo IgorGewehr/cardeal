@@ -72,6 +72,11 @@ Se o app ou a galeria cair na partida sem PNG (`0xC0000005` no Windows), é o dr
 placa (a Intel antiga derruba quem o inicializa): os dois já ficam no Vulkan/DX12, e
 `WGPU_BACKEND=vulkan` (ou `dx12`) força outro numa máquina diferente.
 
+Se o binário rodar sem nunca gravar o PNG nem fechar, e o log trouxer `provedor fiscal`, ele foi
+compilado **sem** `--features demo` (um `cargo build`/`run` sem a feature, ou um teste em
+`tests/` do `cardeal-desktop`, que recompila o binário): é o app de verdade, na pasta de dados
+real, parado na entrada. Encerre o processo e compile de novo com `--features demo`.
+
 Um clique que não pega no gesto (ordenar, selecionar a linha) costuma ser um rótulo selecionável
 por cima: ele sente clique e arrasto e engole o clique de quem está embaixo. O
 `style.debug.show_widget_hits = true` do egui mostra, perto do ponteiro, qual widget recebeu.
