@@ -29,7 +29,7 @@
 | Total de OS, preço, valor de nota em verde | `ValorDinheiro` é neutro; `.por_sinal()` só em entrada/saída, saldo, lucro |
 | Botão principal vermelho/verde conforme o assunto | Principal sempre na cor da marca; o rótulo diz o assunto |
 | "Editar" roxo e "Excluir" vermelho em toda linha | `AcoesRegistro` em cinza; a cor acende na linha sob o ponteiro |
-| Linha vertical entre toda coluna da grade | Só fios entre linhas; o de redimensionar aparece sob o ponteiro |
+| Linha vertical entre toda coluna da grade | Só fios entre linhas (a `Grade` reparte a largura sozinha; não há alça de redimensionar) |
 | Faixa de ações sozinha no topo e as abas numa segunda faixa | `LayoutTela::mostrar_com_abas`: abas e ações na mesma linha |
 
 ## 2. Paleta

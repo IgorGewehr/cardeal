@@ -252,7 +252,7 @@ pub struct RespostaGrade {
     pub coluna_clicada: Option<usize>,
 }
 
-/// Uma tabela densa, redimensionável, com seleção de linha inteira.
+/// Uma tabela densa, que reparte a largura sozinha, com seleção de linha inteira.
 #[must_use]
 pub struct Grade {
     colunas: Vec<ColunaGrade>,
@@ -290,8 +290,8 @@ impl Grade {
         self
     }
 
-    /// Sobrescreve o id de memória da tabela (largura de coluna redimensionada,
-    /// persistida por `egui_extras`) quando duas grades **diferentes** acontecerem de ter
+    /// Sobrescreve o id de memória da tabela (estado que o `egui_extras` guarda entre
+    /// quadros) quando duas grades **diferentes** acontecerem de ter
     /// exatamente o mesmo conjunto de rótulos de coluna — o padrão (derivado dos próprios
     /// rótulos, ver [`Self::desenhar`]) já resolve o caso comum sem precisar disto.
     pub const fn id_salt(mut self, s: &'static str) -> Self {
