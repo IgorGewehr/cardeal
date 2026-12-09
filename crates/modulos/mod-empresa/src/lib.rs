@@ -21,6 +21,7 @@ mod manifesto;
 mod membros;
 #[cfg(feature = "sqlite")]
 mod modulo;
+mod papeis;
 mod registro_acoes;
 #[cfg(feature = "sqlite")]
 pub mod sql;
@@ -37,6 +38,10 @@ pub use manifesto::{ID, MANIFESTO};
 pub use membros::{AdicionarUsuario, DefinirTetoDeDesconto, DesativarUsuario};
 #[cfg(feature = "sqlite")]
 pub use modulo::ModuloEmpresa;
+pub use papeis::{
+    AtribuirPapelPersonalizado, CriarPapel, EditarPapel, ExcluirPapel, PapeisComPermissoes,
+    PapelDaEmpresa,
+};
 pub use registro_acoes::{AcaoRegistrada, RegistroDeAcoes, RegistroLido};
 pub use tipos::{
     EmpresaResumo, IdentidadeVisual, PapelResumo, TetoDeDesconto, UsuarioResumo, TETO_LOGO_BYTES,

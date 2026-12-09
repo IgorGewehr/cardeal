@@ -553,6 +553,14 @@ impl EstadoAutenticado {
             self.settings.carregar(motor, s);
             return;
         }
+        if cena == "config-acesso" || cena == "config-papel-novo" {
+            self.area = Area::Configuracoes;
+            self.settings.abrir_acesso(motor, s);
+            if cena == "config-papel-novo" {
+                self.settings.abrir_papel_novo();
+            }
+            return;
+        }
         if cena == "config-registro" {
             self.area = Area::Configuracoes;
             self.settings.abrir_registro(motor, s);

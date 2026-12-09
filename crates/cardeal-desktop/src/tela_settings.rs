@@ -4,17 +4,16 @@
 //! (`Motor::empresa_resumo`/`atualizar_empresa`/`usuarios`/`papeis`), como já fazem o
 //! primeiro acesso e o login.
 
-use cardeal_cliente::{EmpresaResumo, IdentidadeVisual, Motor, PapelResumo, Sessao, UsuarioResumo};
+use cardeal_cliente::{EmpresaResumo, IdentidadeVisual, Motor, Sessao, UsuarioResumo};
 use cardeal_ui::atoms::{Botao, Caixa, Rotulo};
 use cardeal_ui::molecules::{dado, Abas, Campo, SeletorOpcao};
-use cardeal_ui::organisms::{
-    dialogo_confirmacao, notificar, ColunaGrade, Grade, LayoutTela, Notificacao, Painel,
-};
+use cardeal_ui::organisms::{dialogo_confirmacao, notificar, LayoutTela, Notificacao, Painel};
 use cardeal_ui::tokens::{Espaco, Tema, TemaUi};
 use eframe::egui;
 
 mod grupo;
 mod impressora;
+mod papeis;
 mod registro;
 mod segundo_fator;
 mod tetos;
@@ -41,7 +40,7 @@ pub struct EstadoTelaSettings {
     aba: Aba,
     empresa: Option<EmpresaResumo>,
     usuarios: Vec<UsuarioResumo>,
-    papeis: Vec<PapelResumo>,
+    papeis: papeis::EstadoPapeis,
     /// O teto de desconto de cada papel que vende.
     tetos: Vec<tetos::LinhaTeto>,
     razao: String,
@@ -106,7 +105,8 @@ impl EstadoTelaSettings {
             Err(e) => self.erro = Some(e.mensagem),
         }
         self.usuarios = motor.usuarios().unwrap_or_default();
-        self.papeis = motor.papeis().unwrap_or_default();
+        self.papeis.carregar(motor, sessao);
+        self.equipe.personalizados = self.papeis.personalizados();
         self.segundo_fator = segundo_fator::EstadoSegundoFator::carregar(motor, sessao);
         self.cnpjs = grupo::EstadoCnpjs::carregar(motor, sessao);
         self.tetos = tetos::carregar(motor, sessao);
@@ -146,6 +146,12 @@ impl EstadoTelaSettings {
     pub fn abrir_empresa(&mut self, motor: &Motor, sessao: &Sessao) {
         self.aba = Aba::Empresa;
         self.carregar(motor, sessao);
+    }
+
+    /// Abre o diálogo de papel novo (a cena de demonstração `config-papel-novo`).
+    #[cfg(feature = "demo")]
+    pub fn abrir_papel_novo(&mut self) {
+        self.papeis.abrir_novo();
     }
 
     /// Abre direto na aba Acesso (usuários e papéis).
@@ -823,32 +829,15 @@ fn secao_acesso(
         usuarios::secao_minha_senha(ui, motor, sessao, &mut estado.equipe);
     });
     ui.add_space(Espaco::E16);
+    let mut papeis_mudaram = false;
     cartao(ui, |ui| {
-        ui.add(Rotulo::titulo_secao("Papéis"));
-        ui.add_space(Espaco::E8);
-        let colunas = vec![
-            ColunaGrade::nova("Papel").largura(160.0),
-            ColunaGrade::nova("Descrição"),
-            ColunaGrade::nova("Permissões").largura(110.0),
-        ];
-        Grade::nova(colunas).mostrar(ui, estado.papeis.len(), |i, row| {
-            let p = &estado.papeis[i];
-            row.col(|ui| {
-                let nome = if p.sistema {
-                    format!("{} (sistema)", p.nome)
-                } else {
-                    p.nome.clone()
-                };
-                ui.add(Rotulo::interface(nome));
-            });
-            row.col(|ui| {
-                ui.add(Rotulo::campo(p.descricao.clone()));
-            });
-            row.col(|ui| {
-                ui.add(Rotulo::interface(p.permissoes.to_string()));
-            });
-        });
+        papeis_mudaram = papeis::secao(ui, motor, sessao, &mut estado.papeis);
     });
+    if papeis_mudaram {
+        estado.equipe.personalizados = estado.papeis.personalizados();
+        estado.usuarios = motor.usuarios().unwrap_or_default();
+        estado.tetos = tetos::carregar(motor, sessao);
+    }
     ui.add_space(Espaco::E16);
     let mut gravou = false;
     cartao(ui, |ui| {
@@ -859,7 +848,7 @@ fn secao_acesso(
     }
     ui.add_space(Espaco::E12);
     ui.add(Rotulo::apoio(
-        "Os papéis são os de fábrica, ajustados ao que esta empresa usa; o teto de desconto de cada um se ajusta acima.",
+        "O teto de desconto de cada papel se ajusta acima; um papel novo começa com o do papel de fábrica de onde veio.",
     ));
 }
 

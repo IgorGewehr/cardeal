@@ -15,12 +15,23 @@ use cardeal_ui::tokens::Espaco;
 use eframe::egui;
 use mod_empresa::PapelDeFabrica;
 
+/// O papel escolhido: um de fábrica ou um criado pela empresa (Configurações › Acesso ›
+/// Papéis).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EscolhaPapel {
+    Fabrica(PapelDeFabrica),
+    Empresa(Id),
+}
+
+/// Um papel criado pela empresa, para o seletor: (id, nome, descrição).
+pub type PapelPersonalizado = (Id, String, String);
+
 /// O cadastro de alguém.
 #[derive(Default)]
 struct FormNovo {
     nome: String,
     login: String,
-    papel: Option<PapelDeFabrica>,
+    papel: Option<EscolhaPapel>,
     senha: String,
     confirmar: String,
 }
@@ -31,8 +42,8 @@ struct FormEdicao {
     nome: String,
     ativo: bool,
     segundo_fator: bool,
-    papel: Option<PapelDeFabrica>,
-    papel_atual: Option<PapelDeFabrica>,
+    papel: Option<EscolhaPapel>,
+    papel_atual: Option<EscolhaPapel>,
     senha: String,
 }
 
@@ -45,19 +56,68 @@ pub struct EstadoUsuarios {
     atual: String,
     nova: String,
     confirmar: String,
+    /// Os papéis criados pela empresa (carregados com a seção de papéis).
+    pub personalizados: Vec<PapelPersonalizado>,
 }
 
-fn papel_de(nome: Option<&str>) -> Option<PapelDeFabrica> {
+fn papel_de(nome: Option<&str>, personalizados: &[PapelPersonalizado]) -> Option<EscolhaPapel> {
     PapelDeFabrica::TODOS
         .into_iter()
         .find(|p| Some(p.nome()) == nome)
+        .map(EscolhaPapel::Fabrica)
+        .or_else(|| {
+            personalizados
+                .iter()
+                .find(|(_, n, _)| Some(n.as_str()) == nome)
+                .map(|(id, _, _)| EscolhaPapel::Empresa(*id))
+        })
 }
 
-fn opcoes() -> Vec<(PapelDeFabrica, String)> {
+fn opcoes(personalizados: &[PapelPersonalizado]) -> Vec<(EscolhaPapel, String)> {
     PapelDeFabrica::TODOS
         .into_iter()
-        .map(|p| (p, format!("{} — {}", p.nome(), p.descricao())))
+        .map(|p| {
+            (
+                EscolhaPapel::Fabrica(p),
+                format!("{} — {}", p.nome(), p.descricao()),
+            )
+        })
+        .chain(personalizados.iter().map(|(id, nome, descricao)| {
+            let texto = if descricao.is_empty() {
+                format!("{nome} (da empresa)")
+            } else {
+                format!("{nome} — {descricao}")
+            };
+            (EscolhaPapel::Empresa(*id), texto)
+        }))
         .collect()
+}
+
+fn nome_do_papel(p: EscolhaPapel, personalizados: &[PapelPersonalizado]) -> String {
+    match p {
+        EscolhaPapel::Fabrica(f) => f.nome().to_owned(),
+        EscolhaPapel::Empresa(id) => personalizados
+            .iter()
+            .find(|(i, _, _)| *i == id)
+            .map_or_else(String::new, |(_, n, _)| n.clone()),
+    }
+}
+
+/// Troca o papel: o de fábrica pelo comando dele; o da empresa pelo de papel personalizado.
+fn definir_papel(
+    motor: &Motor,
+    sessao: &Sessao,
+    usuario: Id,
+    papel: EscolhaPapel,
+) -> Result<(), cardeal_kernel::Erro> {
+    match papel {
+        EscolhaPapel::Fabrica(f) => motor.definir_papel_de(sessao, usuario, f),
+        EscolhaPapel::Empresa(id) => motor.executar(
+            sessao,
+            "empresa.atribuir_papel_personalizado.v1",
+            &mod_empresa::AtribuirPapelPersonalizado { usuario, papel: id },
+        ),
+    }
 }
 
 /// O cartão dos usuários. Devolve `true` quando a lista precisa recarregar.
@@ -106,7 +166,7 @@ pub fn secao(
         });
         ui.add_space(Espaco::E8);
         SeletorOpcao::novo("Papel", &mut f.papel)
-            .opcoes(opcoes())
+            .opcoes(opcoes(&e.personalizados))
             .placeholder("O que a pessoa pode fazer…")
             .mostrar(ui);
         ui.add_space(Espaco::E8);
@@ -123,7 +183,19 @@ pub fn secao(
                         notificar(ui.ctx(), Notificacao::aviso("As duas senhas não batem."))
                     }
                     (Some(papel), true) => {
-                        match motor.cadastrar_usuario(sessao, &f.login, &f.nome, papel, &f.senha) {
+                        // O papel da empresa entra depois do cadastro: a pessoa nasce Contador
+                        // (só leitura) e troca na mesma hora.
+                        let fabrica = match papel {
+                            EscolhaPapel::Fabrica(f) => f,
+                            EscolhaPapel::Empresa(_) => PapelDeFabrica::Contador,
+                        };
+                        let feito = motor
+                            .cadastrar_usuario(sessao, &f.login, &f.nome, fabrica, &f.senha)
+                            .and_then(|id| match papel {
+                                EscolhaPapel::Fabrica(_) => Ok(()),
+                                EscolhaPapel::Empresa(_) => definir_papel(motor, sessao, id, papel),
+                            });
+                        match feito {
                             Ok(_) => {
                                 notificar(
                                     ui.ctx(),
@@ -215,7 +287,7 @@ pub fn secao(
         });
     if let Some(i) = editar {
         let u = &usuarios[i];
-        let papel = papel_de(u.papel.as_deref());
+        let papel = papel_de(u.papel.as_deref(), &e.personalizados);
         e.edicao = Some(FormEdicao {
             usuario: u.id,
             nome: u.nome.clone(),
@@ -234,7 +306,7 @@ pub fn secao(
 
 /// O que o diálogo de edição pediu.
 enum Pedido {
-    Papel(PapelDeFabrica),
+    Papel(EscolhaPapel),
     Senha(String),
     Desativar,
     Reativar,
@@ -248,6 +320,7 @@ fn dialogo_edicao(
     e: &mut EstadoUsuarios,
     local: bool,
 ) -> bool {
+    let opcoes_papel = opcoes(&e.personalizados);
     let Some(f) = &mut e.edicao else {
         return false;
     };
@@ -260,7 +333,7 @@ fn dialogo_edicao(
             |ui, f| {
                 ui.add(Rotulo::titulo_secao("Papel"));
                 SeletorOpcao::novo("Papel nesta empresa", &mut f.papel)
-                    .opcoes(opcoes())
+                    .opcoes(opcoes_papel.clone())
                     .mostrar(ui);
                 if f.papel != f.papel_atual {
                     if let Some(p) = f.papel {
@@ -331,7 +404,7 @@ fn dialogo_edicao(
     let usuario = f.usuario;
     let nome = f.nome.clone();
     let r = match &pedido {
-        Pedido::Papel(p) => motor.definir_papel_de(sessao, usuario, *p),
+        Pedido::Papel(p) => definir_papel(motor, sessao, usuario, *p),
         Pedido::Senha(s) => motor.redefinir_senha_de(sessao, usuario, s),
         Pedido::Desativar => motor.desativar_usuario(sessao, usuario),
         Pedido::Reativar => motor.reativar_usuario(sessao, usuario),
@@ -340,7 +413,9 @@ fn dialogo_edicao(
     match r {
         Ok(()) => {
             let msg = match pedido {
-                Pedido::Papel(p) => format!("{nome} agora é {}", p.nome()),
+                Pedido::Papel(p) => {
+                    format!("{nome} agora é {}", nome_do_papel(p, &e.personalizados))
+                }
                 Pedido::Senha(_) => format!("Senha provisória de {nome} definida"),
                 Pedido::Desativar => format!("{nome} desativado"),
                 Pedido::Reativar => format!("{nome} reativado"),
@@ -522,8 +597,8 @@ mod testes {
             nome: "João".into(),
             ativo: true,
             segundo_fator: false,
-            papel: Some(PapelDeFabrica::Vendedor),
-            papel_atual: Some(PapelDeFabrica::Vendedor),
+            papel: Some(EscolhaPapel::Fabrica(PapelDeFabrica::Vendedor)),
+            papel_atual: Some(EscolhaPapel::Fabrica(PapelDeFabrica::Vendedor)),
             senha: String::new(),
         });
         quadro(&mut e);

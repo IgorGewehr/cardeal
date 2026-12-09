@@ -112,7 +112,7 @@ impl Comando for ReativarUsuario {
 }
 
 #[cfg(feature = "sqlite")]
-mod sqlite {
+pub(crate) mod sqlite {
     use cardeal_auth::{Bloqueio, HashDeSenha, PapelDeFabrica, RepositorioAuth, Usuario};
     use cardeal_kernel::{CodigoErro, Erro, Id, Resultado, Versao};
     use cardeal_modkit::Ctx;
@@ -120,7 +120,7 @@ mod sqlite {
 
     use super::{CadastrarUsuario, DefinirPapelDoUsuario, RedefinirSenhaDoUsuario};
 
-    const ADMINISTRADOR: &str = "Administrador";
+    pub(crate) const ADMINISTRADOR: &str = "Administrador";
 
     fn hash_valido(phc: &str) -> Resultado<HashDeSenha> {
         if phc.starts_with("$argon2id$") {
@@ -134,7 +134,11 @@ mod sqlite {
     }
 
     /// O usuário tem o papel de Administrador (o do primeiro acesso) nesta empresa?
-    fn e_administrador(uow: &mut UnidadeDeTrabalho, usuario: Id, empresa: Id) -> Resultado<bool> {
+    pub(crate) fn e_administrador(
+        uow: &mut UnidadeDeTrabalho,
+        usuario: Id,
+        empresa: Id,
+    ) -> Resultado<bool> {
         Ok(RepositorioAuth::novo(uow)
             .papeis_do_usuario(usuario, empresa)
             .map_err(|e| Erro::de_dominio(&e))?
@@ -142,7 +146,11 @@ mod sqlite {
             .any(|p| p.nome == ADMINISTRADOR && !p.sistema))
     }
 
-    fn exigir_administrador(ctx: &Ctx, uow: &mut UnidadeDeTrabalho, o_que: &str) -> Resultado<()> {
+    pub(crate) fn exigir_administrador(
+        ctx: &Ctx,
+        uow: &mut UnidadeDeTrabalho,
+        o_que: &str,
+    ) -> Resultado<()> {
         if e_administrador(uow, ctx.usuario, ctx.empresa)? {
             return Ok(());
         }
@@ -153,7 +161,7 @@ mod sqlite {
     }
 
     /// Quantos administradores **ativos** a empresa tem, tirando `exceto`.
-    fn outros_administradores(
+    pub(crate) fn outros_administradores(
         uow: &mut UnidadeDeTrabalho,
         empresa: Id,
         exceto: Id,
@@ -175,7 +183,7 @@ mod sqlite {
             .map_err(|e| Erro::novo(CodigoErro::FALHA_INTERNA, e.to_string()))
     }
 
-    fn usuario(uow: &mut UnidadeDeTrabalho, id: Id) -> Resultado<Usuario> {
+    pub(crate) fn usuario(uow: &mut UnidadeDeTrabalho, id: Id) -> Resultado<Usuario> {
         RepositorioAuth::novo(uow)
             .usuario_por_id(id)
             .map_err(|e| Erro::de_dominio(&e))?
