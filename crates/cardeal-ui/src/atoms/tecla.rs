@@ -15,6 +15,16 @@ pub struct Tecla {
 }
 
 impl Tecla {
+    /// A altura da tecla.
+    pub const ALTURA: f32 = 22.0;
+
+    /// A largura da tecla cujo texto mede `largura_texto` (folga dos lados, mínimo de um
+    /// quadrado) — para quem precisa reservar o espaço antes de desenhar.
+    #[must_use]
+    pub fn largura_para(largura_texto: f32) -> f32 {
+        (largura_texto + 14.0).max(24.0)
+    }
+
     /// Uma tecla com o texto dado (`"F2"`, `"Esc"`, `"↑↓"`).
     pub fn nova(texto: impl Into<String>) -> Self {
         Self {
@@ -29,7 +39,7 @@ impl Widget for Tecla {
         let galley =
             ui.painter()
                 .layout_no_wrap(self.texto, Papel::Codigo.font_id(), cores.texto_medio);
-        let tamanho = egui::vec2((galley.size().x + 14.0).max(24.0), 22.0);
+        let tamanho = egui::vec2(Self::largura_para(galley.size().x), Self::ALTURA);
         let (rect, resp) = ui.allocate_exact_size(tamanho, Sense::hover());
         if ui.is_rect_visible(rect) {
             ui.painter().rect_filled(rect, 6.0, cores.superficie_2);

@@ -1,8 +1,8 @@
 //! Cenários fictícios do PDV, para conferir o desenho sem motor nem banco.
 //!
-//! Compilado só com `--features demo`; usado por `examples/pdv_demo.rs`, que renderiza um
-//! cenário e salva um PNG (`docs/12-ui-ux.md` §7: "conferência visual"). Não faz parte do
-//! binário de produção.
+//! Compilado só com `--features demo`; usado pelo modo de captura do app
+//! (`CARDEAL_DEMO=pdv-<cenário>`, `src/demo_app.rs`; `docs/12-ui-ux.md` §7: "conferência
+//! visual"). Não faz parte do binário de produção.
 
 use cardeal_kernel::{Dinheiro, Id, Percentual, Preco, Quantidade};
 use mod_estoque::{ItemLocal, ItemProdutoComSaldo};
@@ -12,22 +12,7 @@ use mod_vendas::{TabelaPreco, TipoTabela};
 use mod_clientes::ItemPessoa;
 use mod_pdv::PrecoConsultado;
 
-use super::{
-    desenhar, dialogo_cliente, dialogo_consulta_preco, dialogo_pagamento, Dlg, EstadoPagamento,
-    EstadoTelaPdv, Linha, UltimaVenda,
-};
-
-/// Os cenários que o exemplo sabe montar.
-pub const CENARIOS: [&str; 8] = [
-    "venda",
-    "busca",
-    "pagamento-troco",
-    "pagamento-falta",
-    "concluida",
-    "fechado",
-    "consulta-preco",
-    "cliente",
-];
+use super::{Dlg, EstadoPagamento, EstadoTelaPdv, Linha, UltimaVenda};
 
 fn produto(nome: &str, saldo: i64, codigo: &str) -> ItemProdutoComSaldo {
     ItemProdutoComSaldo {
@@ -178,15 +163,4 @@ pub fn estado(cenario: &str) -> Option<EstadoTelaPdv> {
         _ => return None,
     }
     Some(e)
-}
-
-/// Desenha um quadro do cenário (tela + diálogo de pagamento, se aberto), sem motor.
-pub fn desenhar_quadro(ui: &mut eframe::egui::Ui, estado: &mut EstadoTelaPdv) {
-    desenhar(ui, estado);
-    match estado.dlg {
-        Dlg::Pagamento(_) => dialogo_pagamento(ui.ctx(), estado),
-        Dlg::ConsultaPreco { .. } => dialogo_consulta_preco(ui.ctx(), estado),
-        Dlg::Cliente { .. } => dialogo_cliente(ui.ctx(), estado, true),
-        _ => {}
-    }
 }

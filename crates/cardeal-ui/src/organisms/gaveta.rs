@@ -133,14 +133,23 @@ impl Gaveta {
                             let altura_rodape = 72.0;
                             let altura_corpo = (ui.available_height() - altura_rodape).max(80.0);
                             egui::Frame::none()
-                                .inner_margin(egui::Margin::symmetric(Espaco::E24, Espaco::E16))
+                                // A rolagem na metade direita da margem, fora do conteúdo
+                                // (como no `Dialogo`).
+                                .inner_margin(egui::Margin {
+                                    left: Espaco::E24,
+                                    right: Espaco::E12,
+                                    top: Espaco::E16,
+                                    bottom: Espaco::E16,
+                                })
                                 .show(ui, |ui| {
                                     ui.set_width(ui.available_width().max(0.0));
+                                    let largura = (ui.available_width() - Espaco::E12).max(0.0);
                                     egui::ScrollArea::vertical()
                                         .max_height(altura_corpo - Espaco::E16 * 2.0)
                                         .auto_shrink([false, false])
                                         .show(ui, |ui| {
-                                            ui.set_width(ui.available_width().max(0.0));
+                                            ui.set_width(largura);
+                                            ui.set_max_width(largura);
                                             corpo(ui, estado);
                                         });
                                 });

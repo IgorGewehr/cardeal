@@ -264,8 +264,7 @@ pub(super) fn dicas(ui: &mut egui::Ui) {
             ("F3", "volta ao bipe"),
             ("Esc", "limpa"),
         ] {
-            ui.add(Tecla::nova(tecla));
-            ui.add(Rotulo::campo(texto));
+            ui.add(cardeal_ui::molecules::DicaTecla::nova(tecla, texto));
             ui.add_space(Espaco::E8);
         }
     });

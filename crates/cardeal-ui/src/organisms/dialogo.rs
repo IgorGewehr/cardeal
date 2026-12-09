@@ -242,15 +242,24 @@ fn desenhar_corpo(ui: &mut Ui, fixo: Option<f32>, altura_max: f32, corpo: impl F
         corpo(&mut filho);
         return;
     }
+    // A barra de rolagem corre na metade direita da margem (`Espaco::E12` da borda), não por
+    // cima do conteúdo: a 1280, no pagamento do PDV, ela cortava a borda do cartão do troco.
     egui::Frame::none()
-        .inner_margin(egui::Margin::symmetric(Espaco::E24, Espaco::E16))
+        .inner_margin(egui::Margin {
+            left: Espaco::E24,
+            right: Espaco::E12,
+            top: Espaco::E16,
+            bottom: Espaco::E16,
+        })
         .show(ui, |ui| {
             ui.set_width(ui.available_width().max(0.0));
+            let largura = (ui.available_width() - Espaco::E12).max(0.0);
             egui::ScrollArea::vertical()
                 .max_height(altura_max)
                 .auto_shrink([false, true])
                 .show(ui, |ui| {
-                    ui.set_width(ui.available_width().max(0.0));
+                    ui.set_width(largura);
+                    ui.set_max_width(largura);
                     corpo(ui);
                 });
         });

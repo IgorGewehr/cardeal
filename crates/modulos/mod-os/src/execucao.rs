@@ -3,8 +3,9 @@
 //! `docs/modulos/os.md` §3. `ItemPeca` nasce com `custo_unitario` zerado e `aplicada =
 //! false` — o custo real só é conhecido quando `AplicarPeca` consome o estoque de verdade
 //! (`docs/modulos/os.md` §5: "grava `custo_unitario` devolvido"); até lá, o item é só a
-//! cotação do orçamento. `coberto_garantia` fica sempre `false` nesta versão — só
-//! `AcionarGarantia` (ainda não implementado) o liga.
+//! cotação do orçamento. `coberto_garantia` fica `false`: a garantia de uma OS faturada não
+//! mexe nos itens do orçamento — é um atendimento à parte (`crate::garantia`), com as peças
+//! trocadas, devoluções e custos dele.
 
 use cardeal_kernel::{Arredondamento, Dinheiro, Id, Preco, Quantidade};
 use serde::{Deserialize, Serialize};

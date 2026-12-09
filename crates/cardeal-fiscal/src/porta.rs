@@ -1,12 +1,12 @@
 //! A porta fiscal — o único ponto de contato com o mundo externo da SEFAZ
 //! (`docs/10-modulo-fiscal.md` §2 e §9).
 //!
-//! **Decisão desta fase (fiscal ainda não implementado de verdade):** o doc 10 desenha
+//! **Porta síncrona:** o doc 10 desenha
 //! `PortaFiscal` como `#[async_trait]`, porque o adaptador real (`ApiFiscalHttp`) fala HTTP.
 //! Mas todo `Comando` do despacho roda **síncrono**, dentro do fecho do `Escritor`
 //! (`docs/contratos-internos.md` §4) — e `Ctx::porta()` (a forma de injetar uma porta dentro
 //! de um comando) ainda está listado como "adiado" lá. Por isso esta versão da trait é
-//! **síncrona**: o adaptador real, quando existir, resolve a ponte com
+//! **síncrona**: o adaptador real resolve a ponte com
 //! `tokio::runtime::Handle::block_on` internamente — a mesma técnica que bibliotecas
 //! síncronas usam para embrulhar clientes HTTP assíncronos, sem vazar `async` para quem
 //! chama. Isso é reavaliado quando `Ctx::porta()` for implementado.

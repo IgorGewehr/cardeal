@@ -814,11 +814,10 @@ impl eframe::App for Galeria {
                     ui.add(Tecla::nova("F2"));
                     ui.add(Rotulo::campo("finaliza"));
                     ui.add_space(Espaco::E12);
-                    ui.add(Tecla::nova("Esc"));
-                    ui.add(Rotulo::campo("volta"));
+                    // Tecla + legenda que quebram juntas numa fileira de dicas.
+                    ui.add(cardeal_ui::molecules::DicaTecla::nova("Esc", "volta"));
                     ui.add_space(Espaco::E12);
-                    ui.add(Tecla::nova("1–4"));
-                    ui.add(Rotulo::campo("escolhe a forma"));
+                    ui.add(cardeal_ui::molecules::DicaTecla::nova("1–4", "escolhe a forma"));
                     ui.add_space(Espaco::E24);
                     ui.add(Etiqueta::nova("Caixa aberto", Tom::Positivo).com_ponto());
                     ui.add(Etiqueta::nova("Caixa fechado", Tom::Neutro).com_ponto());

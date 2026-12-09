@@ -151,8 +151,7 @@ pub(super) fn corpo_pagamento(ui: &mut egui::Ui, estado: &mut EstadoTelaPdv) {
             ("F2", "finaliza"),
             ("Esc", "volta"),
         ] {
-            ui.add(Tecla::nova(tecla));
-            ui.add(Rotulo::campo(texto));
+            ui.add(cardeal_ui::molecules::DicaTecla::nova(tecla, texto));
             ui.add_space(Espaco::E8);
         }
     });

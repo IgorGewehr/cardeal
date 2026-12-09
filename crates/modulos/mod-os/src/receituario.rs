@@ -4,9 +4,9 @@
 //! `docs/modulos/os.md` §7. Esta função só **monta** o
 //! [`LancamentoBalanceado`](cardeal_ledger::LancamentoBalanceado); quem o grava é o comando,
 //! via [`Razao::registrar`](cardeal_ledger::Razao::registrar). Peça coberta por garantia
-//! nunca chega aqui com custo (ver `crate::execucao::ItemPeca::total_custo`) — esta versão
-//! não gera receita nem custo diferenciados por garantia porque `coberto_garantia` ainda
-//! não é ligado por nenhum comando (`AcionarGarantia` fica para depois).
+//! nunca chega aqui com custo (ver `crate::execucao::ItemPeca::total_custo`). O custo da
+//! garantia de uma OS já faturada tem lançamentos próprios (`crate::garantia`), com origem
+//! `os`/`garantia_peca`, fora deste receituário.
 
 use cardeal_kernel::{Data, Dinheiro, Fuso, Id, Instante};
 use cardeal_ledger::{ConstrutorLancamento, Contraparte, LancamentoBalanceado, Origem};

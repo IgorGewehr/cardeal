@@ -1,7 +1,7 @@
 //! O esquema do módulo de ordens de serviço — as tabelas `os_*`.
 //!
-//! `docs/modulos/os.md` §13, adaptado à fatia mínima desta primeira versão: sem
-//! `os_reincidencia` ainda (fica para `AcionarGarantia`). Declara
+//! `docs/modulos/os.md` §13. A garantia vive em `os_garantia` e nas tabelas dela (ver
+//! `crate::garantia`), não numa `os_reincidencia`. Declara
 //! `depende_de: &["nucleo", "razao"]` — `nucleo_empresa` e `razao_conta` já existem quando
 //! estas rodam.
 

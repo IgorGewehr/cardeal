@@ -340,8 +340,9 @@ manter a janela acordada, Pilar I). Duas grades no mesmo quadro precisam de `pus
 
 **Conferência visual** (sem abrir o app inteiro, sem banco): `cargo run -p cardeal-ui --example galeria`
 mostra todos os componentes; `GALERIA_CAPTURA=/tmp/x.png` salva um PNG e sai (`GALERIA_ROLAR=<px>`,
-`GALERIA_DIALOGO=pequeno|medio|grande`, `GALERIA_TEMA=escuro`). O PDV tem cenários com dados fictícios:
-`cargo run -p cardeal-desktop --example pdv_demo --features demo -- <cenario> /tmp/pdv.png [escuro]`.
+`GALERIA_DIALOGO=pequeno|medio|grande`, `GALERIA_TEMA=escuro`). O PDV tem cenários com dados fictícios no
+modo de captura abaixo (`CARDEAL_DEMO=pdv-venda|pdv-busca|pdv-pagamento-troco|pdv-pagamento-falta|
+pdv-concluida|pdv-fechado|pdv-consulta-preco|pdv-cliente`).
 `GALERIA_DIALOGO=gaveta` abre a gaveta de exemplo. Para telas que dependem do motor, o app inteiro
 tem um modo de captura (só com `--features demo`): banco temporário semeado, login automático e PNG —
 `CARDEAL_DEMO=os|os-detalhe|os-nova|os-faturar|financeiro-receber|financeiro-baixa|financeiro-lote
