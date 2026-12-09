@@ -493,9 +493,9 @@ pub(super) fn acoes(ui: &mut egui::Ui, estado: &mut EstadoTelaPdv) {
     {
         estado.pendentes.push(Acao::PedirCancelarCupom);
     }
-    ui.add_space(Espaco::E16);
+    ui.add_space(Espaco::E12);
     ui.add(Divisor::novo());
-    ui.add_space(Espaco::E16);
+    ui.add_space(Espaco::E12);
     ui.columns(2, |c| {
         if c[0]
             .add(Botao::secundario("Sangria").atalho("F9").preenche_largura())
@@ -516,25 +516,26 @@ pub(super) fn acoes(ui: &mut egui::Ui, estado: &mut EstadoTelaPdv) {
         }
     });
     ui.add_space(Espaco::E8);
-    if ui
-        .add(
-            Botao::secundario("Consultar preço")
-                .atalho("F10")
-                .preenche_largura(),
-        )
-        .clicked()
-    {
-        estado.pendentes.push(Acao::AbrirConsultaPreco);
-    }
-    ui.add_space(Espaco::E8);
-    if ui
-        .add(
-            Botao::secundario("Vendas de hoje")
-                .atalho("F11")
-                .preenche_largura(),
-        )
-        .clicked()
-    {
-        estado.pendentes.push(Acao::AbrirVendasDoDia);
-    }
+    ui.columns(2, |c| {
+        if c[0]
+            .add(
+                Botao::secundario("Consultar preço")
+                    .atalho("F10")
+                    .preenche_largura(),
+            )
+            .clicked()
+        {
+            estado.pendentes.push(Acao::AbrirConsultaPreco);
+        }
+        if c[1]
+            .add(
+                Botao::secundario("Vendas de hoje")
+                    .atalho("F11")
+                    .preenche_largura(),
+            )
+            .clicked()
+        {
+            estado.pendentes.push(Acao::AbrirVendasDoDia);
+        }
+    });
 }
