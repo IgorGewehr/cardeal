@@ -11,8 +11,8 @@ use cardeal_ui::atoms::{
 };
 use cardeal_ui::molecules::{
     Abas, AcaoRegistro, AcoesLinha, AcoesRegistro, BarraFiltros, CabecalhoTela, Campo, CampoBusca,
-    CartaoAtalho, CartaoKpi, EstadoVazio, ItemDeLista, LinhaDeAcao, LinhaDoTempo, MenuAcoes,
-    PassoLinhaDoTempo, SeletorMes, SeletorOpcao, Severidade, SituacaoPasso,
+    CartaoAtalho, CartaoKpi, EstadoVazio, IndicadorPassos, ItemDeLista, LinhaDeAcao, LinhaDoTempo,
+    MenuAcoes, PassoLinhaDoTempo, SeletorMes, SeletorOpcao, Severidade, SituacaoPasso,
 };
 use cardeal_ui::organisms::{
     dialogo_confirmacao, dialogo_confirmacao_primaria, notificar, AbasEmGrupos, AcaoDaBarra,
@@ -1024,6 +1024,28 @@ impl eframe::App for Galeria {
                 ui.add_space(Espaco::E24);
                 ui.add(Rotulo::titulo_secao("Linha do tempo (OS, processos)"));
                 ui.add(LinhaDoTempo::nova(&passos_demo()));
+
+                ui.add_space(Espaco::E24);
+                ui.add(Rotulo::titulo_secao(
+                    "Indicador de passos (assistente): com espaço · apertado (só o atual com nome)",
+                ));
+                let passos = [
+                    "Empresa",
+                    "Notas fiscais",
+                    "Certificado",
+                    "Inscrição e endereço",
+                    "Teste ou produção",
+                    "NFC-e",
+                    "NF-e",
+                    "Equipe",
+                    "Pronto",
+                ];
+                ui.add(IndicadorPassos::novo(&passos, 3));
+                ui.add_space(Espaco::E12);
+                ui.scope(|ui| {
+                    ui.set_max_width(520.0);
+                    ui.add(IndicadorPassos::novo(&passos, 3));
+                });
 
                 ui.add_space(Espaco::E24);
                 ui.add(Rotulo::titulo_secao("Diálogo (pequeno · médio · grande)"));

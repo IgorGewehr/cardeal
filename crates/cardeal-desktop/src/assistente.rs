@@ -7,7 +7,8 @@
 //! "Agora não" leva direto à equipe. "Sair do assistente" fecha; os Primeiros passos continuam
 //! mostrando o que falta.
 
-use cardeal_ui::atoms::{Botao, Etiqueta, Rotulo};
+use cardeal_ui::atoms::{Botao, Rotulo};
+use cardeal_ui::molecules::IndicadorPassos;
 use cardeal_ui::organisms::Painel;
 use cardeal_ui::tokens::Espaco;
 use eframe::egui;
@@ -224,16 +225,8 @@ pub fn faixa(ui: &mut egui::Ui, e: &mut EstadoAssistente) -> Option<Pedido> {
             });
         });
         ui.add_space(Espaco::E8);
-        ui.horizontal_wrapped(|ui| {
-            for (n, p) in seq.iter().enumerate() {
-                let rotulo = format!("{} {}", n + 1, p.nome());
-                ui.add(match n.cmp(&i) {
-                    std::cmp::Ordering::Less => Etiqueta::positiva(rotulo),
-                    std::cmp::Ordering::Equal => Etiqueta::info(rotulo),
-                    std::cmp::Ordering::Greater => Etiqueta::neutra(rotulo),
-                });
-            }
-        });
+        let nomes: Vec<&str> = seq.iter().map(|p| p.nome()).collect();
+        ui.add(IndicadorPassos::novo(&nomes, i));
         ui.add_space(Espaco::E12);
         ui.add(Rotulo::titulo_secao(e.passo.titulo()));
         ui.add_space(Espaco::E4);
