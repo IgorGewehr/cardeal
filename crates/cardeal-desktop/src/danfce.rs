@@ -118,6 +118,7 @@ pub fn montar(d: &DetalheDocumento) -> Result<DanfcePdf, String> {
         homologacao: d.resumo.ambiente == AmbienteFiscal::Homologacao,
         contingencia: d.resumo.contingencia_em.is_some(),
         fuso: Fuso::BRASILIA,
+        informacoes: nota.informacoes.clone(),
     })
 }
 

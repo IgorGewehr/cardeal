@@ -24,6 +24,7 @@ mod nfe;
 mod nfse;
 pub mod regras;
 mod sped;
+mod tributos;
 
 const FUSO: Fuso = Fuso::BRASILIA;
 
@@ -105,6 +106,8 @@ pub struct EstadoFiscal {
     pub sped: sped::FormSped,
     /// As operações fiscais e as regras de CFOP.
     pub regras: regras::EstadoRegras,
+    /// Os tributos aproximados (Lei 12.741).
+    pub tributos: tributos::FormTributos,
     /// O passo aberto à direita; `None` = abrir no primeiro que falta.
     pub secao: Option<SecaoFiscal>,
 }
@@ -119,11 +122,12 @@ pub enum SecaoFiscal {
     Nfe,
     Nfse,
     Sped,
+    Tributos,
     Regras,
 }
 
 impl SecaoFiscal {
-    const TODAS: [Self; 8] = [
+    const TODAS: [Self; 9] = [
         Self::Certificado,
         Self::Dados,
         Self::Conexao,
@@ -131,6 +135,7 @@ impl SecaoFiscal {
         Self::Nfe,
         Self::Nfse,
         Self::Sped,
+        Self::Tributos,
         Self::Regras,
     ];
 
@@ -143,6 +148,7 @@ impl SecaoFiscal {
             Self::Nfe => "NF-e (nota de venda)",
             Self::Nfse => "NFS-e (nota de serviço)",
             Self::Sped => "SPED fiscal",
+            Self::Tributos => "Tributos aproximados",
             Self::Regras => "Operações e regras",
         }
     }
@@ -156,6 +162,7 @@ impl SecaoFiscal {
             Self::Nfe => "Série e último número",
             Self::Nfse => "Código do serviço e alíquota",
             Self::Sped => "Contabilista e arquivo do mês",
+            Self::Tributos => "Lei 12.741: a tabela do IBPT",
             Self::Regras => "O CFOP de cada nota sai daqui",
         }
     }
@@ -275,6 +282,7 @@ impl EstadoFiscal {
         self.nfse.carregar(motor, sessao);
         self.sped.carregar(motor, sessao);
         self.regras.carregar(motor, sessao);
+        self.tributos.carregar(motor, sessao);
     }
 
     fn erro_em(&self, campo: &str) -> Option<String> {
@@ -422,6 +430,9 @@ fn secao_atual(
         SecaoFiscal::Nfe => nfe::secao(ui, motor, sessao, &mut estado.nfe, pode_configurar),
         SecaoFiscal::Nfse => nfse::secao(ui, motor, sessao, &mut estado.nfse, pode_configurar),
         SecaoFiscal::Sped => sped::secao(ui, motor, sessao, &mut estado.sped, pode_configurar),
+        SecaoFiscal::Tributos => {
+            tributos::secao(ui, motor, sessao, &mut estado.tributos, pode_configurar);
+        }
         SecaoFiscal::Regras => regras::secao(ui, motor, sessao, &mut estado.regras),
     }
 }
@@ -490,6 +501,18 @@ fn estado_da_secao(estado: &EstadoFiscal, secao: SecaoFiscal) -> (Tom, String) {
                 (Tom::Neutro, "regime normal".into())
             } else {
                 (Tom::Positivo, "configurado".into())
+            }
+        }
+        SecaoFiscal::Tributos => {
+            let t = &estado.tributos;
+            if t.vencida(cardeal_kernel::Data::hoje(FUSO)) {
+                (Tom::Atencao, "tabela vencida".into())
+            } else if let Some(v) = &t.situacao.versao {
+                (Tom::Positivo, format!("IBPT {v}"))
+            } else if t.configurado() {
+                (Tom::Positivo, "padrão".into())
+            } else {
+                (Tom::Neutro, "a configurar".into())
             }
         }
         SecaoFiscal::Regras => {

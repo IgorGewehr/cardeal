@@ -637,6 +637,12 @@ pub(crate) mod sqlite {
         };
         let nota = match nota {
             Ok(mut n) if problemas.is_empty() => {
+                crate::tributos_aproximados::sqlite::aplicar(
+                    c,
+                    ctx.empresa,
+                    &n.itens,
+                    &mut n.informacoes,
+                )?;
                 if ambiente == AmbienteFiscal::Homologacao {
                     marcar_homologacao(&mut n);
                 }

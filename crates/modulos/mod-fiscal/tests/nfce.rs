@@ -1260,6 +1260,83 @@ fn sefaz_fora_a_nota_sai_em_contingencia_e_e_transmitida_quando_ela_volta() {
 }
 
 #[test]
+fn a_nfce_leva_os_tributos_aproximados_da_tabela_do_ibpt_ou_os_padrao() {
+    use mod_fiscal::tributos_aproximados::{
+        Aliquotas, DefinirTributosPadrao, ImportarTabelaIbpt, Situacao, SituacaoTributosAproximados,
+    };
+    let m = Mundo::novo();
+    let cen = m.cenario();
+    m.configurar(1);
+    let info = |doc: Id| {
+        m.documento(doc)
+            .nota
+            .unwrap()
+            .informacoes
+            .unwrap_or_default()
+    };
+
+    // Sem tabela nem padrão: a nota sai sem o texto.
+    let sem = m.emitir(m.vender(&cen, cen.produto, 1, false));
+    assert!(!info(sem.id).contains("Trib. aprox."));
+
+    // A tabela do IBPT: o NCM do produto a 13,45% federal e 18% estadual.
+    let csv = "codigo;ex;tipo;descricao;nacionalfederal;importadosfederal;estadual;municipal;\
+               vigenciainicio;vigenciafim;chave;versao;fonte\n\
+               39269090;;0;Outras obras de plástico;13.45;17.95;18.00;0.00;01/12/2026;31/01/2027;\
+               A1B2C3;26.1.A;IBPTax\n";
+    m.rodar(
+        "fiscal.importar_tabela_ibpt.v1",
+        &ImportarTabelaIbpt { csv: csv.into() },
+    )
+    .unwrap();
+    let s: Situacao = m.consultar(
+        "fiscal.tributos_aproximados.v1",
+        &SituacaoTributosAproximados,
+    );
+    assert_eq!((s.versao.as_deref(), s.linhas), (Some("26.1.A"), 1));
+    let com = m.emitir(m.vender(&cen, cen.produto, 1, false));
+    let texto = info(com.id);
+    assert!(texto.contains("Trib. aprox.: R$"), "{texto}");
+    assert!(texto.contains("Fonte: IBPT 26.1.A A1B2C3."), "{texto}");
+    let total = com.total;
+    let federal = total.aplicar(
+        cardeal_kernel::Percentual::milesimos(13_450),
+        cardeal_kernel::Arredondamento::MeioAcima,
+    );
+    assert!(
+        texto.contains(&format!("{} Federal", federal.formatar_com_simbolo())),
+        "{texto} / total {total:?}"
+    );
+
+    // NCM fora da tabela: o padrão da empresa, com a fonte dita.
+    m.rodar(
+        "fiscal.definir_tributos_padrao.v1",
+        &DefinirTributosPadrao {
+            padrao: Some(Aliquotas {
+                federal_nacional: cardeal_kernel::Percentual::pontos(4),
+                federal_importado: cardeal_kernel::Percentual::pontos(4),
+                estadual: cardeal_kernel::Percentual::pontos(2),
+                municipal: cardeal_kernel::Percentual::ZERO,
+            }),
+        },
+    )
+    .unwrap();
+    m.rodar(
+        "fiscal.importar_tabela_ibpt.v1",
+        &ImportarTabelaIbpt {
+            csv: csv.replace("39269090", "85171231"),
+        },
+    )
+    .unwrap();
+    let padrao = m.emitir(m.vender(&cen, cen.produto, 1, false));
+    assert!(
+        info(padrao.id).contains("Fonte: estimativa da empresa."),
+        "{}",
+        info(padrao.id)
+    );
+}
+
+#[test]
 fn sem_internet_a_nfce_sai_em_contingencia_assinada_no_cardeal_e_vai_quando_a_rede_volta() {
     let m = Mundo::novo();
     let cen = m.cenario();

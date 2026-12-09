@@ -38,6 +38,15 @@ impl Modulo for ModuloFiscal {
             .consulta::<SituacaoFiscal>("fiscal.situacao.v1")
             .consulta::<StatusDaSefaz>("fiscal.status_sefaz.v1")
             .comando::<ConfigurarNfce>("fiscal.configurar_nfce.v1")
+            .comando::<crate::tributos_aproximados::ImportarTabelaIbpt>(
+                "fiscal.importar_tabela_ibpt.v1",
+            )
+            .comando::<crate::tributos_aproximados::DefinirTributosPadrao>(
+                "fiscal.definir_tributos_padrao.v1",
+            )
+            .consulta::<crate::tributos_aproximados::SituacaoTributosAproximados>(
+                "fiscal.tributos_aproximados.v1",
+            )
             .comando::<EmitirNfceDoCupom>("fiscal.emitir_nfce_do_cupom.v1")
             .comando::<ReenviarDocumento>("fiscal.reenviar_documento.v1")
             .comando::<CancelarNfce>("fiscal.cancelar_nfce.v1")

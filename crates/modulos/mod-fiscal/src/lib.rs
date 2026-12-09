@@ -55,6 +55,7 @@ mod tipos;
 pub mod transferencia;
 mod transporte;
 mod tributacao;
+pub mod tributos_aproximados;
 
 pub use cardeal_fiscal::{AmbienteFiscal, ModeloFiscal, StatusSefaz};
 pub use cardeal_regras_fiscais as motor;

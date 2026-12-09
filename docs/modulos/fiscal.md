@@ -692,3 +692,29 @@ translitera aspas curvas, travessão e reticências em vez de pôr "?".
   o CFOP de saída antigo só em leitura, com "Remover".
 - **Função pública para outros módulos:** `devolucao_compra::documento_da_devolucao_comum`
   (a NF-e de uma devolução, sem ler a tabela do fiscal).
+
+## Tributos aproximados — Lei 12.741 (2026-12-09)
+
+A venda ao consumidor informa o valor aproximado dos tributos (federal, estadual, municipal).
+
+- **Onde sai:** nas informações complementares (`infCpl`) da NFC-e sempre, e da NF-e quando
+  `consumidor_final` (venda e OS). O texto é
+  `Trib. aprox.: R$ x Federal, R$ y Estadual e R$ z Municipal (total R$ t). Fonte: IBPT {versão} {chave}.`,
+  junto ao texto do Simples. O XML é o mesmo pelo `sefaz-api` e na contingência off-line (o
+  `nfce_offline` já leva o `infCpl`); o DANFCE e o DANFE imprimem.
+- **Por que `infCpl` e não `vTotTrib`:** a lei aceita o painel/infCpl; o `sefaz-api` não tem o
+  campo `vTotTrib` no pedido (só no XSD). Mudar o `sefaz-api` não traria nada ao consumidor
+  (o cupom já mostra o texto). Se um dia a contabilidade pedir `vTotTrib`, é um campo a mais em
+  `ItemDocumento` e no pedido.
+- **Fonte (decisão):** a tabela do IBPT por NCM, importada em Configurações › Fiscal ›
+  Tributos aproximados (o CSV `TabelaIBPTax{UF}…csv`, latin-1 ou UTF-8; só linhas de tipo 0
+  sem `ex`). Federal nacional ou importado pela origem do ICMS (1, 2, 6, 7 = importado). Para o
+  NCM fora da tabela (ou sem tabela), as **alíquotas padrão** que a empresa informa (no Simples,
+  a contabilidade costuma dar a alíquota efetiva). Sem nenhuma das duas, a nota sai **sem** o
+  texto — nunca com um valor inventado. Se um item da nota não tem de onde tirar, a nota toda
+  sai sem o texto (não se soma meia nota).
+- **Tabelas:** `fiscal_ibpt(empresa, ncm, nacional, importado, estadual, municipal)` em
+  milésimos de ponto e `fiscal_tributos_aproximados` (versão, chave, vigência, padrão) — v18.
+- **Comandos:** `fiscal.importar_tabela_ibpt.v1`, `fiscal.definir_tributos_padrao.v1`
+  (`fiscal.configurar`); consulta `fiscal.tributos_aproximados.v1` (`fiscal.ver`). A tela
+  marca "tabela vencida" quando passa a vigência.

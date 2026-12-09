@@ -589,6 +589,21 @@ impl EstadoAutenticado {
             self.settings.abrir_regra_nova(motor, s);
             return;
         }
+        if cena == "config-fiscal-tributos" {
+            self.area = Area::Configuracoes;
+            let csv = "codigo;ex;tipo;descricao;nacionalfederal;importadosfederal;estadual;\
+                       municipal;vigenciainicio;vigenciafim;chave;versao;fonte\n\
+                       39269090;;0;Outras obras de plástico;13.45;17.95;18.00;0.00;01/12/2026;\
+                       31/05/2027;A1B2C3;26.1.A;IBPTax\n";
+            let _ = motor.executar(
+                s,
+                "fiscal.importar_tabela_ibpt.v1",
+                &mod_fiscal::tributos_aproximados::ImportarTabelaIbpt { csv: csv.into() },
+            );
+            self.settings
+                .abrir_fiscal_em(motor, s, tela_fiscal::SecaoFiscal::Tributos);
+            return;
+        }
         if cena == "config-fiscal-regras" {
             self.area = Area::Configuracoes;
             self.settings

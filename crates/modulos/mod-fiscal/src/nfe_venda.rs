@@ -298,6 +298,7 @@ pub(crate) mod sqlite {
         let nota = match (nota, transporte) {
             (Ok(mut n), Ok(t)) if problemas.is_empty() => {
                 n.transporte = t;
+                crate::tributos_aproximados::sqlite::na_nfe(c, ctx.empresa, &mut n)?;
                 Ok(n)
             }
             (Ok(_), Ok(_)) => Err(problemas),

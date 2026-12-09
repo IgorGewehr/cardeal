@@ -417,6 +417,32 @@ CREATE INDEX fiscal_os_pecas_ordem ON fiscal_os_pecas(empresa, ordem);
 /// v16: as **operações e regras fiscais** da empresa (ADR-0023). A biblioteca padrão vive no
 /// código; aqui ficam os ajustes das operações, as regras da empresa (nunca apagadas: cada
 /// edição é uma versão) e a trilha de decisão de cada documento.
+/// Lei 12.741: a tabela do IBPT importada pela empresa (por NCM, em milésimos de ponto) e a
+/// versão dela, mais as alíquotas aproximadas padrão (sem a tabela ou NCM fora dela).
+const SQL_V18: &str = "
+CREATE TABLE fiscal_ibpt (
+    empresa   BLOB    NOT NULL REFERENCES nucleo_empresa(id),
+    ncm       TEXT    NOT NULL,
+    nacional  INTEGER NOT NULL,
+    importado INTEGER NOT NULL,
+    estadual  INTEGER NOT NULL,
+    municipal INTEGER NOT NULL,
+    PRIMARY KEY (empresa, ncm)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE fiscal_tributos_aproximados (
+    empresa          BLOB PRIMARY KEY REFERENCES nucleo_empresa(id),
+    versao           TEXT,
+    chave            TEXT,
+    vigencia_fim     INTEGER,
+    linhas           INTEGER,
+    importada_em     INTEGER,
+    padrao_nacional  INTEGER,
+    padrao_importado INTEGER,
+    padrao_estadual  INTEGER,
+    padrao_municipal INTEGER
+) STRICT;
+";
+
 /// O ajuste da empresa a uma operação: só o que ela muda (ativa e natureza); o resto vem da
 /// biblioteca, então as correções dela chegam a todas. `fiscal_operacao` (a cópia inteira, em
 /// postcard) fica sem uso.
@@ -582,6 +608,12 @@ const MIGRACOES: &[Migracao] = &[
         versao: 17,
         nome: "fiscal_operacao_ajuste",
         sql: SQL_V17,
+        tipo: TipoMigracao::Esquema,
+    },
+    Migracao {
+        versao: 18,
+        nome: "fiscal_tributos_aproximados",
+        sql: SQL_V18,
         tipo: TipoMigracao::Esquema,
     },
 ];

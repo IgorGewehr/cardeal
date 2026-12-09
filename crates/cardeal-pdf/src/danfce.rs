@@ -78,6 +78,9 @@ pub struct DanfcePdf {
     pub contingencia: bool,
     /// O fuso das datas impressas.
     pub fuso: Fuso,
+    /// As informações complementares da nota (o texto do Simples, os tributos aproximados da
+    /// Lei 12.741…), impressas depois dos pagamentos.
+    pub informacoes: Option<String>,
 }
 
 /// A chave em 11 grupos de 4 dígitos, como o manual pede.
@@ -168,6 +171,10 @@ pub(crate) fn compor(c: &mut impl Escrita, d: &DanfcePdf, qr: Option<&QrCode>) {
     c.tracejado();
 
     itens_e_totais(c, d);
+    if let Some(info) = d.informacoes.as_deref().filter(|i| !i.trim().is_empty()) {
+        c.centro(info, Fonte::Regular, pequeno);
+        c.tracejado();
+    }
 
     c.centro("Consulte pela Chave de Acesso em", Fonte::Negrito, pequeno);
     c.centro(&d.url_consulta, Fonte::Regular, pequeno);
@@ -300,6 +307,11 @@ mod testes {
             homologacao: true,
             contingencia: false,
             fuso: Fuso::BRASILIA,
+            informacoes: Some(
+                "Trib. aprox.: R$ 3,36 Federal, R$ 4,50 Estadual e R$ 0,00 Municipal (total \
+                 R$ 7,86). Fonte: IBPT 26.1.A."
+                    .into(),
+            ),
         }
     }
 
@@ -319,6 +331,7 @@ mod testes {
         assert!(texto.contains("HOMOLOGA"));
         assert!(texto.contains("4326 1065 6097"));
         assert!(texto.contains("Protocolo de autoriza"));
+        assert!(texto.contains("Trib. aprox."), "Lei 12.741 no cupom");
         // O QR Code são retângulos pretos.
         assert!(texto.matches(" re f").count() > 50);
     }
