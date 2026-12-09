@@ -144,6 +144,14 @@ português — o admin nunca vê `fin.rec.bx`.
 Papéis de fábrica são imutáveis (`sistema = 1`); o admin cria cópias para ajustar. **Exceção: os
 limites** (§3.4) — o que o papel pode fazer é da fábrica; o tamanho do poder é da empresa.
 
+**Papéis da empresa (2026-12-09).** Configurações › Usuários e acesso › Papéis: "Novo papel" começa
+de um de fábrica (as permissões e o teto de desconto) e a pessoa marca o que entra, módulo a módulo
+(`empresa.criar_papel.v1`, `editar_papel`, `excluir_papel`, `atribuir_papel_personalizado`). Regras:
+só entra no papel o que a sessão que grava tem (sem escalada — o Gerente não fabrica um papel com o
+que lhe falta); nome de papel de fábrica ou repetido é recusado; papel em uso não se exclui; o do
+Administrador não é personalizável. A permissão nova vale no próximo login. O teto de desconto do
+papel da empresa é o do papel de fábrica de onde veio (a tela de tetos ainda lista só os de fábrica).
+
 ### 3.3 Escopo (a parte ABAC)
 
 Permissão sozinha não basta. Toda verificação carrega um **escopo**:

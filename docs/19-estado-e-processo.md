@@ -29,6 +29,10 @@ compartilhada com o gust-code — `git fetch` antes de enviar).
 - **Motor fiscal por operações, fase CFOP** (ADR-0023): toda nota tira o CFOP das regras da
   operação e guarda o porquê; Configurações › Fiscal › Operações e regras; Compras › Devoluções
   com a NF-e pela operação 120.
+- **Primeiro uso:** depois do primeiro acesso abre a configuração inicial passo a passo (faixa no
+  alto das Configurações: empresa → "vai emitir notas?" → certificado, inscrição, teste/produção,
+  NFC-e, NF-e → equipe), tudo pulável; reabre pelos Primeiros passos. Papéis da empresa criados e
+  atribuídos em Configurações › Usuários e acesso (`docs/08` §3.2).
 - Grupo de CNPJs numa base (ADR-0017): clientes e catálogo são da organização; o resto é de cada
   CNPJ, e os carregamentos por id filtram a empresa da sessão.
 - Segurança: Argon2id, TOTP, cofre AES-256-GCM (chave protegida pelo DPAPI no Windows), permissão
