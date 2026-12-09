@@ -14,7 +14,7 @@ use cardeal_ui::molecules::{
     BarraFiltros, Campo, CartaoKpi, EstadoVazio, SeletorMes, SeletorOpcao,
 };
 use cardeal_ui::organisms::{
-    notificar, ColunaGrade, Dialogo, FaixaKpi, Grade, Notificacao, Painel,
+    notificar, ColunaGrade, Dialogo, Direcao, FaixaKpi, Grade, Notificacao, Ordenacao, Painel,
 };
 use cardeal_ui::tokens::Espaco;
 use eframe::egui;
@@ -30,8 +30,9 @@ use mod_fiscal::{
 use super::devolucao::{self, AcaoNfe, FormDevolucao};
 use crate::fiscal_fundo;
 
-/// A situação da NF-e de devolução, para o filtro.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// A situação da NF-e de devolução, para o filtro. A ordem é a do caminho da nota (e a de
+/// ordenar a coluna NF-e).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum SituacaoNfe {
     AEmitir,
     NaFila,
@@ -83,6 +84,8 @@ pub(super) struct EstadoDevolucoes {
     lista: Vec<DevolucaoNaLista>,
     busca: String,
     situacao: Option<SituacaoNfe>,
+    /// A coluna e a direção da lista (clique no cabeçalho).
+    ordenacao: Ordenacao,
     /// O crédito com fornecedores ainda em aberto (`None`: sem permissão para ver).
     credito_em_aberto: Option<Dinheiro>,
     erro: Option<String>,
@@ -208,7 +211,7 @@ impl EstadoDevolucoes {
     /// As linhas que passam na busca e no filtro da situação.
     fn visiveis(&self) -> Vec<usize> {
         let termo = cardeal_kernel::texto::sem_acentos(self.busca.trim()).to_lowercase();
-        (0..self.lista.len())
+        let mut indices: Vec<usize> = (0..self.lista.len())
             .filter(|&i| {
                 let l = &self.lista[i];
                 (termo.is_empty()
@@ -220,7 +223,45 @@ impl EstadoDevolucoes {
                         .situacao
                         .is_none_or(|s| s == SituacaoNfe::de(l.nfe.as_ref()))
             })
-            .collect()
+            .collect();
+        // A ordem vale sobre os visíveis, a cada quadro: a fila fiscal recarrega a lista.
+        if let Some((coluna, direcao)) = self.ordenacao.atual() {
+            let lista = &self.lista;
+            indices.sort_by(|&a, &b| {
+                let (a, b) = (&lista[a], &lista[b]);
+                let ordem = match coluna {
+                    0 => a.devolucao.data.cmp(&b.devolucao.data),
+                    1 => cardeal_kernel::texto::sem_acentos(&a.fornecedor_nome)
+                        .to_lowercase()
+                        .cmp(
+                            &cardeal_kernel::texto::sem_acentos(&b.fornecedor_nome).to_lowercase(),
+                        ),
+                    // O número da nota como número ("9" antes de "10"), quando é número.
+                    2 => (a.numero_nota.parse::<u64>().ok(), &a.numero_nota)
+                        .cmp(&(b.numero_nota.parse::<u64>().ok(), &b.numero_nota)),
+                    3 => a.devolucao.itens.len().cmp(&b.devolucao.itens.len()),
+                    4 => a.devolucao.valor_total.cmp(&b.devolucao.valor_total),
+                    5 => credito(a).cmp(&credito(b)),
+                    6 => SituacaoNfe::de(a.nfe.as_ref()).cmp(&SituacaoNfe::de(b.nfe.as_ref())),
+                    _ => std::cmp::Ordering::Equal,
+                };
+                match direcao {
+                    Direcao::Ascendente => ordem,
+                    Direcao::Descendente => ordem.reverse(),
+                }
+            });
+        }
+        indices
+    }
+}
+
+/// O crédito que a devolução deixou com o fornecedor e ainda não foi abatido.
+fn credito(l: &DevolucaoNaLista) -> Dinheiro {
+    let d = &l.devolucao;
+    if d.credito.is_some() {
+        d.valor_total - d.abatido
+    } else {
+        Dinheiro::ZERO
     }
 }
 
@@ -421,6 +462,7 @@ pub(super) fn corpo(
     let resposta = Grade::nova(colunas)
         .id_salt("devolucoes")
         .selecionavel(None)
+        .ordenacao(estado.ordenacao.atual())
         .vazio("Nenhuma devolução para essa busca.")
         .mostrar(ui, indices.len(), |i, row| {
             let l = &estado.lista[indices[i]];
@@ -441,12 +483,7 @@ pub(super) fn corpo(
                 ui.add(ValorDinheiro::novo(d.valor_total));
             });
             row.col(|ui| {
-                let credito = if d.credito.is_some() {
-                    d.valor_total - d.abatido
-                } else {
-                    Dinheiro::ZERO
-                };
-                ui.add(ValorDinheiro::novo(credito));
+                ui.add(ValorDinheiro::novo(credito(l)));
             });
             row.col(|ui| match &l.nfe {
                 Some(doc) => {
@@ -461,6 +498,8 @@ pub(super) fn corpo(
         let id = estado.lista[indices[i]].devolucao.id;
         estado.abrir_ficha(motor, sessao, id);
     }
+    // A ordem vale a partir do próximo quadro: `visiveis` ordena com ela.
+    let _ = estado.ordenacao.clicar(&resposta);
 }
 
 /// Os diálogos da aba: "Nova devolução" e a ficha.

@@ -147,6 +147,95 @@ impl EstadoTelaCompras {
         devolucoes::preparar_demo(&mut self.devolucoes, motor, sessao, abrir);
     }
 
+    /// Cena `compras-pedidos`: dois fornecedores e três pedidos — um atrasado, um a chegar e um
+    /// rascunho —, para a lista ter o que mostrar e ordenar.
+    #[cfg(feature = "demo")]
+    pub fn preparar_demo_pedidos(&mut self, motor: &Motor, sessao: &Sessao) {
+        use mod_clientes::{CriarPessoa, Papel, PessoaCadastrada, TipoPessoa};
+        use mod_compras::{AprovarPedidoCompra, ItemDoPedido, PedidoSalvo, SalvarPedidoCompra};
+        let fornecedor = |nome: &str| -> Option<Id> {
+            motor
+                .executar(
+                    sessao,
+                    "clientes.criar_pessoa.v1",
+                    &CriarPessoa {
+                        tipo: TipoPessoa::Juridica,
+                        nome: nome.to_owned(),
+                        nome_fantasia: None,
+                        papel_inicial: Papel::Fornecedor,
+                        documento_tipo: None,
+                        documento_numero: None,
+                        data_nascimento: None,
+                        endereco: None,
+                        contato: None,
+                    },
+                )
+                .ok()
+                .map(|p: PessoaCadastrada| p.pessoa)
+        };
+        let produto = motor
+            .consultar(sessao, "estoque.produtos_com_saldo.v1", &ProdutosComSaldo)
+            .ok()
+            .and_then(|p: Vec<ItemProdutoComSaldo>| p.first().map(|p| p.produto));
+        let (Some(pecas), Some(atacado), Some(produto)) = (
+            fornecedor("Distribuidora Peças Cell LTDA"),
+            fornecedor("Atacado Eletrônicos Sul"),
+            produto,
+        ) else {
+            return;
+        };
+        let hoje = Data::hoje(Fuso::BRASILIA);
+        // (fornecedor, entrega em dias, quantidade, preço, aprovar)
+        for (fornecedor, entrega, quantidade, preco, aprovar) in [
+            (pecas, Some(-2), 4, 170, true),
+            (atacado, Some(5), 10, 155, true),
+            (pecas, None, 2, 175, false),
+        ] {
+            let Ok(salvo) = motor.executar(
+                sessao,
+                "compras.salvar_pedido.v1",
+                &SalvarPedidoCompra {
+                    pedido: None,
+                    fornecedor,
+                    previsao_entrega: entrega.map(|d| hoje.mais_dias(d)),
+                    condicao_pagamento: "28 dias".to_owned(),
+                    frete: Dinheiro::ZERO,
+                    observacao: String::new(),
+                    itens: vec![ItemDoPedido {
+                        produto,
+                        quantidade: cardeal_kernel::Quantidade::unidades(quantidade),
+                        preco_unitario: cardeal_kernel::Preco::reais(preco),
+                        para_os: Vec::new(),
+                    }],
+                },
+            ) else {
+                continue;
+            };
+            let salvo: PedidoSalvo = salvo;
+            if aprovar {
+                let _ = motor.executar(
+                    sessao,
+                    "compras.aprovar_pedido.v1",
+                    &AprovarPedidoCompra {
+                        pedido: salvo.pedido,
+                    },
+                );
+            }
+        }
+        self.aba = AbaCompras::Pedidos;
+        self.carregar(motor, sessao);
+    }
+
+    /// Cena `compras-fornecedores`: as notas das devoluções e os pedidos da demo, vistos por
+    /// fornecedor.
+    #[cfg(feature = "demo")]
+    pub fn preparar_demo_fornecedores(&mut self, motor: &Motor, sessao: &Sessao) {
+        self.preparar_demo_devolucoes(motor, sessao, "");
+        self.preparar_demo_pedidos(motor, sessao);
+        self.aba = AbaCompras::Fornecedores;
+        self.carregar(motor, sessao);
+    }
+
     /// A NF-e da primeira devolução que já tem uma (a demonstração de Notas fiscais).
     #[cfg(feature = "demo")]
     pub fn primeira_nfe_de_devolucao(&self) -> Option<Id> {

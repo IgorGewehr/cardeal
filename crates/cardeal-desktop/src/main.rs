@@ -513,6 +513,16 @@ impl EstadoAutenticado {
                 .preparar_demo_devolucoes(motor, s, abrir.trim_start_matches('-'));
             return;
         }
+        if cena == "compras-fornecedores" {
+            self.area = Area::Compras;
+            self.compras.preparar_demo_fornecedores(motor, s);
+            return;
+        }
+        if cena == "compras-pedidos" {
+            self.area = Area::Compras;
+            self.compras.preparar_demo_pedidos(motor, s);
+            return;
+        }
         if cena == "compras" {
             self.area = Area::Compras;
             self.compras.carregar(motor, s);

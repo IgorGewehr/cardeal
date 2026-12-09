@@ -15,7 +15,7 @@ use cardeal_ui::molecules::{
     SeletorOpcao,
 };
 use cardeal_ui::organisms::{
-    notificar, ColunaGrade, Dialogo, FaixaKpi, Grade, Notificacao, Painel,
+    notificar, ColunaGrade, Dialogo, Direcao, FaixaKpi, Grade, Notificacao, Ordenacao, Painel,
 };
 use cardeal_ui::tokens::{Espaco, TemaUi};
 use eframe::egui;
@@ -188,6 +188,8 @@ pub struct EstadoPedidos {
     /// Mostrar também os terminados (recebidos, encerrados, cancelados).
     todos: bool,
     busca: String,
+    /// A coluna e a direção da lista (clique no cabeçalho).
+    ordenacao: Ordenacao,
     fornecedores: Vec<ItemPessoa>,
     erro: Option<String>,
     dlg: Dlg,
@@ -287,6 +289,60 @@ pub fn abrir_pedido(estado: &mut EstadoPedidos, motor: &Motor, sessao: &Sessao, 
     estado.abrir(motor, sessao, pedido);
 }
 
+/// O que a etiqueta da situação diz (também a chave de ordenar a coluna). O atrasado tem rótulo
+/// curto: "Aguardando entrega · atrasado" não cabia na coluna e o fim, que é o que importa,
+/// era cortado.
+const fn rotulo_estado(e: EstadoPedido, atrasado: bool) -> &'static str {
+    match e {
+        EstadoPedido::Enviado if atrasado => "Entrega atrasada",
+        EstadoPedido::ParcialmenteRecebido if atrasado => "Parcial · atrasado",
+        _ => e.nome(),
+    }
+}
+
+/// Os pedidos que a lista mostra (índices em `lista`): a busca — número ou fornecedor, sem
+/// acento — e a ordem escolhida no cabeçalho, aplicada a cada quadro.
+fn visiveis(estado: &EstadoPedidos, hoje: Data) -> Vec<usize> {
+    let termo = crate::tela_notas::termo_de_busca(&estado.busca);
+    let mut indices: Vec<usize> = (0..estado.lista.len())
+        .filter(|&i| {
+            let p = &estado.lista[i];
+            termo.is_empty()
+                || crate::tela_notas::termo_de_busca(&p.fornecedor_nome).contains(&termo)
+                || p.numero.to_string().contains(&termo)
+        })
+        .collect();
+    if let Some((coluna, direcao)) = estado.ordenacao.atual() {
+        let lista = &estado.lista;
+        indices.sort_by(|&a, &b| {
+            let (a, b) = (&lista[a], &lista[b]);
+            let ordem = match coluna {
+                0 => a.numero.cmp(&b.numero),
+                1 => crate::tela_notas::termo_de_busca(&a.fornecedor_nome)
+                    .cmp(&crate::tela_notas::termo_de_busca(&b.fornecedor_nome)),
+                2 => a.data.cmp(&b.data),
+                // Sem entrega combinada vai para o fim na ordem crescente.
+                3 => match (a.previsao_entrega, b.previsao_entrega) {
+                    (Some(x), Some(y)) => x.cmp(&y),
+                    (Some(_), None) => std::cmp::Ordering::Less,
+                    (None, Some(_)) => std::cmp::Ordering::Greater,
+                    (None, None) => std::cmp::Ordering::Equal,
+                },
+                4 => a.total.cmp(&b.total),
+                5 => a.recebido.cmp(&b.recebido),
+                6 => rotulo_estado(a.estado, a.atrasado(hoje))
+                    .cmp(rotulo_estado(b.estado, b.atrasado(hoje))),
+                _ => std::cmp::Ordering::Equal,
+            };
+            match direcao {
+                Direcao::Ascendente => ordem,
+                Direcao::Descendente => ordem.reverse(),
+            }
+        });
+    }
+    indices
+}
+
 /// O rótulo e o tom do estado.
 pub fn etiqueta_estado(e: EstadoPedido, atrasado: bool) -> Etiqueta {
     let tom = match e {
@@ -297,12 +353,7 @@ pub fn etiqueta_estado(e: EstadoPedido, atrasado: bool) -> Etiqueta {
         EstadoPedido::Recebido => Tom::Positivo,
         EstadoPedido::Encerrado | EstadoPedido::Cancelado => Tom::Neutro,
     };
-    let texto = if atrasado {
-        format!("{} · atrasado", e.nome())
-    } else {
-        e.nome().to_owned()
-    };
-    Etiqueta::nova(texto, tom)
+    Etiqueta::nova(rotulo_estado(e, atrasado), tom)
 }
 
 /// O miolo da aba.
@@ -350,41 +401,41 @@ pub fn corpo(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut Est
     .mostrar(ui);
     ui.add_space(Espaco::E12);
 
-    ui.horizontal(|ui| {
-        let rot = if estado.todos {
-            "Só os em andamento"
-        } else {
-            "Mostrar também os terminados"
-        };
-        if ui.add(Botao::fantasma(rot).pequeno()).clicked() {
-            estado.todos = !estado.todos;
-            estado.recarregar(motor, sessao);
-        }
-    });
-    ui.add_space(Espaco::E8);
+    // Os terminados (recebidos, encerrados, cancelados) entram pelo filtro: a consulta muda.
+    let mut todos = Some(estado.todos);
+    BarraFiltros::nova(&mut estado.busca)
+        .marcador("Buscar por fornecedor ou número")
+        .filtro(|ui| {
+            SeletorOpcao::novo("Pedidos mostrados", &mut todos)
+                .sem_rotulo()
+                .opcao(false, "Em andamento")
+                .opcao(true, "Todos, com os terminados")
+                .mostrar(ui);
+        })
+        .mostrar(ui);
+    if todos != Some(estado.todos) {
+        estado.todos = todos.unwrap_or(false);
+        estado.recarregar(motor, sessao);
+    }
 
     if estado.lista.is_empty() {
         if estado.erro.is_none()
-            && EstadoVazio::novo(Icone::Carrinho, "Nenhum pedido de compra em andamento.")
-                .acao("Fazer um pedido")
-                .mostrar(ui)
+            && EstadoVazio::novo(
+                Icone::Carrinho,
+                if estado.todos {
+                    "Nenhum pedido de compra ainda."
+                } else {
+                    "Nenhum pedido de compra em andamento."
+                },
+            )
+            .acao("Fazer um pedido")
+            .mostrar(ui)
         {
             abrir_novo(estado);
         }
         return;
     }
-    BarraFiltros::nova(&mut estado.busca)
-        .marcador("Buscar por fornecedor ou número")
-        .mostrar(ui);
-    let termo = estado.busca.trim().to_lowercase();
-    let indices: Vec<usize> = (0..estado.lista.len())
-        .filter(|&i| {
-            let p = &estado.lista[i];
-            termo.is_empty()
-                || p.fornecedor_nome.to_lowercase().contains(&termo)
-                || p.numero.to_string().contains(&termo)
-        })
-        .collect();
+    let indices = visiveis(estado, hoje);
     let colunas = vec![
         ColunaGrade::nova("Nº").largura(60.0).numero(),
         ColunaGrade::nova("Fornecedor"),
@@ -397,6 +448,7 @@ pub fn corpo(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut Est
     let resposta = Grade::nova(colunas)
         .id_salt("pedidos")
         .selecionavel(None)
+        .ordenacao(estado.ordenacao.atual())
         .vazio("Nenhum pedido para essa busca.")
         .mostrar(ui, indices.len(), |i, row| {
             let p = &estado.lista[indices[i]];
@@ -429,6 +481,8 @@ pub fn corpo(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut Est
         let id = estado.lista[indices[i]].pedido;
         estado.abrir(motor, sessao, id);
     }
+    // A ordem vale a partir do próximo quadro: `visiveis` ordena com ela.
+    let _ = estado.ordenacao.clicar(&resposta);
 }
 
 /// Os diálogos da aba.
@@ -1283,5 +1337,61 @@ mod testes {
         // A linha vazia que sobrou no fim não atrapalha.
         f.linhas.push(LinhaPedido::default());
         assert_eq!(f.comando().unwrap().itens.len(), 1);
+    }
+
+    fn resumo(numero: u32, fornecedor: &str, entrega: Option<i32>, reais: i64) -> ResumoPedido {
+        let hoje = Data::hoje(Fuso::BRASILIA);
+        ResumoPedido {
+            pedido: Id::novo(),
+            numero,
+            fornecedor: Id::novo(),
+            fornecedor_nome: fornecedor.to_owned(),
+            data: hoje,
+            previsao_entrega: entrega.map(|d| hoje.mais_dias(d)),
+            estado: EstadoPedido::Enviado,
+            total: Dinheiro::reais(reais),
+            recebido: Dinheiro::ZERO,
+        }
+    }
+
+    #[test]
+    fn busca_sem_acento_e_ordem_pelo_cabecalho() {
+        let hoje = Data::hoje(Fuso::BRASILIA);
+        let mut estado = EstadoPedidos {
+            lista: vec![
+                resumo(1, "Peças Célula", Some(-2), 680),
+                resumo(2, "Atacado Sul", Some(5), 1550),
+                resumo(3, "Bazar Norte", None, 350),
+            ],
+            ..EstadoPedidos::default()
+        };
+        let numeros = |e: &EstadoPedidos| {
+            visiveis(e, hoje)
+                .iter()
+                .map(|&i| e.lista[i].numero)
+                .collect::<Vec<_>>()
+        };
+        estado.busca = "pecas celula".into();
+        assert_eq!(numeros(&estado), [1]);
+        estado.busca.clear();
+        let clicar = |e: &mut EstadoPedidos, coluna| {
+            let _ = e.ordenacao.clicar(&cardeal_ui::organisms::RespostaGrade {
+                linha_clicada: None,
+                coluna_clicada: Some(coluna),
+            });
+        };
+        clicar(&mut estado, 3);
+        assert_eq!(numeros(&estado), [1, 2, 3], "entrega: a sem data no fim");
+        clicar(&mut estado, 4);
+        assert_eq!(numeros(&estado), [3, 1, 2], "total crescente");
+        clicar(&mut estado, 4);
+        assert_eq!(numeros(&estado), [2, 1, 3], "total decrescente");
+        // A situação ordena pelo que a etiqueta diz: "Aguardando…" antes de "Entrega atrasada".
+        clicar(&mut estado, 6);
+        assert_eq!(numeros(&estado)[2], 1);
+        assert_eq!(
+            rotulo_estado(EstadoPedido::Enviado, true),
+            "Entrega atrasada"
+        );
     }
 }

@@ -112,7 +112,50 @@ pub(super) struct Ficha {
 pub(super) struct EstadoFornecedores {
     linhas: Vec<ResumoFornecedor>,
     busca: String,
+    /// A coluna e a direção da lista (clique no cabeçalho); sem clique, a ordem de [`resumir`].
+    ordenacao: Ordenacao,
     ficha: Option<Ficha>,
+}
+
+/// Os fornecedores que a lista mostra (índices em `linhas`): a busca e a ordem do cabeçalho
+/// (Fornecedor, Comprado, Notas, Última compra, Pedidos em aberto, A pagar).
+fn visiveis(e: &EstadoFornecedores) -> Vec<usize> {
+    let termo = e.busca.trim();
+    let mut indices: Vec<usize> = (0..e.linhas.len())
+        .filter(|&i| {
+            termo.is_empty() || cardeal_kernel::texto::casa_por_palavras(&e.linhas[i].nome, termo)
+        })
+        .collect();
+    if let Some((coluna, direcao)) = e.ordenacao.atual() {
+        let linhas = &e.linhas;
+        indices.sort_by(|&a, &b| {
+            let (a, b) = (&linhas[a], &linhas[b]);
+            let ordem = match coluna {
+                0 => cardeal_kernel::texto::sem_acentos(&a.nome)
+                    .to_lowercase()
+                    .cmp(&cardeal_kernel::texto::sem_acentos(&b.nome).to_lowercase()),
+                1 => a.comprado_12m.cmp(&b.comprado_12m),
+                2 => a.notas_12m.cmp(&b.notas_12m),
+                // Sem compra nenhuma vai para o fim na ordem crescente.
+                3 => match (a.ultima_compra, b.ultima_compra) {
+                    (Some(x), Some(y)) => x.cmp(&y),
+                    (Some(_), None) => std::cmp::Ordering::Less,
+                    (None, Some(_)) => std::cmp::Ordering::Greater,
+                    (None, None) => std::cmp::Ordering::Equal,
+                },
+                // Os atrasados pesam mais que os só em aberto.
+                4 => (a.pedidos_atrasados, a.pedidos_em_aberto)
+                    .cmp(&(b.pedidos_atrasados, b.pedidos_em_aberto)),
+                5 => a.a_pagar.cmp(&b.a_pagar),
+                _ => std::cmp::Ordering::Equal,
+            };
+            match direcao {
+                Direcao::Ascendente => ordem,
+                Direcao::Descendente => ordem.reverse(),
+            }
+        });
+    }
+    indices
 }
 
 impl EstadoFornecedores {
@@ -224,14 +267,9 @@ pub(super) fn corpo(
     BarraFiltros::nova(&mut e.busca)
         .marcador("Buscar fornecedor")
         .mostrar(ui);
-    let termo = e.busca.trim().to_owned();
-    let visiveis: Vec<usize> = (0..e.linhas.len())
-        .filter(|&i| {
-            termo.is_empty() || cardeal_kernel::texto::casa_por_palavras(&e.linhas[i].nome, &termo)
-        })
-        .collect();
+    let visiveis = visiveis(e);
     let mut abrir = None;
-    Grade::nova(vec![
+    let resposta = Grade::nova(vec![
         ColunaGrade::nova("Fornecedor"),
         ColunaGrade::nova("Comprado (12 meses)")
             .largura(150.0)
@@ -244,6 +282,7 @@ pub(super) fn corpo(
     ])
     .com_acoes()
     .id_salt("compras-fornecedores")
+    .ordenacao(e.ordenacao.atual())
     .vazio("Nenhum fornecedor com compra, pedido ou conta em aberto.")
     .mostrar(ui, visiveis.len(), |k, row| {
         let i = visiveis[k];
@@ -285,6 +324,8 @@ pub(super) fn corpo(
             }
         });
     });
+    // A ordem vale a partir do próximo quadro: `visiveis` ordena com ela.
+    let _ = e.ordenacao.clicar(&resposta);
     if let Some(i) = abrir {
         e.abrir(motor, sessao, i);
     }
@@ -482,6 +523,67 @@ mod testes {
         assert_eq!(r[1].notas_12m, 1);
         assert_eq!(r[1].pedidos_em_aberto, 2);
         assert_eq!(r[1].pedidos_atrasados, 1);
+    }
+
+    #[test]
+    fn ordena_pelo_cabecalho_e_a_busca_continua_valendo() {
+        let linha =
+            |nome: &str, reais: i64, ultima: Option<i32>, atrasados: usize| ResumoFornecedor {
+                fornecedor: Id::novo(),
+                nome: nome.to_owned(),
+                notas_12m: 1,
+                comprado_12m: Dinheiro::reais(reais),
+                ultima_compra: ultima.map(Data::de_dias),
+                pedidos_em_aberto: atrasados,
+                pedidos_atrasados: atrasados,
+                a_pagar: Dinheiro::ZERO,
+            };
+        let mut e = EstadoFornecedores {
+            linhas: vec![
+                linha("Óticas Beta", 300, Some(990), 0),
+                linha("Alfa Peças", 100, None, 2),
+                linha("Casa Gama", 200, Some(995), 1),
+            ],
+            ..EstadoFornecedores::default()
+        };
+        let nomes = |e: &EstadoFornecedores| {
+            visiveis(e)
+                .iter()
+                .map(|&i| e.linhas[i].nome.clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            nomes(&e),
+            ["Óticas Beta", "Alfa Peças", "Casa Gama"],
+            "sem clique, a de `resumir`"
+        );
+        let clicar = |e: &mut EstadoFornecedores, coluna| {
+            let _ = e.ordenacao.clicar(&cardeal_ui::organisms::RespostaGrade {
+                linha_clicada: None,
+                coluna_clicada: Some(coluna),
+            });
+        };
+        clicar(&mut e, 0);
+        assert_eq!(
+            nomes(&e),
+            ["Alfa Peças", "Casa Gama", "Óticas Beta"],
+            "o acento não joga para o fim"
+        );
+        clicar(&mut e, 3);
+        assert_eq!(
+            nomes(&e),
+            ["Óticas Beta", "Casa Gama", "Alfa Peças"],
+            "sem compra no fim"
+        );
+        clicar(&mut e, 4);
+        clicar(&mut e, 4);
+        assert_eq!(
+            nomes(&e)[0],
+            "Alfa Peças",
+            "mais atrasados primeiro, decrescente"
+        );
+        e.busca = "gama".into();
+        assert_eq!(nomes(&e), ["Casa Gama"]);
     }
 
     #[test]
