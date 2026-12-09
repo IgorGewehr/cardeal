@@ -55,6 +55,10 @@ pub struct EstadoNotas {
     pub nfses: Vec<mod_fiscal::nfse::NfseNaLista>,
     /// A aba NFS-e mostra só as que pedem atenção.
     pub nfse_so_atencao: bool,
+    /// A busca da aba NFS-e (número, DPS, OS, cliente, valor ou motivo).
+    pub nfse_busca: String,
+    /// A ordem da aba NFS-e (clique no cabeçalho).
+    pub nfse_ordenacao: Ordenacao,
     pub documentos: Vec<DocumentoResumo>,
     pub resumo: Option<ResumoFiscal>,
     pub filtro: Filtro,
@@ -309,7 +313,7 @@ impl EstadoNotas {
 }
 
 /// A busca como se compara: sem acento, em minúsculas e sem espaços nas pontas.
-fn termo_de_busca(busca: &str) -> String {
+pub(crate) fn termo_de_busca(busca: &str) -> String {
     cardeal_kernel::texto::sem_acentos(busca.trim()).to_lowercase()
 }
 

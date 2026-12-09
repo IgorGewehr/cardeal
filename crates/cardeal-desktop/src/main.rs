@@ -534,6 +534,7 @@ impl EstadoAutenticado {
             return;
         }
         if cena == "notas-nfse" {
+            tela_notas_nfse::preparar_demo(motor, s);
             self.area = Area::Fiscal;
             self.notas.tipo = tela_notas::TipoDeNota::Servico;
             self.notas.carregar(motor, s);
