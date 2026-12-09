@@ -10,7 +10,7 @@
 //! - A permissão nova vale no próximo login de quem tem o papel.
 
 use cardeal_auth::PapelDeFabrica;
-use cardeal_kernel::Id;
+use cardeal_kernel::{Id, Percentual};
 use cardeal_modkit::{Comando, Consulta, Risco};
 use serde::{Deserialize, Serialize};
 
@@ -38,6 +38,9 @@ pub struct PapelDaEmpresa {
     pub permissoes: Vec<String>,
     /// Quantos usuários ativos têm o papel nesta empresa.
     pub usuarios: u32,
+    /// O teto de desconto numa venda (`None` = sem teto; o papel sem teto gravado não dá
+    /// desconto: 0%).
+    pub teto: Option<Percentual>,
 }
 
 /// Os papéis da empresa com as permissões (de fábrica primeiro, depois os personalizados).
@@ -123,6 +126,28 @@ impl Comando for ExcluirPapel {
     }
 }
 
+/// O teto de desconto de um papel da empresa (o de fábrica vai por
+/// [`crate::DefinirTetoDeDesconto`]). Ninguém dá a um papel mais desconto do que o próprio.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct DefinirTetoDoPapel {
+    /// O papel da empresa.
+    pub papel: Id,
+    /// De 0% a 100%; `None` = sem teto.
+    pub teto: Option<Percentual>,
+}
+
+impl Comando for DefinirTetoDoPapel {
+    type Saida = ();
+    const PERMISSAO: &'static str = "empresa.usuarios.gerenciar";
+    const RISCO: Risco = Risco::Alto;
+    const AUDITA: bool = true;
+
+    #[cfg(feature = "sqlite")]
+    fn executar(self, ctx: &Ctx, uow: &mut UnidadeDeTrabalho) -> Resultado<()> {
+        sqlite::definir_teto(self, ctx, uow)
+    }
+}
+
 /// Dá a um usuário um papel personalizado nesta empresa (os de fábrica vão por
 /// [`crate::DefinirPapelDoUsuario`]).
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
@@ -149,13 +174,17 @@ impl Comando for AtribuirPapelPersonalizado {
 mod sqlite {
     use std::collections::BTreeSet;
 
-    use cardeal_auth::{Papel, PapelDeFabrica, RepositorioAuth};
-    use cardeal_kernel::{CodigoErro, Erro, Id, Resultado};
+    use cardeal_auth::{
+        Papel, PapelDeFabrica, RepositorioAuth, ValorLimite, CHAVE_DESCONTO_MAXIMO,
+    };
+    use cardeal_kernel::{CodigoErro, Erro, Id, Percentual, Resultado};
     use cardeal_modkit::Ctx;
     use cardeal_storage::UnidadeDeTrabalho;
     use rusqlite::{params, Connection, OptionalExtension};
 
-    use super::{AtribuirPapelPersonalizado, CriarPapel, EditarPapel, PapelDaEmpresa};
+    use super::{
+        AtribuirPapelPersonalizado, CriarPapel, DefinirTetoDoPapel, EditarPapel, PapelDaEmpresa,
+    };
     use crate::usuarios::sqlite::{
         e_administrador, exigir_administrador, outros_administradores, usuario, ADMINISTRADOR,
     };
@@ -194,6 +223,7 @@ mod sqlite {
                     descricao: r.get(2)?,
                     permissoes: Vec::new(),
                     usuarios: u32::try_from(r.get::<_, i64>(4)?).unwrap_or(0),
+                    teto: Some(Percentual::ZERO),
                 })
             })
             .map_err(falha)?
@@ -212,6 +242,9 @@ mod sqlite {
                     .map_err(falha)?
                     .collect::<rusqlite::Result<_>>()
                     .map_err(falha)?;
+                let papel = cardeal_auth::consultas::papel_por_id(c, p.id)
+                    .map_err(|e| Erro::novo(CodigoErro::FALHA_INTERNA, e.to_string()))?;
+                p.teto = teto_de(papel.and_then(|p| p.limites.get(CHAVE_DESCONTO_MAXIMO).copied()));
                 Ok(p)
             })
             .collect::<Resultado<_>>()?;
@@ -231,6 +264,7 @@ mod sqlite {
                             nome: p.nome,
                             descricao: p.descricao,
                             personalizado: false,
+                            teto: teto_de(p.limites.get(CHAVE_DESCONTO_MAXIMO).copied()),
                             permissoes: p.permissoes.into_iter().collect(),
                             usuarios: 0,
                         }
@@ -239,6 +273,49 @@ mod sqlite {
             .collect();
         lista.extend(gravados.into_iter().filter(|p| p.personalizado));
         Ok(lista)
+    }
+
+    /// O teto como a tela mostra: sem limite gravado, o papel não dá desconto (0%).
+    fn teto_de(limite: Option<ValorLimite>) -> Option<Percentual> {
+        match limite {
+            Some(ValorLimite::Ilimitado) => None,
+            Some(ValorLimite::Percentual(p)) => Some(p),
+            _ => Some(Percentual::ZERO),
+        }
+    }
+
+    pub(super) fn definir_teto(
+        cmd: DefinirTetoDoPapel,
+        ctx: &Ctx,
+        uow: &mut UnidadeDeTrabalho,
+    ) -> Resultado<()> {
+        let papel = personalizado(uow, ctx, cmd.papel)?;
+        let valor = match cmd.teto {
+            None => ValorLimite::Ilimitado,
+            Some(p) if p.e_fracao_valida() => ValorLimite::Percentual(p),
+            Some(_) => {
+                return Err(Erro::novo(
+                    CodigoErro::FORA_DA_FAIXA,
+                    "o teto de desconto vai de 0% a 100%",
+                )
+                .no_campo("teto"))
+            }
+        };
+        // Sem escalada: não passa do teto de quem grava.
+        let acima = match (ctx.limite(CHAVE_DESCONTO_MAXIMO), cmd.teto) {
+            (Some(ValorLimite::Ilimitado), _) => false,
+            (Some(ValorLimite::Percentual(meu)), Some(t)) => t > meu,
+            _ => true,
+        };
+        if acima {
+            return Err(Erro::novo(
+                CodigoErro::SEM_PERMISSAO,
+                "você não pode dar a um papel mais desconto do que o seu",
+            ));
+        }
+        RepositorioAuth::novo(uow)
+            .definir_limite(papel.id, CHAVE_DESCONTO_MAXIMO, valor)
+            .map_err(|e| Erro::de_dominio(&e))
     }
 
     fn e_nome_de_fabrica(nome: &str) -> bool {

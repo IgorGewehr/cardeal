@@ -1,28 +1,72 @@
-//! Configurações › Usuários e acesso › Teto de desconto: quanto cada papel que vende pode dar
-//! de desconto numa venda (itens e total somados), no PDV e nas vendas.
+//! Configurações › Usuários e acesso › Teto de desconto: quanto cada papel que vende (os de
+//! fábrica e os criados pela empresa) pode dar de desconto numa venda (itens e total somados),
+//! no PDV e nas vendas.
 //!
 //! O padrão vem de fábrica (Administrador e Gerente sem teto; Operador de Caixa e Vendedor até
 //! 10%) e o dono ajusta aqui (`empresa.definir_teto_desconto.v1`). Vale a partir da próxima
 //! vez que a pessoa entrar — a sessão leva os limites do papel desde o login.
 
 use cardeal_cliente::{Motor, Sessao};
+use cardeal_kernel::Id;
 use cardeal_kernel::Percentual;
 use cardeal_ui::atoms::{Botao, Caixa, CampoTexto, Rotulo};
 use cardeal_ui::organisms::{notificar, Notificacao};
 use cardeal_ui::tokens::Espaco;
 use eframe::egui;
-use mod_empresa::{DefinirTetoDeDesconto, TetoDeDesconto, TetosDeDesconto};
+use mod_empresa::{
+    DefinirTetoDeDesconto, DefinirTetoDoPapel, PapeisComPermissoes, PapelDaEmpresa, PapelDeFabrica,
+    TetoDeDesconto, TetosDeDesconto,
+};
+
+/// De qual papel é o teto: um de fábrica ou um criado pela empresa.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Alvo {
+    Fabrica(PapelDeFabrica),
+    Empresa(Id),
+}
+
+/// O teto gravado de um papel.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Gravado {
+    pub alvo: Alvo,
+    pub nome: String,
+    pub teto: Option<Percentual>,
+    pub usuarios: usize,
+}
+
+impl From<TetoDeDesconto> for Gravado {
+    fn from(t: TetoDeDesconto) -> Self {
+        Self {
+            alvo: Alvo::Fabrica(t.papel),
+            nome: t.papel.nome().to_owned(),
+            teto: t.teto,
+            usuarios: t.usuarios,
+        }
+    }
+}
+
+impl From<&PapelDaEmpresa> for Gravado {
+    fn from(p: &PapelDaEmpresa) -> Self {
+        Self {
+            alvo: Alvo::Empresa(p.id),
+            nome: p.nome.clone(),
+            teto: p.teto,
+            usuarios: p.usuarios as usize,
+        }
+    }
+}
 
 /// Um papel na lista, com o que está sendo digitado.
 pub(super) struct LinhaTeto {
-    gravado: TetoDeDesconto,
+    gravado: Gravado,
     /// O percentual, sem o `%`.
     texto: String,
     sem_teto: bool,
 }
 
 impl LinhaTeto {
-    fn de(gravado: TetoDeDesconto) -> Self {
+    fn de(gravado: impl Into<Gravado>) -> Self {
+        let gravado = gravado.into();
         Self {
             texto: gravado.teto.map(sem_zeros).unwrap_or_default(),
             sem_teto: gravado.teto.is_none(),
@@ -55,13 +99,26 @@ impl LinhaTeto {
     }
 }
 
-/// Os tetos gravados, prontos para editar (vazio sem a permissão de ver usuários).
+/// Os tetos gravados, prontos para editar: os papéis de fábrica que vendem, depois os criados
+/// pela empresa (vazio sem a permissão de ver usuários).
 pub(super) fn carregar(motor: &Motor, sessao: &Sessao) -> Vec<LinhaTeto> {
     let tetos: Result<Vec<TetoDeDesconto>, _> =
         motor.consultar(sessao, "empresa.tetos_desconto.v1", &TetosDeDesconto);
+    let Ok(tetos) = tetos else {
+        return Vec::new();
+    };
+    let papeis: Vec<PapelDaEmpresa> = motor
+        .consultar(
+            sessao,
+            "empresa.papeis_com_permissoes.v1",
+            &PapeisComPermissoes,
+        )
+        .unwrap_or_default();
     tetos
-        .map(|l| l.into_iter().map(LinhaTeto::de).collect())
-        .unwrap_or_default()
+        .into_iter()
+        .map(LinhaTeto::de)
+        .chain(papeis.iter().filter(|p| p.personalizado).map(LinhaTeto::de))
+        .collect()
 }
 
 /// Grava os tetos que mudaram e devolve quantos; para no primeiro erro (os anteriores ficam).
@@ -73,15 +130,19 @@ pub(super) fn salvar(
     let mut gravados = 0;
     for l in linhas.iter().filter(|l| l.mudou()) {
         let teto = l.lido().map_err(str::to_owned)?;
-        let r: Result<(), _> = motor.executar(
-            sessao,
-            "empresa.definir_teto_desconto.v1",
-            &DefinirTetoDeDesconto {
-                papel: l.gravado.papel,
-                teto,
-            },
-        );
-        r.map_err(|e| format!("{}: {}", l.gravado.papel.nome(), e.mensagem))?;
+        let r: Result<(), _> = match l.gravado.alvo {
+            Alvo::Fabrica(papel) => motor.executar(
+                sessao,
+                "empresa.definir_teto_desconto.v1",
+                &DefinirTetoDeDesconto { papel, teto },
+            ),
+            Alvo::Empresa(papel) => motor.executar(
+                sessao,
+                "empresa.definir_teto_do_papel.v1",
+                &DefinirTetoDoPapel { papel, teto },
+            ),
+        };
+        r.map_err(|e| format!("{}: {}", l.gravado.nome, e.mensagem))?;
         gravados += 1;
     }
     Ok(gravados)
@@ -130,7 +191,7 @@ pub(super) fn secao(
         ui.horizontal(|ui| {
             ui.scope(|ui| {
                 ui.set_width(170.0);
-                ui.add(Rotulo::interface(l.gravado.papel.nome()));
+                ui.add(Rotulo::interface(l.gravado.nome.clone()));
             });
             ui.scope(|ui| {
                 ui.set_width(120.0);
@@ -157,7 +218,7 @@ pub(super) fn secao(
             ui.add(Caixa::nova(&mut l.sem_teto, "Sem teto"));
         });
         if let Err(e) = l.lido() {
-            erro.get_or_insert(format!("{}: {e}", l.gravado.papel.nome()));
+            erro.get_or_insert(format!("{}: {e}", l.gravado.nome));
         }
         ui.add_space(Espaco::E4);
     }
@@ -240,15 +301,16 @@ mod testes {
         let t = crate::testes_comum::motor_de_teste();
         let (m, s) = (&t.motor, &t.sessao);
         let mut linhas = carregar(m, s);
-        let papeis: Vec<_> = linhas.iter().map(|l| l.gravado.papel).collect();
+        let papeis: Vec<_> = linhas.iter().map(|l| l.gravado.alvo).collect();
         assert_eq!(
             papeis,
-            vec![
+            [
                 PapelDeFabrica::Administrador,
                 PapelDeFabrica::Gerente,
                 PapelDeFabrica::OperadorCaixa,
                 PapelDeFabrica::Vendedor,
             ]
+            .map(Alvo::Fabrica)
         );
         assert_eq!(salvar(m, s, &linhas), Ok(0), "nada mudou, nada grava");
         "5".clone_into(&mut linhas[2].texto);
@@ -260,6 +322,58 @@ mod testes {
         assert_eq!(de_novo[2].gravado.teto, Some(Percentual::pontos(5)));
         assert_eq!(de_novo[3].gravado.teto, Some(Percentual::pontos(10)));
         assert!(de_novo.iter().all(|l| !l.mudou()));
+    }
+
+    #[test]
+    fn o_papel_da_empresa_tem_teto_proprio_e_herda_o_da_base() {
+        let t = crate::testes_comum::motor_de_teste();
+        let (m, s) = (&t.motor, &t.sessao);
+        let novo = |nome: &str, base| {
+            let _: Id = m
+                .executar(
+                    s,
+                    "empresa.criar_papel.v1",
+                    &mod_empresa::CriarPapel {
+                        nome: nome.into(),
+                        descricao: String::new(),
+                        base,
+                        permissoes: vec!["clientes.pessoa.ver".into()],
+                    },
+                )
+                .unwrap();
+        };
+        novo("Balcão", PapelDeFabrica::Vendedor);
+        novo("Depósito", PapelDeFabrica::Estoquista);
+        let mut linhas = carregar(m, s);
+        let achar =
+            |l: &[LinhaTeto], nome: &str| l.iter().position(|x| x.gravado.nome == nome).unwrap();
+        let (b, d) = (achar(&linhas, "Balcão"), achar(&linhas, "Depósito"));
+        assert_eq!(
+            linhas[b].gravado.teto,
+            Some(Percentual::pontos(10)),
+            "o do Vendedor"
+        );
+        assert_eq!(
+            linhas[d].gravado.teto,
+            Some(Percentual::ZERO),
+            "a base não vende"
+        );
+        "3".clone_into(&mut linhas[b].texto);
+        linhas[d].sem_teto = true;
+        assert_eq!(salvar(m, s, &linhas), Ok(2));
+        let de_novo = carregar(m, s);
+        assert_eq!(de_novo[b].gravado.teto, Some(Percentual::pontos(3)));
+        assert_eq!(de_novo[d].gravado.teto, None);
+        // Um papel de fábrica pelo comando de papel da empresa é recusado.
+        let r: Result<(), _> = m.executar(
+            s,
+            "empresa.definir_teto_do_papel.v1",
+            &DefinirTetoDoPapel {
+                papel: Id::novo(),
+                teto: None,
+            },
+        );
+        assert!(r.is_err());
     }
 
     #[test]

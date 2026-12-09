@@ -39,8 +39,8 @@ pub use membros::{AdicionarUsuario, DefinirTetoDeDesconto, DesativarUsuario};
 #[cfg(feature = "sqlite")]
 pub use modulo::ModuloEmpresa;
 pub use papeis::{
-    AtribuirPapelPersonalizado, CriarPapel, EditarPapel, ExcluirPapel, PapeisComPermissoes,
-    PapelDaEmpresa,
+    AtribuirPapelPersonalizado, CriarPapel, DefinirTetoDoPapel, EditarPapel, ExcluirPapel,
+    PapeisComPermissoes, PapelDaEmpresa,
 };
 pub use registro_acoes::{AcaoRegistrada, RegistroDeAcoes, RegistroLido};
 pub use tipos::{

@@ -44,6 +44,7 @@ impl Modulo for ModuloEmpresa {
             .comando::<crate::CriarPapel>("empresa.criar_papel.v1")
             .comando::<crate::EditarPapel>("empresa.editar_papel.v1")
             .comando::<crate::ExcluirPapel>("empresa.excluir_papel.v1")
+            .comando::<crate::DefinirTetoDoPapel>("empresa.definir_teto_do_papel.v1")
             .comando::<crate::AtribuirPapelPersonalizado>("empresa.atribuir_papel_personalizado.v1")
             .consulta::<crate::PapeisComPermissoes>("empresa.papeis_com_permissoes.v1")
             .consulta::<DadosDaEmpresa>("empresa.dados.v1")

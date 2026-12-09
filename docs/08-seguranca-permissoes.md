@@ -150,7 +150,7 @@ de um de fábrica (as permissões e o teto de desconto) e a pessoa marca o que e
 só entra no papel o que a sessão que grava tem (sem escalada — o Gerente não fabrica um papel com o
 que lhe falta); nome de papel de fábrica ou repetido é recusado; papel em uso não se exclui; o do
 Administrador não é personalizável. A permissão nova vale no próximo login. O teto de desconto do
-papel da empresa é o do papel de fábrica de onde veio (a tela de tetos ainda lista só os de fábrica).
+papel da empresa é o do papel de fábrica de onde veio e se ajusta no Teto de desconto, como os de fábrica (2026-12-09); ninguém dá a um papel mais desconto do que o próprio.
 
 ### 3.3 Escopo (a parte ABAC)
 
