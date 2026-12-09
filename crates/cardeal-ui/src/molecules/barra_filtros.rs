@@ -1,9 +1,9 @@
 //! Camada 2 (molecules) — `BarraFiltros`: a barra que fica entre os indicadores e a
-//! [`Grade`](crate::organisms::Grade) de toda listagem — busca por texto (com "✕" para
+//! [`Grade`](crate::organisms::Grade) de toda listagem — busca por texto (com "×" para
 //! limpar) e, opcionalmente, um ou mais filtros (`SeletorOpcao`) ao lado.
 //!
 //! Existe porque cada tela de lista montava isto à mão (`ui.horizontal`, `set_max_width(360)` e
-//! um `Campo`), e o resultado divergia: só a de clientes tinha o "✕", e na de OS o limite de
+//! um `Campo`), e o resultado divergia: só a de clientes tinha o "×", e na de OS o limite de
 //! 360px valia para a linha **inteira**, espremendo o filtro de status contra o campo. Aqui a
 //! largura da busca e a do filtro são separadas, e o comportamento é um só.
 //!
@@ -15,7 +15,7 @@ use egui::Ui;
 
 use crate::atoms::Botao;
 use crate::molecules::Campo;
-use crate::tokens::Espaco;
+use crate::tokens::{Espaco, TemaUi};
 
 /// Largura do campo de busca — o suficiente para "Buscar por nº, aparelho ou cliente".
 const LARGURA_BUSCA: f32 = 360.0;
@@ -81,7 +81,12 @@ impl<'a> BarraFiltros<'a> {
                 ui.set_max_width(LARGURA_BUSCA);
                 mudou |= ui.add(Campo::novo("", busca).marcador(marcador)).changed();
             });
-            if !busca.is_empty() && ui.add(Botao::fantasma("✕").pequeno()).clicked() {
+            // "×" (U+00D7) neutro, como no fechar do diálogo: o "✕" (U+2715) não está na fonte do
+            // app e saía como um quadradinho violeta.
+            let limpar = Botao::fantasma("\u{00D7}")
+                .pequeno()
+                .cor(ui.cores().texto_medio);
+            if !busca.is_empty() && ui.add(limpar).clicked() {
                 busca.clear();
                 mudou = true;
             }

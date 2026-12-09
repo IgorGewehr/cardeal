@@ -578,7 +578,7 @@ fn editor_itens(ui: &mut egui::Ui, f: &mut FormOrcamento) {
                     &mut linha.desconto,
                 ));
             });
-            if ui.add(Botao::fantasma("✕").pequeno()).clicked() {
+            if ui.add(Botao::fantasma("\u{00D7}").pequeno()).clicked() {
                 remover = Some(i);
             }
         });

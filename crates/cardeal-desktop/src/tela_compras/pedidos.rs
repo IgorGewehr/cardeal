@@ -702,7 +702,7 @@ fn editor_linhas(
                     &mut l.preco,
                 ));
             });
-            if ui.add(Botao::fantasma("✕").pequeno()).clicked() {
+            if ui.add(Botao::fantasma("\u{00D7}").pequeno()).clicked() {
                 remover = Some(i);
             }
         });

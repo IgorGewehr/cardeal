@@ -500,7 +500,7 @@ fn dialogo_form(
                     ui.allocate_ui(egui::vec2(90.0, 40.0), |ui| {
                         ui.add(Campo::novo(if i == 0 { "Qtd" } else { "" }, &mut l.qtd));
                     });
-                    if ui.add(Botao::fantasma("✕").pequeno()).clicked() {
+                    if ui.add(Botao::fantasma("\u{00D7}").pequeno()).clicked() {
                         remover = Some(i);
                     }
                 });
@@ -527,7 +527,7 @@ fn dialogo_form(
                     ui.add(Rotulo::interface(
                         nomes_forn.get(forn).cloned().unwrap_or_default(),
                     ));
-                    if ui.add(Botao::fantasma("✕").pequeno()).clicked() {
+                    if ui.add(Botao::fantasma("\u{00D7}").pequeno()).clicked() {
                         tirar = Some(n);
                     }
                 });
