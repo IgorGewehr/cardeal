@@ -9,10 +9,12 @@ use cardeal_cliente::{IdentidadeVisual, Motor, Sessao};
 use cardeal_kernel::{Data, Dinheiro, Fuso, Id, Instante, Percentual, Preco, Quantidade};
 use cardeal_modkit::Icone;
 use cardeal_pdf::{gerar_orcamento, IdentidadeEmpresa, ItemPdf, OrcamentoPdf};
-use cardeal_ui::atoms::{Botao, Divisor, Etiqueta, Rotulo, Tom, ValorDinheiro};
-use cardeal_ui::molecules::{dado_em_linha, Campo, CartaoKpi, EstadoVazio, SeletorOpcao};
+use cardeal_ui::atoms::{Botao, Etiqueta, Rotulo, Tom, ValorDinheiro};
+use cardeal_ui::molecules::{
+    dado_em_linha, BarraFiltros, Campo, CartaoKpi, EstadoVazio, SeletorOpcao,
+};
 use cardeal_ui::organisms::{
-    notificar, ColunaGrade, Dialogo, FaixaKpi, Grade, Notificacao, Painel,
+    notificar, ColunaGrade, Dialogo, Direcao, FaixaKpi, Grade, Notificacao, Ordenacao,
 };
 use cardeal_ui::tokens::{Espaco, TemaUi};
 use eframe::egui;
@@ -153,6 +155,8 @@ pub struct EstadoOrcamentos {
     f_cliente: Option<Id>,
     f_texto: String,
     f_dias: i64,
+    /// A coluna e a direção da lista (clique no cabeçalho); vale também depois de recarregar.
+    ordenacao: Ordenacao,
     dlg: Dlg,
     /// O orçamento que o usuário pediu para cancelar e ainda não confirmou.
     confirmar_cancelar: Option<Id>,
@@ -173,6 +177,9 @@ impl EstadoOrcamentos {
         match motor.consultar(sessao, "orcamentos.orcamentos_recentes.v1", &consulta) {
             Ok(v) => {
                 self.lista = v;
+                if let Some((coluna, direcao)) = self.ordenacao.atual() {
+                    ordenar_orcamentos(&mut self.lista, coluna, direcao);
+                }
                 self.erro = None;
             }
             Err(e) => self.erro = Some(e.mensagem),
@@ -211,6 +218,89 @@ impl EstadoOrcamentos {
     }
 }
 
+/// Cena `os-orcamentos`: quatro orçamentos dos clientes da demo, em situações diferentes
+/// (enviado, aprovado, rascunho, recusado), para a lista ter o que mostrar e ordenar.
+#[cfg(feature = "demo")]
+pub fn preparar_demo(motor: &Motor, sessao: &Sessao, estado: &mut EstadoOrcamentos) {
+    estado.carregar(motor, sessao);
+    let clientes: Vec<(Id, String)> = estado
+        .clientes
+        .iter()
+        .map(|c| (c.pessoa, c.nome.clone()))
+        .collect();
+    let item = |descricao: &str, reais: i64| NovoItemOrcamento {
+        descricao: descricao.to_owned(),
+        quantidade: Quantidade::unidades(1),
+        unidade: "UN".to_owned(),
+        preco_unitario: Preco::reais(reais),
+        desconto_percentual: Percentual::ZERO,
+    };
+    let pedidos = [
+        (
+            "Troca de tela — iPhone 13",
+            vec![item("Tela OLED", 780), item("Mão de obra", 120)],
+        ),
+        (
+            "Formatação e backup — notebook",
+            vec![item("Backup dos arquivos", 80), item("Formatação", 100)],
+        ),
+        (
+            "Reparo da placa — Smart TV 50\"",
+            vec![item("Diagnóstico", 60), item("Reparo da fonte", 340)],
+        ),
+        (
+            "Troca de bateria — Galaxy A52",
+            vec![item("Bateria", 160), item("Mão de obra", 60)],
+        ),
+    ];
+    for (i, (assunto, itens)) in pedidos.into_iter().enumerate() {
+        let Some((cliente, nome)) = clientes.get(i % clientes.len().max(1)).cloned() else {
+            return;
+        };
+        let Ok(criado) = motor.executar(
+            sessao,
+            "orcamentos.criar_orcamento.v1",
+            &CriarOrcamento {
+                cliente: Some(cliente),
+                cliente_nome: nome.clone(),
+                cliente_documento: None,
+                cliente_contato: None,
+                assunto: assunto.to_owned(),
+                descricao: None,
+                validade_dias: 15,
+                condicoes_pagamento: None,
+                prazo_entrega: None,
+                observacoes: None,
+                desconto_percentual: Percentual::ZERO,
+                itens,
+            },
+        ) else {
+            continue;
+        };
+        let id = criado.orcamento;
+        // 0 enviado, 1 aprovado, 2 fica em rascunho, 3 recusado.
+        if i != 2 {
+            let _ = motor.executar(
+                sessao,
+                "orcamentos.enviar_orcamento.v1",
+                &EnviarOrcamento { orcamento: id },
+            );
+        }
+        if i == 1 || i == 3 {
+            let _ = motor.executar(
+                sessao,
+                "orcamentos.registrar_decisao.v1",
+                &RegistrarDecisaoOrcamento {
+                    orcamento: id,
+                    aprovado: i == 1,
+                    identificacao: (i == 1).then(|| nome.clone()),
+                },
+            );
+        }
+    }
+    estado.carregar(motor, sessao);
+}
+
 /// Prepara o dialog de "novo orçamento" (chamado pelo botão do cabeçalho da tela de OS).
 pub fn abrir_novo(estado: &mut EstadoOrcamentos) {
     estado.dlg = Dlg::Form(Box::new(FormOrcamento::novo()));
@@ -226,12 +316,17 @@ pub fn corpo(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut Est
     }
 
     kpis(ui, estado);
-    ui.add_space(Espaco::E16);
-    filtros(ui, motor, sessao, estado);
     ui.add_space(Espaco::E12);
+    filtros(ui, motor, sessao, estado);
 
-    if estado.lista.is_empty() {
-        if EstadoVazio::novo(Icone::Nota, "Nenhum orçamento com esses filtros.")
+    // Sem nenhum orçamento, o convite para criar o primeiro; com filtros, a grade vazia diz
+    // que nada casou (o convite ali soava como se não houvesse orçamento nenhum).
+    let com_filtro = estado.f_estado.is_some()
+        || estado.f_cliente.is_some()
+        || estado.f_dias > 0
+        || !estado.f_texto.trim().is_empty();
+    if estado.lista.is_empty() && !com_filtro {
+        if EstadoVazio::novo(Icone::Nota, "Nenhum orçamento ainda.")
             .acao("Criar o primeiro orçamento")
             .mostrar(ui)
         {
@@ -250,42 +345,67 @@ pub fn corpo(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut Est
         ColunaGrade::nova("Total").largura(120.0).numero(),
         ColunaGrade::nova("Estado").largura(140.0),
     ];
-    let resposta =
-        Grade::nova(colunas)
-            .selecionavel(None)
-            .mostrar(ui, estado.lista.len(), |i, row| {
-                let o = &estado.lista[i];
-                row.col(|ui| {
-                    ui.add(Rotulo::interface(format!("{:04}", o.numero)));
-                });
-                row.col(|ui| {
-                    ui.add(Rotulo::interface(o.cliente_nome.clone()));
-                });
-                row.col(|ui| {
-                    ui.add(Rotulo::interface(o.assunto.clone()));
-                });
-                row.col(|ui| {
-                    ui.add(Rotulo::campo(o.data_emissao.formatar_curta()));
-                });
-                row.col(|ui| {
-                    let r = Rotulo::campo(o.validade.formatar_curta());
-                    ui.add(if o.validade < hoje && o.vencido {
-                        r.cor(ui.cores().negativo)
-                    } else {
-                        r
-                    });
-                });
-                row.col(|ui| {
-                    ui.add(ValorDinheiro::novo(o.total));
-                });
-                row.col(|ui| {
-                    ui.add(etiqueta_estado(o.estado, o.vencido));
+    let resposta = Grade::nova(colunas)
+        .selecionavel(None)
+        .ordenacao(estado.ordenacao.atual())
+        .vazio("Nenhum orçamento com esses filtros.")
+        .mostrar(ui, estado.lista.len(), |i, row| {
+            let o = &estado.lista[i];
+            row.col(|ui| {
+                ui.add(Rotulo::interface(format!("{:04}", o.numero)));
+            });
+            row.col(|ui| {
+                ui.add(Rotulo::interface(o.cliente_nome.clone()));
+            });
+            row.col(|ui| {
+                ui.add(Rotulo::interface(o.assunto.clone()));
+            });
+            row.col(|ui| {
+                ui.add(Rotulo::campo(o.data_emissao.formatar_curta()));
+            });
+            row.col(|ui| {
+                let r = Rotulo::campo(o.validade.formatar_curta());
+                ui.add(if o.validade < hoje && o.vencido {
+                    r.cor(ui.cores().negativo)
+                } else {
+                    r
                 });
             });
+            row.col(|ui| {
+                ui.add(ValorDinheiro::novo(o.total));
+            });
+            row.col(|ui| {
+                ui.add(etiqueta_estado(o.estado, o.vencido));
+            });
+        });
     if let Some(i) = resposta.linha_clicada {
         let id = estado.lista[i].orcamento;
         estado.abrir_detalhe(motor, sessao, id);
     }
+    if let Some((coluna, direcao)) = estado.ordenacao.clicar(&resposta) {
+        ordenar_orcamentos(&mut estado.lista, coluna, direcao);
+    }
+}
+
+/// Ordena a lista pela coluna clicada (Nº, Cliente, Assunto, Emissão, Validade, Total, Estado).
+fn ordenar_orcamentos(lista: &mut [ItemOrcamentoLista], coluna: usize, direcao: Direcao) {
+    let texto = crate::tela_notas::termo_de_busca;
+    lista.sort_by(|a, b| {
+        let ordem = match coluna {
+            0 => a.numero.cmp(&b.numero),
+            1 => texto(&a.cliente_nome).cmp(&texto(&b.cliente_nome)),
+            2 => texto(&a.assunto).cmp(&texto(&b.assunto)),
+            3 => a.data_emissao.cmp(&b.data_emissao),
+            4 => a.validade.cmp(&b.validade),
+            5 => a.total.cmp(&b.total),
+            6 => rotulo_estado(a.estado, a.vencido).cmp(rotulo_estado(b.estado, b.vencido)),
+            _ => std::cmp::Ordering::Equal,
+        };
+        match direcao {
+            Direcao::Ascendente => ordem,
+            Direcao::Descendente => ordem.reverse(),
+        }
+    });
 }
 
 /// Desenha os dialogs da aba (chamado depois do `LayoutTela`, com `ui.ctx()`).
@@ -358,7 +478,7 @@ fn kpis(ui: &mut egui::Ui, estado: &EstadoOrcamentos) {
 // ── Filtros ──────────────────────────────────────────────────────────────────
 
 const ESTADOS_FILTRO: [(Option<EstadoOrcamento>, &str); 7] = [
-    (None, "Todos"),
+    (None, "Todos os estados"),
     (Some(EstadoOrcamento::Rascunho), "Rascunho"),
     (Some(EstadoOrcamento::Enviado), "Enviado"),
     (Some(EstadoOrcamento::Aprovado), "Aprovado"),
@@ -367,67 +487,55 @@ const ESTADOS_FILTRO: [(Option<EstadoOrcamento>, &str); 7] = [
     (Some(EstadoOrcamento::Convertido), "Convertido"),
 ];
 
+/// O período do filtro, em dias para trás (0 = desde sempre).
+const PERIODOS_FILTRO: [(i64, &str); 4] = [
+    (0, "Desde sempre"),
+    (30, "Últimos 30 dias"),
+    (90, "Últimos 90 dias"),
+    (365, "Últimos 12 meses"),
+];
+
 fn filtros(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut EstadoOrcamentos) {
-    Painel::novo()
-        .realce(Tom::Neutro)
-        .compacto()
-        .mostrar(ui, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                for (valor, rot) in ESTADOS_FILTRO {
-                    let sel = estado.f_estado == valor;
-                    let b = if sel {
-                        Botao::primario(rot).pequeno()
-                    } else {
-                        Botao::fantasma(rot).pequeno()
-                    };
-                    if ui.add(b).clicked() && !sel {
-                        estado.f_estado = valor;
-                        estado.carregar(motor, sessao);
-                    }
-                }
-                ui.add(Divisor::novo());
-                for (d, rot) in [(0_i64, "Sempre"), (30, "30 d"), (90, "90 d"), (365, "12 m")] {
-                    let sel = estado.f_dias == d;
-                    let b = if sel {
-                        Botao::primario(rot).pequeno()
-                    } else {
-                        Botao::fantasma(rot).pequeno()
-                    };
-                    if ui.add(b).clicked() && !sel {
-                        estado.f_dias = d;
-                        estado.carregar(motor, sessao);
-                    }
-                }
-            });
-            ui.add_space(Espaco::E8);
-            ui.horizontal(|ui| {
-                let ops: Vec<(Id, String)> = estado
+    let clientes: Vec<(Option<Id>, String)> =
+        std::iter::once((None, "Todos os clientes".to_owned()))
+            .chain(
+                estado
                     .clientes
                     .iter()
-                    .map(|c| (c.pessoa, c.nome.clone()))
-                    .collect();
-                ui.allocate_ui(egui::vec2(260.0, 40.0), |ui| {
-                    let antes = estado.f_cliente;
-                    SeletorOpcao::novo("Cliente", &mut estado.f_cliente)
-                        .opcoes(ops)
-                        .placeholder("Todos os clientes")
-                        .mostrar(ui);
-                    if estado.f_cliente != antes {
-                        estado.carregar(motor, sessao);
-                    }
-                });
-                ui.add_space(Espaco::E8);
-                ui.allocate_ui(egui::vec2(280.0, 40.0), |ui| {
-                    let resp = ui.add(Campo::novo(
-                        "Busca (assunto ou cliente)",
-                        &mut estado.f_texto,
-                    ));
-                    if resp.lost_focus() || resp.changed() {
-                        estado.carregar(motor, sessao);
-                    }
-                });
-            });
-        });
+                    .map(|c| (Some(c.pessoa), c.nome.clone())),
+            )
+            .collect();
+    let antes = (estado.f_estado, estado.f_cliente, estado.f_dias);
+    let mut situacao = Some(estado.f_estado);
+    let mut cliente = Some(estado.f_cliente);
+    let mut dias = Some(estado.f_dias);
+    let busca_mudou = BarraFiltros::nova(&mut estado.f_texto)
+        .marcador("Buscar por assunto ou cliente")
+        .filtro(|ui| {
+            SeletorOpcao::novo("Estado do orçamento", &mut situacao)
+                .sem_rotulo()
+                .opcoes(ESTADOS_FILTRO)
+                .mostrar(ui);
+        })
+        .filtro(|ui| {
+            SeletorOpcao::novo("Cliente do orçamento", &mut cliente)
+                .sem_rotulo()
+                .opcoes(clientes)
+                .mostrar(ui);
+        })
+        .filtro(|ui| {
+            SeletorOpcao::novo("Período do orçamento", &mut dias)
+                .sem_rotulo()
+                .opcoes(PERIODOS_FILTRO)
+                .mostrar(ui);
+        })
+        .mostrar(ui);
+    estado.f_estado = situacao.flatten();
+    estado.f_cliente = cliente.flatten();
+    estado.f_dias = dias.unwrap_or(0);
+    if busca_mudou || antes != (estado.f_estado, estado.f_cliente, estado.f_dias) {
+        estado.carregar(motor, sessao);
+    }
 }
 
 // ── Dialog: formulário (novo / editar) ───────────────────────────────────────
@@ -1229,17 +1337,137 @@ fn aplicar<C>(
     }
 }
 
-fn etiqueta_estado(e: EstadoOrcamento, vencido: bool) -> Etiqueta {
+/// O que a etiqueta da situação diz (também a chave de ordenar a coluna).
+const fn rotulo_estado(e: EstadoOrcamento, vencido: bool) -> &'static str {
     if vencido && matches!(e, EstadoOrcamento::Rascunho | EstadoOrcamento::Enviado) {
-        return Etiqueta::nova("Vencido", Tom::Atencao);
+        return "Vencido";
     }
     match e {
-        EstadoOrcamento::Rascunho => Etiqueta::nova("Rascunho", Tom::Neutro),
-        EstadoOrcamento::Enviado => Etiqueta::nova("Enviado", Tom::Info),
-        EstadoOrcamento::Aprovado => Etiqueta::nova("Aprovado", Tom::Positivo),
-        EstadoOrcamento::Recusado => Etiqueta::nova("Recusado", Tom::Negativo),
-        EstadoOrcamento::Expirado => Etiqueta::nova("Expirado", Tom::Atencao),
-        EstadoOrcamento::Cancelado => Etiqueta::nova("Cancelado", Tom::Neutro),
-        EstadoOrcamento::Convertido => Etiqueta::nova("Convertido em OS", Tom::Positivo),
+        EstadoOrcamento::Rascunho => "Rascunho",
+        EstadoOrcamento::Enviado => "Enviado",
+        EstadoOrcamento::Aprovado => "Aprovado",
+        EstadoOrcamento::Recusado => "Recusado",
+        EstadoOrcamento::Expirado => "Expirado",
+        EstadoOrcamento::Cancelado => "Cancelado",
+        EstadoOrcamento::Convertido => "Convertido em OS",
+    }
+}
+
+fn etiqueta_estado(e: EstadoOrcamento, vencido: bool) -> Etiqueta {
+    let tom = if vencido && matches!(e, EstadoOrcamento::Rascunho | EstadoOrcamento::Enviado) {
+        Tom::Atencao
+    } else {
+        match e {
+            EstadoOrcamento::Rascunho | EstadoOrcamento::Cancelado => Tom::Neutro,
+            EstadoOrcamento::Enviado => Tom::Info,
+            EstadoOrcamento::Aprovado | EstadoOrcamento::Convertido => Tom::Positivo,
+            EstadoOrcamento::Recusado => Tom::Negativo,
+            EstadoOrcamento::Expirado => Tom::Atencao,
+        }
+    };
+    Etiqueta::nova(rotulo_estado(e, vencido), tom)
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+    use crate::testes_comum::motor_de_teste;
+    use cardeal_ui::organisms::RespostaGrade;
+
+    fn linha(
+        numero: u64,
+        cliente: &str,
+        reais: i64,
+        estado: EstadoOrcamento,
+    ) -> ItemOrcamentoLista {
+        let hoje = Data::hoje(Fuso::BRASILIA);
+        ItemOrcamentoLista {
+            orcamento: Id::novo(),
+            numero,
+            cliente_nome: cliente.to_owned(),
+            assunto: format!("Serviço {numero}"),
+            data_emissao: hoje,
+            validade: hoje.mais_dias(15),
+            total: Dinheiro::reais(reais),
+            estado,
+            itens: 1,
+            vencido: false,
+        }
+    }
+
+    fn clique(coluna: usize) -> RespostaGrade {
+        RespostaGrade {
+            linha_clicada: None,
+            coluna_clicada: Some(coluna),
+        }
+    }
+
+    #[test]
+    fn ordena_por_cliente_sem_acento_total_e_estado() {
+        let mut lista = vec![
+            linha(1, "Otávio", 300, EstadoOrcamento::Enviado),
+            linha(2, "Ágata", 100, EstadoOrcamento::Rascunho),
+            linha(3, "Bruno", 200, EstadoOrcamento::Aprovado),
+        ];
+        let numeros = |l: &[ItemOrcamentoLista]| l.iter().map(|o| o.numero).collect::<Vec<_>>();
+        ordenar_orcamentos(&mut lista, 1, Direcao::Ascendente);
+        assert_eq!(
+            numeros(&lista),
+            [2, 3, 1],
+            "Ágata antes de Bruno, apesar do acento"
+        );
+        ordenar_orcamentos(&mut lista, 5, Direcao::Descendente);
+        assert_eq!(numeros(&lista), [1, 3, 2]);
+        ordenar_orcamentos(&mut lista, 6, Direcao::Ascendente);
+        assert_eq!(numeros(&lista), [3, 1, 2], "Aprovado, Enviado, Rascunho");
+    }
+
+    #[test]
+    fn a_ordem_escolhida_vale_depois_de_recarregar() {
+        let t = motor_de_teste();
+        let (m, s) = (&t.motor, &t.sessao);
+        for (cliente, reais) in [("Carla", 300), ("Davi", 100), ("Eva", 200)] {
+            let _: OrcamentoCriado = m
+                .executar(
+                    s,
+                    "orcamentos.criar_orcamento.v1",
+                    &CriarOrcamento {
+                        cliente: None,
+                        cliente_nome: cliente.to_owned(),
+                        cliente_documento: None,
+                        cliente_contato: None,
+                        assunto: "Conserto".to_owned(),
+                        descricao: None,
+                        validade_dias: 10,
+                        condicoes_pagamento: None,
+                        prazo_entrega: None,
+                        observacoes: None,
+                        desconto_percentual: Percentual::ZERO,
+                        itens: vec![NovoItemOrcamento {
+                            descricao: "Mão de obra".to_owned(),
+                            quantidade: Quantidade::unidades(1),
+                            unidade: "UN".to_owned(),
+                            preco_unitario: Preco::reais(reais),
+                            desconto_percentual: Percentual::ZERO,
+                        }],
+                    },
+                )
+                .expect("criar orçamento");
+        }
+        let mut estado = EstadoOrcamentos::default();
+        estado.carregar(m, s);
+        let totais = |e: &EstadoOrcamentos| e.lista.iter().map(|o| o.total).collect::<Vec<_>>();
+        if let Some((coluna, direcao)) = estado.ordenacao.clicar(&clique(5)) {
+            ordenar_orcamentos(&mut estado.lista, coluna, direcao);
+        }
+        let crescente = [100, 200, 300].map(Dinheiro::reais);
+        assert_eq!(totais(&estado), crescente);
+        // Salvar, enviar ou filtrar recarrega a lista do servidor: a ordem continua.
+        estado.carregar(m, s);
+        assert_eq!(totais(&estado), crescente);
+        // A busca filtra no servidor e a grade vazia diz que nada casou.
+        estado.f_texto = "ninguém".to_owned();
+        estado.carregar(m, s);
+        assert!(estado.lista.is_empty());
     }
 }

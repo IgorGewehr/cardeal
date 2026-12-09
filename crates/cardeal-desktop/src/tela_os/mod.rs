@@ -760,6 +760,10 @@ impl EstadoTelaOs {
             "os-nova" => self.dlg = Dlg::nova(),
             "os-compras" => self.aba = AbaOs::Compras,
             "os-rendimento" => self.aba = AbaOs::Rendimento,
+            "os-orcamentos" => {
+                self.aba = AbaOs::Orcamentos;
+                crate::tela_orcamentos::preparar_demo(motor, sessao, &mut self.orc);
+            }
             "os-faturar" => {
                 self.abrir_detalhe(motor, sessao, id);
                 self.dlg = Dlg::faturar();
