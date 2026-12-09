@@ -718,3 +718,15 @@ A venda ao consumidor informa o valor aproximado dos tributos (federal, estadual
 - **Comandos:** `fiscal.importar_tabela_ibpt.v1`, `fiscal.definir_tributos_padrao.v1`
   (`fiscal.configurar`); consulta `fiscal.tributos_aproximados.v1` (`fiscal.ver`). A tela
   marca "tabela vencida" quando passa a vigência.
+
+## IBS e CBS (2026-12-09, ADR-0024)
+
+- **Regra:** `Tributo::IbsCbs` no motor (CST, `cClassTrib`, três alíquotas). Biblioteca:
+  `bib:ibs_cbs:2026`, só regime normal, 01/01–31/12/2026. Item: `IbsCbsItem` em `ImpostosItem`
+  (opcional); `MotorDaNota::ibs_cbs_do_item` decide (Simples e falta de regra = sem grupo).
+- **Comandos:** `fiscal.gravar_regra_de_ibs_cbs.v1` (`fiscal.regras.editar`, valida 3 e 6
+  dígitos, alíquotas 0–100% e NCM); consulta `fiscal.situacao_ibs_cbs.v1` (regime, regra em vigor,
+  todas as regras). Tela: Configurações › Fiscal › IBS e CBS.
+- **XML:** `IBSCBS` depois do COFINS no `imposto`; `IBSCBSTot` depois do `ICMSTot`. A contingência
+  local (`nfce_offline`) e o `sefaz-api` geram o mesmo trecho; teste com `xmllint` no XSD `PL_010h`.
+- **Trilha:** a linha de cada item ganha "IBS/CBS: … pela regra … (versão …)".

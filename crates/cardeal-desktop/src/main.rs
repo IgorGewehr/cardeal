@@ -604,6 +604,12 @@ impl EstadoAutenticado {
                 .abrir_fiscal_em(motor, s, tela_fiscal::SecaoFiscal::Tributos);
             return;
         }
+        if cena == "config-fiscal-ibs-cbs" {
+            self.area = Area::Configuracoes;
+            self.settings
+                .abrir_fiscal_em(motor, s, tela_fiscal::SecaoFiscal::IbsCbs);
+            return;
+        }
         if cena == "config-fiscal-regras" {
             self.area = Area::Configuracoes;
             self.settings

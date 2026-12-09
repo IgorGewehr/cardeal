@@ -20,6 +20,7 @@ use mod_fiscal::{
 };
 
 mod caixa;
+mod ibs_cbs;
 mod nfe;
 mod nfse;
 pub mod regras;
@@ -108,6 +109,8 @@ pub struct EstadoFiscal {
     pub regras: regras::EstadoRegras,
     /// Os tributos aproximados (Lei 12.741).
     pub tributos: tributos::FormTributos,
+    /// O IBS e a CBS (reforma tributária).
+    pub ibs_cbs: ibs_cbs::FormIbsCbs,
     /// O passo aberto à direita; `None` = abrir no primeiro que falta.
     pub secao: Option<SecaoFiscal>,
 }
@@ -123,11 +126,12 @@ pub enum SecaoFiscal {
     Nfse,
     Sped,
     Tributos,
+    IbsCbs,
     Regras,
 }
 
 impl SecaoFiscal {
-    const TODAS: [Self; 9] = [
+    const TODAS: [Self; 10] = [
         Self::Certificado,
         Self::Dados,
         Self::Conexao,
@@ -136,6 +140,7 @@ impl SecaoFiscal {
         Self::Nfse,
         Self::Sped,
         Self::Tributos,
+        Self::IbsCbs,
         Self::Regras,
     ];
 
@@ -149,6 +154,7 @@ impl SecaoFiscal {
             Self::Nfse => "NFS-e (nota de serviço)",
             Self::Sped => "SPED fiscal",
             Self::Tributos => "Tributos aproximados",
+            Self::IbsCbs => "IBS e CBS (reforma)",
             Self::Regras => "Operações e regras",
         }
     }
@@ -163,6 +169,7 @@ impl SecaoFiscal {
             Self::Nfse => "Código do serviço e alíquota",
             Self::Sped => "Contabilista e arquivo do mês",
             Self::Tributos => "Lei 12.741: a tabela do IBPT",
+            Self::IbsCbs => "CST, classificação e alíquotas",
             Self::Regras => "O CFOP de cada nota sai daqui",
         }
     }
@@ -283,6 +290,7 @@ impl EstadoFiscal {
         self.sped.carregar(motor, sessao);
         self.regras.carregar(motor, sessao);
         self.tributos.carregar(motor, sessao);
+        self.ibs_cbs.carregar(motor, sessao);
     }
 
     fn erro_em(&self, campo: &str) -> Option<String> {
@@ -433,6 +441,9 @@ fn secao_atual(
         SecaoFiscal::Tributos => {
             tributos::secao(ui, motor, sessao, &mut estado.tributos, pode_configurar);
         }
+        SecaoFiscal::IbsCbs => {
+            ibs_cbs::secao(ui, motor, sessao, &mut estado.ibs_cbs, pode_configurar);
+        }
         SecaoFiscal::Regras => regras::secao(ui, motor, sessao, &mut estado.regras),
     }
 }
@@ -513,6 +524,16 @@ fn estado_da_secao(estado: &EstadoFiscal, secao: SecaoFiscal) -> (Tom, String) {
                 (Tom::Positivo, "padrão".into())
             } else {
                 (Tom::Neutro, "a configurar".into())
+            }
+        }
+        SecaoFiscal::IbsCbs => {
+            let s = &estado.ibs_cbs;
+            if s.sem_regra() {
+                (Tom::Atencao, "sem regra".into())
+            } else if s.situacao.regime_normal == Some(false) {
+                (Tom::Neutro, "Simples".into())
+            } else {
+                (Tom::Positivo, "em vigor".into())
             }
         }
         SecaoFiscal::Regras => {

@@ -678,6 +678,9 @@ fn dialogo_ficha(
                             });
                             if aberto {
                                 ui.add(Rotulo::apoio(linha.explicacao.clone()).quebravel());
+                                if let Some(t) = &linha.ibs_cbs {
+                                    ui.add(Rotulo::apoio(t.clone()).quebravel());
+                                }
                             }
                         }
                         if !f.trilha.is_empty() {

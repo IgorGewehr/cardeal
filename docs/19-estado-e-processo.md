@@ -196,3 +196,17 @@ gigante por sessão. Nenhum commit é feito sem os quatro comandos de §3.3 pass
 - CNPJ de teste inventado (dígitos "aleatórios") quase sempre falha o dígito verificador
   real — use `11222333000181` (já usado em vários testes) ou gere um novo com o algoritmo
   do módulo 11 antes de colar no teste; não adivinhe.
+
+## IBS e CBS no motor fiscal (2026-12-09, ADR-0024)
+
+O regime normal destaca o grupo `IBSCBS` por item e o `IBSCBSTot` nos totais da NF-e e da NFC-e
+(também na contingência local e no `sefaz-api`, conferidos contra o XSD `PL_010h`). A regra de 2026
+vem da biblioteca (CST 000, `cClassTrib` 000001, IBS 0,1% e CBS 0,9%); de 2027 a empresa grava a
+sua em Configurações › Fiscal › IBS e CBS, que avisa quando não há regra em vigor. A trilha da nota
+mostra a regra de cada item. O Simples, a devolução de compra e a transferência saem sem o grupo.
+**A contabilidade precisa validar** o CST/`cClassTrib` padrão e a base (valor − ICMS − PIS − COFINS).
+`sefaz-api` no servidor em `c8f12de` (rollback: imagem `adcddc6`; a de `2525254` foi perdida no
+reinício do Docker). Falta a tabela de `cClassTrib`, IS e `gTribRegular`.
+
+Lembrete operacional: após reinício do servidor Windows o Docker Desktop **não sobe sozinho**; subir
+pela tarefa agendada (`Docker Desktop.exe` na sessão do `igorg`).

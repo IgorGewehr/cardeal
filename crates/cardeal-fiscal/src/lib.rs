@@ -62,7 +62,7 @@ pub use dfe::{
 pub use emissao::{chave_de_contingencia, EntradaEmContingencia, NotaEmContingencia};
 pub use emissao::{
     Consumidor, ContribuicaoItem, Crt, Csc, DocumentoConsumidor, Emitente, EnderecoEmitente,
-    IcmsItem, ImpostosItem, ItemDocumento, MeioPagamento, Nfce, PagamentoDocumento,
+    IbsCbsItem, IcmsItem, ImpostosItem, ItemDocumento, MeioPagamento, Nfce, PagamentoDocumento,
     PedidoInutilizacao, RetornoSefaz, SituacaoRetorno,
 };
 pub use emissao::{Destinatario, DevolucaoDoItem, IndicadorIe, Nfe};

@@ -3198,6 +3198,69 @@ mod regras {
         }
     }
 
+    fn situacao_ibs_cbs(m: &Mundo) -> mod_fiscal::SituacaoDoIbsCbs {
+        m.consultar("fiscal.situacao_ibs_cbs.v1", &mod_fiscal::SituacaoIbsCbs)
+    }
+
+    fn ibs_cbs(cst: &str, classe: &str, cbs: i64) -> mod_fiscal::motor::IbsCbs {
+        mod_fiscal::motor::IbsCbs {
+            cst: cst.into(),
+            cclass_trib: classe.into(),
+            aliquota_ibs_uf: Percentual::milesimos(50),
+            aliquota_ibs_mun: Percentual::milesimos(50),
+            aliquota_cbs: Percentual::milesimos(cbs),
+        }
+    }
+
+    fn gravar_ibs_cbs(
+        m: &Mundo,
+        id: Option<&str>,
+        ncm: Option<&str>,
+        regra: mod_fiscal::motor::IbsCbs,
+        inicio: Data,
+    ) -> Result<RegraGravada, Erro> {
+        m.executar(
+            "fiscal.gravar_regra_de_ibs_cbs.v1",
+            &mod_fiscal::GravarRegraDeIbsCbs {
+                id: id.map(Into::into),
+                ncm_prefixo: ncm.map(Into::into),
+                ibs_cbs: regra,
+                vigencia_inicio: inicio,
+            },
+        )
+    }
+
+    #[test]
+    fn a_regra_de_ibs_cbs_da_empresa_e_gravada_versionada_e_validada() {
+        let m = Mundo::novo();
+        // A biblioteca traz a de 2026, e ela vale em 2026-12-08.
+        let s = situacao_ibs_cbs(&m);
+        assert_eq!(s.regras.len(), 1, "{s:?}");
+        assert_eq!(s.vigente.as_ref().unwrap().regra.id, "bib:ibs_cbs:2026");
+        // Formato errado do CST, alíquota fora de 0–100 e NCM com letras: recusados.
+        let ano = Data::de_ymd(2027, 1, 1).unwrap();
+        for (r, ncm, frase) in [
+            (ibs_cbs("00", "000001", 900), None, "3 dígitos"),
+            (ibs_cbs("000", "1", 900), None, "6 dígitos"),
+            (ibs_cbs("000", "000001", 200_000), None, "entre 0% e 100%"),
+            (ibs_cbs("000", "000001", 900), Some("85ab"), "NCM"),
+        ] {
+            let e = gravar_ibs_cbs(&m, None, ncm, r, ano).unwrap_err();
+            assert!(e.mensagem.contains(frase), "{}", e.mensagem);
+        }
+        // A de 2027: nova, depois uma versão dela, e a regra por NCM ao lado.
+        let g = gravar_ibs_cbs(&m, None, None, ibs_cbs("000", "000001", 880), ano).unwrap();
+        assert_eq!((g.id.starts_with("emp:"), g.versao), (true, 1));
+        let g2 = gravar_ibs_cbs(&m, Some(&g.id), None, ibs_cbs("000", "000001", 890), ano).unwrap();
+        assert_eq!((g2.id.as_str(), g2.versao), (g.id.as_str(), 2));
+        gravar_ibs_cbs(&m, None, Some("8544"), ibs_cbs("200", "200003", 100), ano).unwrap();
+        let s = situacao_ibs_cbs(&m);
+        assert_eq!(s.regras.len(), 3, "{s:?}");
+        // Uma segunda geral na mesma vigência empata com a primeira.
+        let e = gravar_ibs_cbs(&m, None, None, ibs_cbs("000", "000001", 100), ano).unwrap_err();
+        assert!(e.mensagem.contains("Já existe a regra"), "{}", e.mensagem);
+    }
+
     #[test]
     fn empresa_nova_tem_a_biblioteca() {
         let m = Mundo::novo();
@@ -3239,8 +3302,8 @@ mod regras {
         let r = regras(&m, chave::DEVOLUCAO_COMPRA);
         let nova = r.iter().find(|r| r.regra.id == g.id).unwrap();
         assert_eq!(
-            (nova.regra.versao, nova.regra.resultado.valor()),
-            (2, "5202")
+            (nova.regra.versao, nova.regra.resultado.valor().into_owned()),
+            (2, "5202".to_owned())
         );
     }
 

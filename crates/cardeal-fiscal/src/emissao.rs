@@ -5,7 +5,9 @@
 //! quem converte para o JSON da API é o adaptador ([`crate::ApiFiscalHttp`]). A nota é
 //! guardada (sem segredo nenhum) junto do documento fiscal, como foi emitida.
 
-use cardeal_kernel::{Cnpj, Cpf, Dinheiro, Fuso, Instante, Percentual, Preco, Quantidade, Uf};
+use cardeal_kernel::{
+    Arredondamento, Cnpj, Cpf, Dinheiro, Fuso, Instante, Percentual, Preco, Quantidade, Uf,
+};
 use cardeal_storage::Segredo;
 use serde::{Deserialize, Serialize};
 
@@ -113,6 +115,84 @@ pub struct ContribuicaoItem {
     pub valor: Option<Dinheiro>,
 }
 
+/// O grupo `IBSCBS` de um item (Reforma Tributária, NT 2025.002-RTC): a classificação (CST e
+/// `cClassTrib`) e o IBS e a CBS destacados sobre uma base única. A nota guarda os valores — uma
+/// nota emitida não se recalcula.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IbsCbsItem {
+    /// CST do IBS/CBS (3 dígitos).
+    pub cst: String,
+    /// `cClassTrib` (6 dígitos).
+    pub cclass_trib: String,
+    /// A base de cálculo (única para o IBS e a CBS).
+    pub base: Dinheiro,
+    /// Alíquota do IBS da UF.
+    pub aliquota_ibs_uf: Percentual,
+    /// Valor do IBS da UF.
+    pub valor_ibs_uf: Dinheiro,
+    /// Alíquota do IBS do município.
+    pub aliquota_ibs_mun: Percentual,
+    /// Valor do IBS do município.
+    pub valor_ibs_mun: Dinheiro,
+    /// Alíquota da CBS.
+    pub aliquota_cbs: Percentual,
+    /// Valor da CBS.
+    pub valor_cbs: Dinheiro,
+}
+
+impl IbsCbsItem {
+    /// Calcula os valores: cada um é `base × alíquota`, arredondado ao centavo.
+    #[must_use]
+    pub fn calcular(
+        cst: &str,
+        cclass_trib: &str,
+        base: Dinheiro,
+        aliquota_ibs_uf: Percentual,
+        aliquota_ibs_mun: Percentual,
+        aliquota_cbs: Percentual,
+    ) -> Self {
+        let valor = |p: Percentual| base.aplicar(p, Arredondamento::MeioAcima);
+        Self {
+            cst: cst.to_owned(),
+            cclass_trib: cclass_trib.to_owned(),
+            base,
+            aliquota_ibs_uf,
+            valor_ibs_uf: valor(aliquota_ibs_uf),
+            aliquota_ibs_mun,
+            valor_ibs_mun: valor(aliquota_ibs_mun),
+            aliquota_cbs,
+            valor_cbs: valor(aliquota_cbs),
+        }
+    }
+
+    /// O IBS total do item (UF + município) — o `vIBS`.
+    #[must_use]
+    pub fn valor_ibs(&self) -> Dinheiro {
+        self.valor_ibs_uf + self.valor_ibs_mun
+    }
+
+    /// A classificação é bem formada: CST de 3 e `cClassTrib` de 6 dígitos.
+    ///
+    /// # Errors
+    /// A frase do que está errado.
+    pub fn conferir(&self) -> Result<(), String> {
+        let digitos = |t: &str, n: usize| t.len() == n && t.bytes().all(|b| b.is_ascii_digit());
+        if !digitos(&self.cst, 3) {
+            return Err(format!(
+                "o CST do IBS/CBS \"{}\" precisa ter 3 dígitos",
+                self.cst
+            ));
+        }
+        if !digitos(&self.cclass_trib, 6) {
+            return Err(format!(
+                "o cClassTrib \"{}\" precisa ter 6 dígitos",
+                self.cclass_trib
+            ));
+        }
+        Ok(())
+    }
+}
+
 /// Os impostos de um item.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ImpostosItem {
@@ -122,6 +202,9 @@ pub struct ImpostosItem {
     pub pis: ContribuicaoItem,
     /// COFINS.
     pub cofins: ContribuicaoItem,
+    /// IBS e CBS (grupo `IBSCBS`), quando a nota destaca. Sem ele o grupo sai omitido.
+    #[serde(default)]
+    pub ibs_cbs: Option<IbsCbsItem>,
 }
 
 /// Um item da nota.
@@ -604,6 +687,7 @@ pub(crate) fn exemplo() -> Nfce {
             aliquota: Some(Percentual::ZERO),
             valor: Some(Dinheiro::ZERO),
         },
+        ibs_cbs: None,
     };
     Nfce {
         emitente: Emitente {

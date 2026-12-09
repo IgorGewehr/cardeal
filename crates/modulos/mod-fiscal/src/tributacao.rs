@@ -171,7 +171,12 @@ pub fn tributar(
     let cofins = contribuicao(&perfil.cst_cofins, perfil.aliquota_cofins, "COFINS")?;
 
     Ok(TributacaoDoItem {
-        impostos: ImpostosItem { icms, pis, cofins },
+        impostos: ImpostosItem {
+            icms,
+            pis,
+            cofins,
+            ibs_cbs: None,
+        },
     })
 }
 

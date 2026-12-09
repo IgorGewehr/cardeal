@@ -9,8 +9,8 @@
 use cardeal_kernel::{Data, Id};
 use cardeal_modkit::{Comando, Consulta, Risco};
 use cardeal_regras_fiscais::{
-    biblioteca, descrever, resolver, Condicoes, Contexto, Decisao, ItemDoContexto, Operacao, Regra,
-    TipoOperacao, Tributo,
+    biblioteca, descrever, resolver, Condicoes, Contexto, Decisao, IbsCbs, ItemDoContexto,
+    Operacao, Regra, TipoOperacao, Tributo,
 };
 use serde::{Deserialize, Serialize};
 
@@ -121,6 +121,68 @@ impl MotorDaNota {
         Ok(cfop)
     }
 
+    /// O grupo IBS/CBS do item (Reforma Tributária), pela regra vigente na data da nota, com a
+    /// decisão anotada na trilha. `liquido` é o valor do item (bruto − desconto) e `impostos` o
+    /// que a nota já destaca dele: a base é o líquido sem o ICMS, o PIS e a COFINS (na
+    /// transição o IBS e a CBS não incidem sobre eles).
+    ///
+    /// `Ok(None)` — a nota sai **sem** o grupo — quando o emitente é do Simples (o grupo ainda
+    /// não é exigido dele) ou quando não há regra vigente (de 2027 em diante a biblioteca não traz
+    /// alíquota até a empresa configurar). A obrigatoriedade de rejeição ainda não tem data na
+    /// NT 2025.002; ver ADR-0024.
+    ///
+    /// # Errors
+    /// Regras empatadas ou uma regra mal formada (CST ou `cClassTrib` fora do tamanho).
+    #[allow(clippy::too_many_arguments)] // a operação, o contexto e o item, e o que a nota já tem
+    pub fn ibs_cbs_do_item(
+        &self,
+        operacao: &Operacao,
+        contexto: &Contexto,
+        item: &ItemDoContexto,
+        liquido: cardeal_kernel::Dinheiro,
+        impostos: &cardeal_fiscal::ImpostosItem,
+        n: usize,
+        trilha: &mut Trilha,
+    ) -> Result<Option<cardeal_fiscal::IbsCbsItem>, String> {
+        if contexto.regime_emitente != cardeal_regras_fiscais::Regime::Normal {
+            return Ok(None);
+        }
+        let d = match resolver(
+            &self.regras.regras,
+            Tributo::IbsCbs,
+            contexto,
+            item,
+            &operacao.nome,
+        ) {
+            Ok(d) => d,
+            Err(cardeal_regras_fiscais::Falta::SemRegra { .. }) => return Ok(None),
+            Err(f) => return Err(f.to_string()),
+        };
+        let cardeal_regras_fiscais::Resultado::IbsCbs(g) = &d.resultado else {
+            return Ok(None);
+        };
+        g.conferir()?;
+        let abatido =
+            |v: Option<cardeal_kernel::Dinheiro>| v.unwrap_or(cardeal_kernel::Dinheiro::ZERO);
+        let base = (liquido
+            - abatido(impostos.icms.valor)
+            - abatido(impostos.pis.valor)
+            - abatido(impostos.cofins.valor))
+        .max(cardeal_kernel::Dinheiro::ZERO);
+        let calculado = cardeal_fiscal::IbsCbsItem::calcular(
+            &g.cst,
+            &g.cclass_trib,
+            base,
+            g.aliquota_ibs_uf,
+            g.aliquota_ibs_mun,
+            g.aliquota_cbs,
+        );
+        trilha
+            .itens
+            .push((u32::try_from(n).unwrap_or(u32::MAX), d, MOTIVO_REGRA));
+        Ok(Some(calculado))
+    }
+
     /// Anota na trilha um CFOP copiado da nota de origem (devolução de produção própria).
     pub fn copiado_da_origem(cfop: &str, n: usize, trilha: &mut Trilha) {
         trilha.itens.push((
@@ -195,6 +257,38 @@ pub struct GravarRegraDeCfop {
     pub prioridade: i32,
     /// A partir de quando.
     pub vigencia_inicio: Data,
+}
+
+/// Grava a regra de IBS/CBS da empresa — só do regime normal; o NCM, se vier, restringe. `id`:
+/// `None` = nova; o id de uma regra da empresa = nova versão dela; o id de uma regra da
+/// biblioteca = uma regra da empresa que a substitui. A de 2027 em diante é por aqui: a
+/// biblioteca só traz a de 2026.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GravarRegraDeIbsCbs {
+    /// A regra que muda (ou `None`).
+    pub id: Option<String>,
+    /// O começo do NCM, se a regra vale só para ele ("8544"); `None`: todos.
+    pub ncm_prefixo: Option<String>,
+    /// A classificação e as alíquotas.
+    pub ibs_cbs: IbsCbs,
+    /// A partir de quando.
+    pub vigencia_inicio: Data,
+}
+
+/// As regras de IBS/CBS da empresa e a que vale hoje (Configurações › Fiscal › IBS e CBS).
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct SituacaoIbsCbs;
+
+/// O que a tela de IBS/CBS mostra.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SituacaoDoIbsCbs {
+    /// A empresa é do regime normal (`None`: o cadastro fiscal ainda não permite saber). No
+    /// Simples a nota sai sem o grupo, e as regras abaixo não se aplicam.
+    pub regime_normal: Option<bool>,
+    /// A regra geral (sem NCM) que vale hoje; `None` = as notas saem sem o grupo.
+    pub vigente: Option<RegraNaLista>,
+    /// Todas, da vigência mais recente para a mais antiga.
+    pub regras: Vec<RegraNaLista>,
 }
 
 /// A regra gravada.
@@ -299,6 +393,9 @@ pub struct LinhaDaTrilha {
     pub cfop: String,
     /// "CFOP 6202 pela regra `bib:devolucao_compra:inter` (versão 1) — Biblioteca padrão do Lunno".
     pub explicacao: String,
+    /// O IBS/CBS do item, quando a nota o destacou: "IBS/CBS: CST 000 · cClassTrib 000001 · … pela
+    /// regra `bib:ibs_cbs:2026` (versão 1) — Biblioteca padrão do Lunno".
+    pub ibs_cbs: Option<String>,
 }
 
 /// A operação fiscal com que um documento foi montado (`None` nos documentos de antes do motor).
@@ -381,6 +478,36 @@ impl Comando for GravarRegraDeCfop {
         uow: &mut cardeal_storage::UnidadeDeTrabalho,
     ) -> cardeal_kernel::Resultado<RegraGravada> {
         sqlite::gravar(&self, ctx, uow)
+    }
+}
+
+impl Comando for GravarRegraDeIbsCbs {
+    type Saida = RegraGravada;
+    const PERMISSAO: &'static str = PERM_EDITAR;
+    const RISCO: Risco = Risco::Alto;
+    const AUDITA: bool = true;
+
+    #[cfg(feature = "sqlite")]
+    fn executar(
+        self,
+        ctx: &cardeal_modkit::Ctx,
+        uow: &mut cardeal_storage::UnidadeDeTrabalho,
+    ) -> cardeal_kernel::Resultado<RegraGravada> {
+        sqlite::gravar_ibs_cbs(&self, ctx, uow)
+    }
+}
+
+impl Consulta for SituacaoIbsCbs {
+    type Saida = SituacaoDoIbsCbs;
+    const PERMISSAO: &'static str = PERM_VER;
+
+    #[cfg(feature = "sqlite")]
+    fn executar(
+        self,
+        ctx: &cardeal_modkit::Ctx,
+        c: &rusqlite::Connection,
+    ) -> cardeal_kernel::Resultado<SituacaoDoIbsCbs> {
+        sqlite::situacao_ibs_cbs(c, ctx)
     }
 }
 

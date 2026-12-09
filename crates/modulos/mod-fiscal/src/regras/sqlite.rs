@@ -5,7 +5,7 @@ use cardeal_modkit::Ctx;
 use cardeal_regras_fiscais::biblioteca::{operacoes_padrao, regras_padrao};
 use cardeal_regras_fiscais::{
     com_st, conflita, Condicoes, Destino, EstadoRegra, FonteRegra, Regime, Regra,
-    Resultado as ResultadoRegra, TipoDestinatario,
+    Resultado as ResultadoRegra, TipoDestinatario, Tributo,
 };
 use cardeal_storage::UnidadeDeTrabalho;
 use rusqlite::{params, Connection, OptionalExtension, Row};
@@ -283,8 +283,116 @@ pub(crate) fn gravar(
     };
     let cfop = cmd.cfop.trim().to_string();
     conferir_cfop(&cfop, operacao.tipo).map_err(recusa)?;
+    gravar_resultado(
+        c,
+        ctx,
+        &conjunto,
+        cmd.id.as_deref(),
+        NovaRegra {
+            condicoes: cmd.condicoes.clone(),
+            resultado: ResultadoRegra::Cfop(cfop),
+            prioridade: cmd.prioridade,
+            vigencia_inicio: cmd.vigencia_inicio,
+        },
+    )
+}
+
+/// Grava a regra de IBS/CBS da empresa (nova, nova versão ou a que substitui a da biblioteca).
+/// Vale só para o regime normal; o NCM, se vier, restringe.
+pub(crate) fn gravar_ibs_cbs(
+    cmd: &super::GravarRegraDeIbsCbs,
+    ctx: &Ctx,
+    uow: &mut UnidadeDeTrabalho,
+) -> Resultado<RegraGravada> {
+    let c = uow.conexao();
+    cmd.ibs_cbs.conferir().map_err(recusa)?;
+    for (nome, p) in [
+        ("IBS da UF", cmd.ibs_cbs.aliquota_ibs_uf),
+        ("IBS do município", cmd.ibs_cbs.aliquota_ibs_mun),
+        ("CBS", cmd.ibs_cbs.aliquota_cbs),
+    ] {
+        if p < cardeal_kernel::Percentual::ZERO || p > cardeal_kernel::Percentual::CEM {
+            return Err(recusa(format!("A alíquota do {nome} fica entre 0% e 100%")));
+        }
+    }
+    let ncm = match cmd.ncm_prefixo.as_deref().map(str::trim) {
+        None | Some("") => None,
+        Some(n) if n.len() <= 8 && n.bytes().all(|b| b.is_ascii_digit()) => Some(n.to_owned()),
+        Some(_) => return Err(recusa("O NCM tem até 8 dígitos, só números (ex.: 8544)")),
+    };
+    let conjunto = conjunto_da_empresa(c, ctx.empresa)?;
+    gravar_resultado(
+        c,
+        ctx,
+        &conjunto,
+        cmd.id.as_deref(),
+        NovaRegra {
+            condicoes: Condicoes {
+                regime_emitente: Some(cardeal_regras_fiscais::Regime::Normal),
+                ncm_prefixo: ncm,
+                ..Condicoes::default()
+            },
+            resultado: ResultadoRegra::IbsCbs(cmd.ibs_cbs.clone()),
+            prioridade: 0,
+            vigencia_inicio: cmd.vigencia_inicio,
+        },
+    )
+}
+
+/// O que uma regra nova ou editada traz (o resto — identidade, versão, fonte — o gravar decide).
+struct NovaRegra {
+    condicoes: Condicoes,
+    resultado: ResultadoRegra,
+    prioridade: i32,
+    vigencia_inicio: Data,
+}
+
+/// A regra de IBS/CBS que vale hoje para um item sem regra por NCM, e as de todas as vigências
+/// (a versão mais nova de cada), da mais recente para a mais antiga.
+pub(crate) fn situacao_ibs_cbs(c: &Connection, ctx: &Ctx) -> Resultado<super::SituacaoDoIbsCbs> {
+    let conjunto = conjunto_da_empresa(c, ctx.empresa)?;
+    let substituidas: Vec<&str> = conjunto
+        .regras
+        .iter()
+        .filter_map(|r| r.substitui.as_deref())
+        .collect();
+    let mut regras: Vec<RegraNaLista> = mais_novas(&conjunto.regras)
+        .into_iter()
+        .filter(|r| r.tributo() == Tributo::IbsCbs && !substituidas.contains(&r.id.as_str()))
+        .cloned()
+        .map(na_lista)
+        .collect();
+    regras.sort_by_key(|r| std::cmp::Reverse(r.regra.vigencia.0));
+    let hoje = hoje(ctx);
+    let vigente = regras
+        .iter()
+        .find(|r| {
+            r.regra.condicoes.ncm_prefixo.is_none()
+                && r.regra.estado == EstadoRegra::Aprovada
+                && r.regra.vigente_em(hoje)
+        })
+        .cloned();
+    let regime_normal = crate::nfce::sqlite::emitente(c, ctx.empresa)?
+        .ok()
+        .map(|e| !e.crt.e_simples());
+    Ok(super::SituacaoDoIbsCbs {
+        regime_normal,
+        vigente,
+        regras,
+    })
+}
+
+/// A parte que as duas gravações (CFOP e IBS/CBS) têm em comum: a identidade e a versão, o
+/// conflito com as outras regras, o fechamento da versão anterior e a inserção.
+fn gravar_resultado(
+    c: &Connection,
+    ctx: &Ctx,
+    conjunto: &ConjuntoDeRegras,
+    id: Option<&str>,
+    nova: NovaRegra,
+) -> Resultado<RegraGravada> {
     let anteriores = mais_novas(&conjunto.regras);
-    let (id, versao, substitui, anterior) = match cmd.id.as_deref() {
+    let (id, versao, substitui, anterior) = match id {
         None => (format!("emp:{}", Id::novo()), 1, None, None),
         Some(id) if id.starts_with("bib:") => {
             if !anteriores.iter().any(|r| r.id == id) {
@@ -305,13 +413,13 @@ pub(crate) fn gravar(
             (id.to_string(), r.versao + 1, r.substitui.clone(), Some(*r))
         }
     };
-    let nova = Regra {
+    let regra = Regra {
         id: id.clone(),
         versao,
-        condicoes: cmd.condicoes.clone(),
-        resultado: ResultadoRegra::Cfop(cfop),
-        prioridade: cmd.prioridade,
-        vigencia: (cmd.vigencia_inicio, None),
+        condicoes: nova.condicoes,
+        resultado: nova.resultado,
+        prioridade: nova.prioridade,
+        vigencia: (nova.vigencia_inicio, None),
         estado: EstadoRegra::Aprovada,
         substitui,
         fonte: FonteRegra::Empresa {
@@ -319,15 +427,15 @@ pub(crate) fn gravar(
             aprovada_por: Some(ctx.usuario),
         },
     };
-    if let Some(outra) = conflita(&nova, &conjunto.regras) {
+    if let Some(outra) = conflita(&regra, &conjunto.regras) {
         return Err(recusa(format!(
             "Já existe a regra {outra} com as mesmas condições e a mesma prioridade: mude a prioridade ou edite a outra"
         )));
     }
     if let Some(a) = anterior {
-        fechar(c, ctx.empresa, &a.id, a.versao, cmd.vigencia_inicio, false)?;
+        fechar(c, ctx.empresa, &a.id, a.versao, nova.vigencia_inicio, false)?;
     }
-    inserir(c, ctx.empresa, &nova, ctx)?;
+    inserir(c, ctx.empresa, &regra, ctx)?;
     Ok(RegraGravada { id, versao })
 }
 
@@ -584,10 +692,10 @@ pub fn gravar_trilha(c: &Connection, documento: Id, trilha: &Trilha) -> Resultad
 pub(crate) fn trilha(c: &Connection, empresa: Id, documento: Id) -> Resultado<Vec<LinhaDaTrilha>> {
     let mut stmt = c
         .prepare_cached(
-            "SELECT t.item, t.regra, t.versao, t.valor, t.motivo, t.fonte
+            "SELECT t.item, t.tributo, t.regra, t.versao, t.valor, t.motivo, t.fonte
              FROM fiscal_documento_trilha t
              JOIN fiscal_documento d ON d.id = t.documento AND d.empresa = ?2
-             WHERE t.documento = ?1 AND t.tributo = 'cfop' ORDER BY t.item",
+             WHERE t.documento = ?1 ORDER BY t.item, t.tributo",
         )
         .map_err(falha)?;
     let linhas = stmt
@@ -597,26 +705,48 @@ pub(crate) fn trilha(c: &Connection, empresa: Id, documento: Id) -> Resultado<Ve
                 empresa.em_bytes().as_slice()
             ],
             |r| {
-                let item: u32 = r.get(0)?;
-                let regra: String = r.get(1)?;
-                let versao: u32 = r.get(2)?;
-                let cfop: String = r.get(3)?;
-                let motivo: String = r.get(4)?;
-                let fonte: String = r.get(5)?;
-                let explicacao = if motivo == super::MOTIVO_COPIA_DA_ORIGEM {
-                    format!("CFOP {cfop} copiado da nota de origem")
-                } else {
-                    format!("CFOP {cfop} pela regra {regra} (versão {versao}) — {fonte}")
-                };
-                Ok(LinhaDaTrilha {
-                    item,
-                    cfop,
-                    explicacao,
-                })
+                Ok((
+                    r.get::<_, u32>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, u32>(3)?,
+                    r.get::<_, String>(4)?,
+                    r.get::<_, String>(5)?,
+                    r.get::<_, String>(6)?,
+                ))
             },
         )
+        .map_err(falha)?
+        .collect::<rusqlite::Result<Vec<_>>>()
         .map_err(falha)?;
-    linhas.collect::<rusqlite::Result<Vec<_>>>().map_err(falha)
+    // Uma linha por item (CFOP); o IBS/CBS do item, quando houve, vai junto.
+    let mut saida: Vec<LinhaDaTrilha> = Vec::new();
+    for (item, tributo, regra, versao, valor, motivo, fonte) in linhas {
+        match tributo.as_str() {
+            "cfop" => {
+                let explicacao = if motivo == super::MOTIVO_COPIA_DA_ORIGEM {
+                    format!("CFOP {valor} copiado da nota de origem")
+                } else {
+                    format!("CFOP {valor} pela regra {regra} (versão {versao}) — {fonte}")
+                };
+                saida.push(LinhaDaTrilha {
+                    item,
+                    cfop: valor,
+                    explicacao,
+                    ibs_cbs: None,
+                });
+            }
+            "ibs_cbs" => {
+                if let Some(l) = saida.iter_mut().find(|l| l.item == item) {
+                    l.ibs_cbs = Some(format!(
+                        "IBS/CBS: {valor} pela regra {regra} (versão {versao}) — {fonte}"
+                    ));
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(saida)
 }
 
 pub(crate) fn operacao_do_documento(

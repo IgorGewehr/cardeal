@@ -7,7 +7,7 @@
 //! Os códigos são os da especificação dos parceiros, que os marca como **ilustrativos, a
 //! validar com o contador**.
 
-use cardeal_kernel::Id;
+use cardeal_kernel::{Id, Percentual};
 
 use crate::modelo::{Operacao, Regra};
 
@@ -495,5 +495,42 @@ pub fn regras_padrao() -> Vec<Regra> {
             regra("inter_st", st, Destino::Interestadual, true, None);
         }
     }
+    regras.push(regra_ibs_cbs_2026());
     regras
+}
+
+/// A regra de IBS/CBS de 2026 do regime normal: tributação integral (CST 000 e
+/// `cClassTrib` 000001) com as alíquotas de **teste** da LC 214/2025 (CBS 0,9% e IBS 0,1%, o do município
+/// 0%), para qualquer operação de saída. Vale até 31/dez/2026: de 2027 em diante a biblioteca
+/// não traz alíquota (o Senado ainda não fixou as de referência) e a empresa, com o contador,
+/// grava a regra da vigência nova; sem regra a nota sai sem o grupo e a tela avisa.
+///
+/// **A validar pelo contador** (spec do motor, "cuidados"): o CST e o `cClassTrib` são o caso
+/// comum; produto com redução, isenção ou cesta básica vira regra por NCM ou por grupo.
+#[must_use]
+pub fn regra_ibs_cbs_2026() -> Regra {
+    Regra {
+        id: "bib:ibs_cbs:2026".into(),
+        versao: BIBLIOTECA_VERSAO,
+        condicoes: Condicoes {
+            regime_emitente: Some(crate::Regime::Normal),
+            ..Condicoes::default()
+        },
+        resultado: Resultado::IbsCbs(crate::IbsCbs {
+            cst: "000".into(),
+            cclass_trib: "000001".into(),
+            aliquota_ibs_uf: Percentual::milesimos(100),
+            aliquota_ibs_mun: Percentual::ZERO,
+            aliquota_cbs: Percentual::milesimos(900),
+        }),
+        prioridade: 0,
+        // 1º/jan/2026 até 1º/jan/2027 (exclusive).
+        vigencia: (
+            cardeal_kernel::Data::de_dias(20_454),
+            Some(cardeal_kernel::Data::de_dias(20_819)),
+        ),
+        estado: EstadoRegra::Aprovada,
+        substitui: None,
+        fonte: FonteRegra::Biblioteca,
+    }
 }

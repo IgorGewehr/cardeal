@@ -269,7 +269,9 @@ pub fn montar_nfce_em_contingencia(
     ] {
         x.folha(nome, &centavos(v));
     }
-    x.fechar("ICMSTot").fechar("total");
+    x.fechar("ICMSTot");
+    t.ibs_cbs.escrever(&mut x);
+    x.fechar("total");
 
     // transp, pag
     x.abrir("transp", &[])
@@ -407,8 +409,91 @@ fn endereco(
     Ok(())
 }
 
+/// O grupo `IBSCBS` do item (`det/imposto`, depois de `IS`), na ordem do XSD da NT 2025.002-RTC:
+/// `CST`, `cClassTrib`, `gIBSCBS` { `vBC`, `gIBSUF`, `gIBSMun`, `vIBS`, `gCBS` }.
+pub(crate) fn grupo_ibs_cbs(x: &mut Xml, g: &crate::emissao::IbsCbsItem) {
+    let taxa = |p: cardeal_kernel::Percentual| fixo(p.unidades_internas(), 6, 4);
+    let valor = |d: cardeal_kernel::Dinheiro| centavos(d.em_centavos());
+    x.abrir("IBSCBS", &[])
+        .folha("CST", &g.cst)
+        .folha("cClassTrib", &g.cclass_trib)
+        .abrir("gIBSCBS", &[])
+        .folha("vBC", &valor(g.base))
+        .abrir("gIBSUF", &[])
+        .folha("pIBSUF", &taxa(g.aliquota_ibs_uf))
+        .folha("vIBSUF", &valor(g.valor_ibs_uf))
+        .fechar("gIBSUF")
+        .abrir("gIBSMun", &[])
+        .folha("pIBSMun", &taxa(g.aliquota_ibs_mun))
+        .folha("vIBSMun", &valor(g.valor_ibs_mun))
+        .fechar("gIBSMun")
+        .folha("vIBS", &valor(g.valor_ibs()))
+        .abrir("gCBS", &[])
+        .folha("pCBS", &taxa(g.aliquota_cbs))
+        .folha("vCBS", &valor(g.valor_cbs))
+        .fechar("gCBS")
+        .fechar("gIBSCBS")
+        .fechar("IBSCBS");
+}
+
+/// Os totais do IBS e da CBS da nota (`total/IBSCBSTot`), somados item a item.
+#[derive(Default)]
+pub(crate) struct TotaisIbsCbs {
+    base: i64,
+    ibs_uf: i64,
+    ibs_mun: i64,
+    cbs: i64,
+    itens: u32,
+}
+
+impl TotaisIbsCbs {
+    pub(crate) fn somar(&mut self, g: &crate::emissao::IbsCbsItem) {
+        self.base += g.base.em_centavos();
+        self.ibs_uf += g.valor_ibs_uf.em_centavos();
+        self.ibs_mun += g.valor_ibs_mun.em_centavos();
+        self.cbs += g.valor_cbs.em_centavos();
+        self.itens += 1;
+    }
+
+    /// O grupo `IBSCBSTot` (depois de `ICMSTot`), se algum item destacou IBS/CBS: `vBCIBSCBS`,
+    /// `gIBS` { `gIBSUF`, `gIBSMun`, `vIBS` }, `gCBS`. Os campos de diferimento, devolução e
+    /// crédito presumido saem zerados — a emissão ainda não os usa.
+    pub(crate) fn escrever(&self, x: &mut Xml) {
+        if self.itens == 0 {
+            return;
+        }
+        let v = |c: i64| centavos(c);
+        x.abrir("IBSCBSTot", &[])
+            .folha("vBCIBSCBS", &v(self.base))
+            .abrir("gIBS", &[])
+            .abrir("gIBSUF", &[])
+            .folha("vDif", &v(0))
+            .folha("vDevTrib", &v(0))
+            .folha("vIBSUF", &v(self.ibs_uf))
+            .fechar("gIBSUF")
+            .abrir("gIBSMun", &[])
+            .folha("vDif", &v(0))
+            .folha("vDevTrib", &v(0))
+            .folha("vIBSMun", &v(self.ibs_mun))
+            .fechar("gIBSMun")
+            .folha("vIBS", &v(self.ibs_uf + self.ibs_mun))
+            .folha("vCredPres", &v(0))
+            .folha("vCredPresCondSus", &v(0))
+            .fechar("gIBS")
+            .abrir("gCBS", &[])
+            .folha("vDif", &v(0))
+            .folha("vDevTrib", &v(0))
+            .folha("vCBS", &v(self.cbs))
+            .folha("vCredPres", &v(0))
+            .folha("vCredPresCondSus", &v(0))
+            .fechar("gCBS")
+            .fechar("IBSCBSTot");
+    }
+}
+
 #[derive(Default)]
 struct Totais {
+    ibs_cbs: TotaisIbsCbs,
     bc: i64,
     icms: i64,
     prod: i64,
@@ -475,6 +560,11 @@ fn det(
     x.fechar("ICMS");
     contribuicao(x, "PIS", "pPIS", "vPIS", &item.impostos.pis);
     contribuicao(x, "COFINS", "pCOFINS", "vCOFINS", &item.impostos.cofins);
+    if let Some(g) = &item.impostos.ibs_cbs {
+        g.conferir().map_err(|e| format!("item {n}: {e}"))?;
+        grupo_ibs_cbs(x, g);
+        t.ibs_cbs.somar(g);
+    }
     x.fechar("imposto").fechar("det");
 
     let i = &item.impostos.icms;

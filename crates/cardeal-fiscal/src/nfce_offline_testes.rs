@@ -67,13 +67,18 @@ fn montar(nota: &Nfce, ambiente: AmbienteFiscal) -> NotaEmContingencia {
 }
 
 fn validar(xml: &str, nome: &str) -> Result<(), String> {
+    validar_em(xml, nome, "nfe_xsd")
+}
+
+/// Valida contra o pacote de esquemas `pacote` (de `tests/dados`).
+fn validar_em(xml: &str, nome: &str, pacote: &str) -> Result<(), String> {
     let dir = std::env::temp_dir().join(format!("cardeal-nfce-{}-{nome}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let arquivo = dir.join("nfce.xml");
     std::fs::write(&arquivo, xml).unwrap();
     let saida = Command::new("xmllint")
         .args(["--noout", "--nonet", "--schema"])
-        .arg(dados().join("nfe_xsd/nfe_v4.00.xsd"))
+        .arg(dados().join(pacote).join("nfe_v4.00.xsd"))
         .arg(&arquivo)
         .output()
         .unwrap();
@@ -173,6 +178,72 @@ fn regime_normal() -> Nfce {
     j.pis.cst = "07".into();
     j.cofins.cst = "07".into();
     n
+}
+
+/// O regime normal com o IBS/CBS (as alíquotas de teste de 2026) no primeiro item: base de
+/// R$ 1.000,00 (valores redondos para conferir a conta) e, no segundo, sem o grupo.
+fn regime_normal_com_ibs_cbs() -> Nfce {
+    let mut n = regime_normal();
+    n.itens[0].impostos.ibs_cbs = Some(crate::emissao::IbsCbsItem::calcular(
+        "000",
+        "000001",
+        Dinheiro::reais(1_000),
+        Percentual::milesimos(100),
+        Percentual::ZERO,
+        Percentual::milesimos(900),
+    ));
+    n
+}
+
+#[test]
+fn a_nfce_local_com_ibs_cbs_valida_no_xsd_da_reforma_e_leva_o_grupo_e_os_totais() {
+    let n = montar(&regime_normal_com_ibs_cbs(), AmbienteFiscal::Homologacao);
+    // O grupo do item, na ordem do leiaute, e o dos totais logo depois do ICMSTot.
+    assert!(
+        n.xml.contains(
+            "<IBSCBS><CST>000</CST><cClassTrib>000001</cClassTrib><gIBSCBS><vBC>1000.00</vBC>\
+             <gIBSUF><pIBSUF>0.1000</pIBSUF><vIBSUF>1.00</vIBSUF></gIBSUF>\
+             <gIBSMun><pIBSMun>0.0000</pIBSMun><vIBSMun>0.00</vIBSMun></gIBSMun><vIBS>1.00</vIBS>\
+             <gCBS><pCBS>0.9000</pCBS><vCBS>9.00</vCBS></gCBS></gIBSCBS></IBSCBS></imposto>"
+        ),
+        "{}",
+        n.xml
+    );
+    assert!(n
+        .xml
+        .contains("</ICMSTot><IBSCBSTot><vBCIBSCBS>1000.00</vBCIBSCBS>"));
+    // Só o item que destacou entra nos totais, e a nota sem ele não tem o grupo.
+    assert_eq!(n.xml.matches("<IBSCBS>").count(), 1);
+    let sem = montar(&regime_normal(), AmbienteFiscal::Homologacao);
+    assert!(!sem.xml.contains("IBSCBS"));
+    if !tem("xmllint") {
+        eprintln!("AVISO: sem xmllint — o XML com IBS/CBS não foi validado no XSD");
+        return;
+    }
+    validar_em(&n.xml, "ibscbs", "nfe_xsd_rtc").unwrap_or_else(|e| panic!("XSD da reforma\n{e}"));
+    // E o XSD da reforma continua aceitando a nota sem o grupo.
+    validar_em(&sem.xml, "sem-ibscbs", "nfe_xsd_rtc").unwrap_or_else(|e| panic!("sem grupo\n{e}"));
+}
+
+#[test]
+fn ibs_cbs_com_cst_ou_cclass_trib_fora_do_tamanho_e_recusado_na_contingencia() {
+    for (cst, classe) in [("00", "000001"), ("000", "1")] {
+        let mut nota = regime_normal_com_ibs_cbs();
+        let g = nota.itens[0].impostos.ibs_cbs.as_mut().unwrap();
+        g.cst = cst.into();
+        g.cclass_trib = classe.into();
+        let erro = montar_nfce_em_contingencia(
+            &nota,
+            &entrada(),
+            AmbienteFiscal::Homologacao,
+            &responsavel(),
+            &chave(),
+            em(10, 5),
+            12_345_678,
+        )
+        .unwrap_err();
+        assert!(erro.to_string().contains("item 1"), "{erro}");
+    }
 }
 
 #[test]
@@ -364,6 +435,11 @@ fn exportar_para_conferir_com_o_sefaz_api() {
         (
             "normal-sem-consumidor",
             regime_normal(),
+            AmbienteFiscal::Homologacao,
+        ),
+        (
+            "normal-ibs-cbs",
+            regime_normal_com_ibs_cbs(),
             AmbienteFiscal::Homologacao,
         ),
     ];

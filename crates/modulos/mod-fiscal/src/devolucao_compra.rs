@@ -138,6 +138,7 @@ fn item_da_nota(
             icms,
             pis: zerado(),
             cofins: zerado(),
+            ibs_cbs: None,
         },
     })
 }

@@ -261,7 +261,15 @@ fn biblioteca_sem_empate() {
         assert_eq!(conflita(r, &regras), None, "{}", r.id);
         assert_eq!(r.fonte, FonteRegra::Biblioteca);
         assert_eq!(r.versao, BIBLIOTECA_VERSAO);
-        assert_eq!(r.vigencia, (Data::de_ymd(2026, 1, 1).unwrap(), None));
+        // As de CFOP valem sem data final; a de IBS/CBS vale só em 2026 (alíquotas de teste).
+        let fim =
+            (r.resultado.tributo() == Tributo::IbsCbs).then(|| Data::de_ymd(2027, 1, 1).unwrap());
+        assert_eq!(
+            r.vigencia,
+            (Data::de_ymd(2026, 1, 1).unwrap(), fim),
+            "{}",
+            r.id
+        );
         assert!(r.id.starts_with("bib:"), "{}", r.id);
     }
     let mut ids: Vec<&str> = regras.iter().map(|r| r.id.as_str()).collect();

@@ -192,6 +192,18 @@ pub fn montar_nfe_de_devolucao_de_venda(
                 },
                 pis: outras(),
                 cofins: outras(),
+                // O IBS/CBS da devolução é o da venda de origem, na parte devolvida: mesma
+                // classificação e mesmas alíquotas, recalculado sobre a base proporcional.
+                ibs_cbs: i.impostos.ibs_cbs.as_ref().map(|g| {
+                    cardeal_fiscal::IbsCbsItem::calcular(
+                        &g.cst,
+                        &g.cclass_trib,
+                        parte(g.base),
+                        g.aliquota_ibs_uf,
+                        g.aliquota_ibs_mun,
+                        g.aliquota_cbs,
+                    )
+                }),
             },
             ..i.clone()
         });

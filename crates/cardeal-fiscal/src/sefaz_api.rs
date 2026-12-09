@@ -367,14 +367,29 @@ fn item_json(numero: usize, item: &ItemDocumento) -> Value {
         }
         v
     };
+    let mut imposto = json!({
+        "icms": icms,
+        "pis": contribuicao(&item.impostos.pis),
+        "cofins": contribuicao(&item.impostos.cofins),
+    });
+    // IBS/CBS (NT 2025.002-RTC): sem o grupo o campo nem vai, e o `sefaz-api` omite o `IBSCBS`.
+    if let Some(g) = &item.impostos.ibs_cbs {
+        imposto["ibsCbs"] = json!({
+            "cst": g.cst,
+            "cClassTrib": g.cclass_trib,
+            "valorBC": reais(g.base),
+            "aliquotaIBSUF": numero_percentual(g.aliquota_ibs_uf),
+            "valorIBSUF": reais(g.valor_ibs_uf),
+            "aliquotaIBSMun": numero_percentual(g.aliquota_ibs_mun),
+            "valorIBSMun": reais(g.valor_ibs_mun),
+            "aliquotaCBS": numero_percentual(g.aliquota_cbs),
+            "valorCBS": reais(g.valor_cbs),
+        });
+    }
     json!({
         "numero": numero,
         "produto": produto,
-        "imposto": {
-            "icms": icms,
-            "pis": contribuicao(&item.impostos.pis),
-            "cofins": contribuicao(&item.impostos.cofins),
-        },
+        "imposto": imposto,
     })
 }
 

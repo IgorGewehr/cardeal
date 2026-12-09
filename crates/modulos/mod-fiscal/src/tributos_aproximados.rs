@@ -565,6 +565,7 @@ mod testes {
                 },
                 pis: zero(),
                 cofins: zero(),
+                ibs_cbs: None,
             },
         }
     }

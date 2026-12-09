@@ -1,6 +1,8 @@
 //! Os tipos do motor: a operação, a regra (condições → resultado) e o contexto de um item.
 
-use cardeal_kernel::{Data, Id};
+use std::borrow::Cow;
+
+use cardeal_kernel::{Data, Id, Percentual};
 use serde::{Deserialize, Serialize};
 
 /// Para que lado a mercadoria vai.
@@ -93,6 +95,8 @@ pub struct Operacao {
 pub enum Tributo {
     /// O CFOP do item.
     Cfop,
+    /// O IBS e a CBS do item (Reforma Tributária): CST, `cClassTrib` e alíquotas.
+    IbsCbs,
 }
 
 impl Tributo {
@@ -101,6 +105,7 @@ impl Tributo {
     pub const fn nome(self) -> &'static str {
         match self {
             Self::Cfop => "CFOP",
+            Self::IbsCbs => "IBS/CBS",
         }
     }
 
@@ -109,6 +114,7 @@ impl Tributo {
     pub const fn codigo(self) -> &'static str {
         match self {
             Self::Cfop => "cfop",
+            Self::IbsCbs => "ibs_cbs",
         }
     }
 
@@ -117,8 +123,43 @@ impl Tributo {
     pub fn do_codigo(codigo: &str) -> Option<Self> {
         match codigo {
             "cfop" => Some(Self::Cfop),
+            "ibs_cbs" => Some(Self::IbsCbs),
             _ => None,
         }
+    }
+}
+
+/// O que a regra de IBS/CBS preenche: a classificação e as alíquotas do item. As alíquotas vêm
+/// da regra (e a regra tem vigência), não do código: a de 2026 é a de teste e as de 2027 em
+/// diante a empresa ou o contador configuram quando forem fixadas.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IbsCbs {
+    /// O CST do IBS/CBS (3 dígitos).
+    pub cst: String,
+    /// O `cClassTrib` (6 dígitos).
+    pub cclass_trib: String,
+    /// A alíquota do IBS da UF.
+    pub aliquota_ibs_uf: Percentual,
+    /// A alíquota do IBS do município.
+    pub aliquota_ibs_mun: Percentual,
+    /// A alíquota da CBS.
+    pub aliquota_cbs: Percentual,
+}
+
+impl IbsCbs {
+    /// A classificação é bem formada: CST de 3 e `cClassTrib` de 6 dígitos.
+    ///
+    /// # Errors
+    /// A frase do que está errado.
+    pub fn conferir(&self) -> Result<(), String> {
+        let digitos = |t: &str, n: usize| t.len() == n && t.bytes().all(|b| b.is_ascii_digit());
+        if !digitos(&self.cst, 3) {
+            return Err("O CST do IBS/CBS tem 3 dígitos (ex.: 000)".into());
+        }
+        if !digitos(&self.cclass_trib, 6) {
+            return Err("O cClassTrib tem 6 dígitos (ex.: 000001)".into());
+        }
+        Ok(())
     }
 }
 
@@ -127,6 +168,8 @@ impl Tributo {
 pub enum Resultado {
     /// O CFOP (4 dígitos).
     Cfop(String),
+    /// O IBS e a CBS.
+    IbsCbs(IbsCbs),
 }
 
 impl Resultado {
@@ -135,14 +178,24 @@ impl Resultado {
     pub const fn tributo(&self) -> Tributo {
         match self {
             Self::Cfop(_) => Tributo::Cfop,
+            Self::IbsCbs(_) => Tributo::IbsCbs,
         }
     }
 
-    /// O valor, em texto (o CFOP).
+    /// O valor, em texto: o CFOP, ou "CST 000 · cClassTrib 000001 · IBS UF 0,10% · IBS município
+    /// 0,00% · CBS 0,90%" (é o que a trilha grava e a lista mostra).
     #[must_use]
-    pub fn valor(&self) -> &str {
+    pub fn valor(&self) -> Cow<'_, str> {
         match self {
-            Self::Cfop(c) => c,
+            Self::Cfop(c) => Cow::Borrowed(c),
+            Self::IbsCbs(g) => Cow::Owned(format!(
+                "CST {} · cClassTrib {} · IBS UF {} · IBS município {} · CBS {}",
+                g.cst,
+                g.cclass_trib,
+                g.aliquota_ibs_uf.formatar_com_simbolo(),
+                g.aliquota_ibs_mun.formatar_com_simbolo(),
+                g.aliquota_cbs.formatar_com_simbolo()
+            )),
         }
     }
 }

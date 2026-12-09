@@ -165,10 +165,11 @@ fn itens_da_nota(
         }
         let liquido = item.valor_bruto - item.desconto;
         let com_st = cardeal_regras_fiscais::com_st(p.fiscal.cst_icms.as_deref());
+        let item_do_contexto = crate::cfop::item_do_contexto(p, &ncm, com_st);
         let decisao = motor.regras.cfop(
             operacao,
             &contexto,
-            &crate::cfop::item_do_contexto(p, &ncm, com_st),
+            &item_do_contexto,
             &crate::cfop::regras_do_cadastro(p, operacao),
         );
         let cfop = match decisao {
@@ -192,20 +193,37 @@ fn itens_da_nota(
             }
         };
         match tributar(emitente.crt, &p.fiscal, liquido) {
-            Ok(t) => itens.push(ItemDocumento {
-                codigo: codigo_do_produto(p.id),
-                gtin: p.gtin.clone(),
-                descricao: p.nome.trim().chars().take(120).collect(),
-                ncm,
-                cest,
-                cfop,
-                unidade: p.unidade.trim().chars().take(6).collect(),
-                quantidade: item.quantidade,
-                valor_unitario: item.preco_unitario,
-                valor_bruto: item.valor_bruto,
-                desconto: item.desconto,
-                impostos: t.impostos,
-            }),
+            Ok(mut t) => {
+                match motor.ibs_cbs_do_item(
+                    operacao,
+                    &contexto,
+                    &item_do_contexto,
+                    liquido,
+                    &t.impostos,
+                    n,
+                    trilha,
+                ) {
+                    Ok(g) => t.impostos.ibs_cbs = g,
+                    Err(e) => {
+                        problemas.push(format!("{rotulo}: {e}"));
+                        continue;
+                    }
+                }
+                itens.push(ItemDocumento {
+                    codigo: codigo_do_produto(p.id),
+                    gtin: p.gtin.clone(),
+                    descricao: p.nome.trim().chars().take(120).collect(),
+                    ncm,
+                    cest,
+                    cfop,
+                    unidade: p.unidade.trim().chars().take(6).collect(),
+                    quantidade: item.quantidade,
+                    valor_unitario: item.preco_unitario,
+                    valor_bruto: item.valor_bruto,
+                    desconto: item.desconto,
+                    impostos: t.impostos,
+                });
+            }
             Err(e) => problemas.push(format!("{rotulo}: {e}")),
         }
     }
@@ -816,5 +834,220 @@ mod testes {
             problemas.contains("Item 1 (Cabo): Não há regra de CFOP para Venda a consumidor (NFC-e) + interna + sem ST"),
             "{problemas}"
         );
+    }
+    /// Um produto do regime normal: ICMS 17% (CST 00) e PIS/COFINS cumulativos (CST 01).
+    fn produto_normal(id: Id) -> ProdutoParaNota {
+        let mut p = produto(id, "Cabo", "85444200");
+        p.fiscal.cst_icms = Some("00".into());
+        p.fiscal.aliquota_icms = Some(cardeal_kernel::Percentual::pontos(17));
+        p.fiscal.cst_pis = Some("01".into());
+        p.fiscal.aliquota_pis = Some(cardeal_kernel::Percentual::milesimos(650));
+        p.fiscal.cst_cofins = Some("01".into());
+        p.fiscal.aliquota_cofins = Some(cardeal_kernel::Percentual::pontos(3));
+        p
+    }
+
+    fn emitente_normal() -> Emitente {
+        let mut e = emitente();
+        e.crt = cardeal_fiscal::Crt::RegimeNormal;
+        e
+    }
+
+    fn venda_de(produto: Id, centavos: i64) -> DadosDaVenda {
+        DadosDaVenda {
+            itens: vec![item(produto, centavos, 0)],
+            pagamentos: vec![(MeioPagamento::Dinheiro, Dinheiro::centavos(centavos))],
+            consumidor: None,
+        }
+    }
+
+    #[test]
+    fn o_regime_normal_destaca_ibs_e_cbs_pela_regra_da_biblioteca_e_a_trilha_diz_qual() {
+        let a = Id::novo();
+        let produtos = HashMap::from([(a, produto_normal(a))]);
+        let mut trilha = Trilha::default();
+        let nota = montar_nfce(
+            emitente_normal(),
+            &venda_de(a, 10_000),
+            &produtos,
+            1,
+            7,
+            &motor(),
+            &mut trilha,
+        )
+        .unwrap();
+        let g = nota.itens[0].impostos.ibs_cbs.as_ref().expect("IBS/CBS");
+        assert_eq!((g.cst.as_str(), g.cclass_trib.as_str()), ("000", "000001"));
+        // R$ 100,00 − ICMS 17,00 − PIS 0,65 − COFINS 3,00 = R$ 79,35 de base.
+        assert_eq!(g.base, Dinheiro::centavos(7_935));
+        // IBS da UF 0,1% = 0,08 (79,35 × 0,001 = 0,07935); município 0; CBS 0,9% = 0,71 (0,71415).
+        assert_eq!(g.valor_ibs_uf, Dinheiro::centavos(8));
+        assert_eq!(g.valor_ibs_mun, Dinheiro::ZERO);
+        assert_eq!(g.valor_cbs, Dinheiro::centavos(71));
+        assert_eq!(g.valor_ibs(), Dinheiro::centavos(8));
+        // A trilha tem o CFOP e o IBS/CBS do item 1, cada um com a regra.
+        let tributos: Vec<_> = trilha
+            .itens
+            .iter()
+            .map(|(n, d, _)| (*n, d.resultado.tributo().codigo(), d.regra.clone()))
+            .collect();
+        assert_eq!(
+            tributos,
+            vec![
+                (1, "cfop", "bib:venda_consumidor:interna".to_owned()),
+                (1, "ibs_cbs", "bib:ibs_cbs:2026".to_owned()),
+            ]
+        );
+    }
+
+    #[test]
+    fn o_simples_sai_sem_o_grupo_ibs_cbs() {
+        let a = Id::novo();
+        let produtos = HashMap::from([(a, produto(a, "Cabo", "85444200"))]);
+        let mut trilha = Trilha::default();
+        let nota = montar_nfce(
+            emitente(),
+            &venda_de(a, 10_000),
+            &produtos,
+            1,
+            7,
+            &motor(),
+            &mut trilha,
+        )
+        .unwrap();
+        assert!(nota.itens[0].impostos.ibs_cbs.is_none());
+        assert!(trilha
+            .itens
+            .iter()
+            .all(|(_, d, _)| d.resultado.tributo() == cardeal_regras_fiscais::Tributo::Cfop));
+    }
+
+    #[test]
+    fn a_partir_de_2027_sem_regra_a_nota_sai_sem_o_grupo_e_nao_trava() {
+        let a = Id::novo();
+        let produtos = HashMap::from([(a, produto_normal(a))]);
+        let mut m = motor();
+        m.data = Data::de_ymd(2027, 1, 4).unwrap();
+        let nota = montar_nfce(
+            emitente_normal(),
+            &venda_de(a, 10_000),
+            &produtos,
+            1,
+            7,
+            &m,
+            &mut Trilha::default(),
+        )
+        .unwrap();
+        assert!(nota.itens[0].impostos.ibs_cbs.is_none());
+    }
+
+    #[test]
+    fn a_regra_da_empresa_para_2027_vence_a_ausencia_da_biblioteca_e_o_ncm_especifica() {
+        use cardeal_regras_fiscais::{
+            Condicoes, EstadoRegra, FonteRegra, IbsCbs, Regime, Regra, Resultado,
+        };
+        let a = Id::novo();
+        let produtos = HashMap::from([(a, produto_normal(a))]);
+        let regra = |id: &str, ncm: Option<&str>, cst: &str, cclass: &str, cbs: i64| Regra {
+            id: id.into(),
+            versao: 1,
+            condicoes: Condicoes {
+                regime_emitente: Some(Regime::Normal),
+                ncm_prefixo: ncm.map(str::to_owned),
+                ..Condicoes::default()
+            },
+            resultado: Resultado::IbsCbs(IbsCbs {
+                cst: cst.into(),
+                cclass_trib: cclass.into(),
+                aliquota_ibs_uf: cardeal_kernel::Percentual::milesimos(50),
+                aliquota_ibs_mun: cardeal_kernel::Percentual::milesimos(50),
+                aliquota_cbs: cardeal_kernel::Percentual::milesimos(cbs),
+            }),
+            prioridade: 0,
+            vigencia: (Data::de_ymd(2027, 1, 1).unwrap(), None),
+            estado: EstadoRegra::Aprovada,
+            substitui: None,
+            fonte: FonteRegra::Empresa {
+                criada_por: Id::novo(),
+                aprovada_por: None,
+            },
+        };
+        let mut m = motor();
+        m.data = Data::de_ymd(2027, 1, 4).unwrap();
+        m.regras
+            .regras
+            .push(regra("emp:geral", None, "000", "000001", 8_700));
+        // A regra por NCM (cabos) é mais específica e vence a geral.
+        m.regras
+            .regras
+            .push(regra("emp:cabos", Some("8544"), "200", "200003", 3_480));
+        let nota = montar_nfce(
+            emitente_normal(),
+            &venda_de(a, 10_000),
+            &produtos,
+            1,
+            7,
+            &m,
+            &mut Trilha::default(),
+        )
+        .unwrap();
+        let g = nota.itens[0].impostos.ibs_cbs.as_ref().unwrap();
+        assert_eq!((g.cst.as_str(), g.cclass_trib.as_str()), ("200", "200003"));
+        // Base 79,35: IBS UF 0,05% = 0,04; município 0,05% = 0,04; CBS 3,48% = 2,76.
+        assert_eq!(g.valor_ibs_uf, Dinheiro::centavos(4));
+        assert_eq!(g.valor_ibs_mun, Dinheiro::centavos(4));
+        assert_eq!(g.valor_cbs, Dinheiro::centavos(276));
+    }
+
+    #[test]
+    fn regra_de_ibs_cbs_mal_formada_e_regras_empatadas_travam_a_nota_com_a_frase() {
+        use cardeal_regras_fiscais::{IbsCbs, Resultado};
+        let a = Id::novo();
+        let produtos = HashMap::from([(a, produto_normal(a))]);
+        // A da biblioteca com o CST de 2 dígitos (uma regra gravada errada).
+        let mut m = motor();
+        for r in &mut m.regras.regras {
+            if let Resultado::IbsCbs(IbsCbs { cst, .. }) = &mut r.resultado {
+                *cst = "00".into();
+            }
+        }
+        let problemas = montar_nfce(
+            emitente_normal(),
+            &venda_de(a, 10_000),
+            &produtos,
+            1,
+            7,
+            &m,
+            &mut Trilha::default(),
+        )
+        .unwrap_err()
+        .join(" | ");
+        assert!(
+            problemas.contains("O CST do IBS/CBS tem 3 dígitos"),
+            "{problemas}"
+        );
+        // Duas regras iguais na mesma vigência empatam.
+        let mut m = motor();
+        let mut duplicada = m
+            .regras
+            .regras
+            .iter()
+            .find(|r| r.id == "bib:ibs_cbs:2026")
+            .unwrap()
+            .clone();
+        duplicada.id = "bib:ibs_cbs:2026-b".into();
+        m.regras.regras.push(duplicada);
+        let problemas = montar_nfce(
+            emitente_normal(),
+            &venda_de(a, 10_000),
+            &produtos,
+            1,
+            7,
+            &m,
+            &mut Trilha::default(),
+        )
+        .unwrap_err()
+        .join(" | ");
+        assert!(problemas.contains("empatam"), "{problemas}");
     }
 }

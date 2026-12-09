@@ -292,7 +292,7 @@ pub fn resumo_de_cfops(regras: &[RegraNaLista]) -> String {
             && c.com_st != Some(true)
             && matches!(c.destinatario, None | Some(TipoDestinatario::Contribuinte))
     };
-    let partes: Vec<&str> = [Destino::Interna, Destino::Interestadual, Destino::Exterior]
+    let partes: Vec<String> = [Destino::Interna, Destino::Interestadual, Destino::Exterior]
         .into_iter()
         .filter_map(|d| {
             regras
@@ -300,7 +300,7 @@ pub fn resumo_de_cfops(regras: &[RegraNaLista]) -> String {
                 .filter(geral)
                 .filter(|r| r.regra.condicoes.destino == Some(d))
                 .min_by_key(|r| r.regra.fonte == FonteRegra::Biblioteca)
-                .map(|r| r.regra.resultado.valor())
+                .map(|r| r.regra.resultado.valor().into_owned())
         })
         .collect();
     if partes.is_empty() {
@@ -594,7 +594,7 @@ fn regras(ui: &mut egui::Ui, estado: &mut EstadoRegras, pode: bool) {
                         ui.add(Rotulo::interface(r.descricao.clone()));
                     });
                     row.col(|ui| {
-                        ui.add(Rotulo::interface(r.regra.resultado.valor().to_owned()));
+                        ui.add(Rotulo::interface(r.regra.resultado.valor().into_owned()));
                     });
                     row.col(|ui| {
                         if vale {
@@ -750,7 +750,7 @@ fn copiar(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut Estado
                 });
                 row.col(|ui| {
                     ui.add(Rotulo::interface(
-                        suas[i].regra.resultado.valor().to_owned(),
+                        suas[i].regra.resultado.valor().into_owned(),
                     ));
                 });
                 row.col(|ui| {

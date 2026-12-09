@@ -11,7 +11,7 @@
 
 Name:           cardeal
 Version:        %{app_version}
-Release:        11%{?dist}
+Release:        12%{?dist}
 Summary:        ERP para assistência técnica — OS, estoque, vendas, financeiro e PDV
 License:        Apache-2.0
 URL:            https://github.com/IgorGewehr/cardeal

@@ -25,7 +25,7 @@ mod resolucao;
 
 pub use modelo::{
     Condicoes, Contexto, Decisao, Destino, EfeitoEstoque, EfeitoFinanceiro, EstadoRegra, Falta,
-    Finalidade, FonteRegra, ItemDoContexto, Operacao, Regime, Regra, Resultado, TipoDestinatario,
-    TipoOperacao, Tributo,
+    Finalidade, FonteRegra, IbsCbs, ItemDoContexto, Operacao, Regime, Regra, Resultado,
+    TipoDestinatario, TipoOperacao, Tributo,
 };
 pub use resolucao::{com_st, conflita, descrever, destino, especificidade, resolver};

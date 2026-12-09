@@ -136,6 +136,9 @@ impl PorQueDoCfop {
             });
             if aberto {
                 ui.add(Rotulo::apoio(linha.explicacao.clone()).quebravel());
+                if let Some(t) = &linha.ibs_cbs {
+                    ui.add(Rotulo::apoio(t.clone()).quebravel());
+                }
             }
         }
         ui.add_space(Espaco::E8);
