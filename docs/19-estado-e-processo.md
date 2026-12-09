@@ -52,16 +52,20 @@ compilações ao mesmo tempo (o rust-analyzer conta como uma).
    2026-12-09 nas telas principais e nas novas (Fiscal, papéis, assistente, devoluções,
    aprovações, extrato): o que cortava texto ou rolava de lado foi corrigido. Ainda abertos:
    - Configurações a 1920: os cartões ocupam ~40% da largura e o resto fica vazio — decisão de
-     desenho (duas colunas de cartões?), mostrar opções em captura ao usuário;
-   - colunas que só mostram "—" com os dados da demo (Favorecido em A pagar e Aprovações, Origem
-     no extrato): semear os dados ou esconder a coluna sem dado;
-   - assistente da configuração inicial a 1280: o passo "9 Pronto" desce sozinho para a 2ª linha;
+     desenho (duas colunas de cartões?), opções em captura mostradas ao usuário;
+   - Compras › Pedidos a 1280: o painel "Para resolver hoje" e os KPIs (que repetem atrasados e
+     rascunhos) empurram a lista para baixo da dobra;
    - a cena `vendas` da demo não tem pedido (só o estado vazio).
 1. **Motor fiscal, próxima fase: ICMS e PIS/COFINS** no mesmo formato de regras (spec
    `docs/especificacoes/2026-12-05-motor-fiscal-por-operacoes.md`), e o markup lendo o motor. A
    transferência usa `com_st = false` até o ICMS por item. Pendências do IBS/CBS no ADR-0024
    (tabela de `cClassTrib`, IS, `gTribRegular`, crédito presumido, grupo do Simples).
-2. **Uniformizar os módulos** no padrão da tela de OS (listagem, ficha, ações).
+2. **Uniformizar os módulos** no padrão da tela de OS (listagem, ficha, ações). Feito em
+   2026-12-09: Notas fiscais (NFC-e/NF-e e NFS-e), Orçamentos e Compras (pedidos, devoluções,
+   fornecedores) com `BarraFiltros` + `Ordenacao`; a `BarraFiltros` encolhe a busca e os filtros
+   para caber em 1280. Faltam as listagens de registro ainda sem ordenação: Estoque › Preços e
+   Lote, Finanças pessoais, Encomendas da OS, Usuários, Cheques, Cobrança e Recorrências
+   (relatórios como DRE, balancete e DFC não ordenam pelo cabeçalho).
 3. **Auditoria fiscal ponta a ponta** (contingência, DF-e automático) contra o `sefaz-api`; conferir
    o SPED gerado no PVA com dados reais; conferir com o contador as tabelas do Simples, MVAs e
    alíquotas.
