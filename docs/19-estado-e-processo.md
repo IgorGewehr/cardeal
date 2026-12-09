@@ -5,7 +5,7 @@
 > Mantenha este arquivo curto: estado e pendências, não diário. Se ele mentir sobre o
 > repositório, é pior que não existir.
 
-## 0. Estado em 2026-12-08
+## 0. Estado em 2026-12-09
 
 **Produto:** o app se chama **Lunno** (crates, binário e pacotes seguem "Cardeal"). Foco: comércio e
 serviços de pequeno porte (MVP: fiscal forte, financeiro para leigos, módulos básicos uniformes; sem
@@ -29,6 +29,9 @@ compartilhada com o gust-code — `git fetch` antes de enviar).
 - **Motor fiscal por operações, fase CFOP** (ADR-0023): toda nota tira o CFOP das regras da
   operação e guarda o porquê; Configurações › Fiscal › Operações e regras; Compras › Devoluções
   com a NF-e pela operação 120.
+- **IBS e CBS** (ADR-0024, NT 2025.002-RTC): grupo por item e totais na NF-e, NFC-e e
+  contingência, com a regra de 2026 na biblioteca. **Tributos aproximados (Lei 12.741)** pela
+  tabela do IBPT importada em Configurações › Fiscal (sem fonte, a nota sai sem o texto).
 - **Primeiro uso:** depois do primeiro acesso abre a configuração inicial passo a passo (faixa no
   alto das Configurações: empresa → "vai emitir notas?" → certificado, inscrição, teste/produção,
   NFC-e, NF-e → equipe), tudo pulável; reabre pelos Primeiros passos. Papéis da empresa criados e
@@ -45,29 +48,27 @@ compilações ao mesmo tempo (o rust-analyzer conta como uma).
 
 ## 1. Onde retomar
 
-0. **Telas nos três tamanhos** (1280/1536/1920 lógicos; skill `conferir-e-polir-tela`). A `Grade`
-   já reparte a largura sozinha. Achados ainda abertos:
-   - Grade dentro do `LayoutTela`: o corpo ganha a altura da sobra da primeira tela e vira uma
-     rolagem dentro da rolagem (ao rolar a página, linhas cortadas e espaço vazio embaixo);
-   - a barra de rolagem da página fica por cima da borda direita (o 3º KPI e "Receber várias" em
-     Financeiro › A receber, a 1280);
-   - dicas de tecla do PDV: a quebra de linha separa a tecla do texto ("Esc" numa linha, "limpa" na
-     outra) — pede um `Tecla` com legenda que não se separa;
-   - `cargo clippy -p cardeal-desktop --features demo --all-targets` não compila: um exemplo inclui
-     arquivos do PDV por caminho e não acha `crate::danfce`, `crate::pessoa`…
-1. **Motor fiscal, próxima fase: IBS/CBS** no mesmo formato de regras (spec
-   `docs/especificacoes/2026-12-05-motor-fiscal-por-operacoes.md`); depois ICMS e PIS/COFINS, e o
-   markup lendo o motor. A transferência usa `com_st = false` até o ICMS por item.
-2. **Tributos aproximados (Lei 12.741)** na NF-e e na NFC-e: falta decidir a fonte (IBPT ou a
-   alíquota efetiva do Simples).
-3. **Uniformizar os módulos** no padrão da tela de OS (listagem, ficha, ações).
-4. **Auditoria fiscal ponta a ponta** (contingência, DF-e automático) contra o `sefaz-api`; conferir
+0. **Telas nos três tamanhos** (1280/1536/1920 lógicos; skill `conferir-e-polir-tela`). Revisão de
+   2026-12-09 nas telas principais e nas novas (Fiscal, papéis, assistente, devoluções,
+   aprovações, extrato): o que cortava texto ou rolava de lado foi corrigido. Ainda abertos:
+   - Configurações a 1920: os cartões ocupam ~40% da largura e o resto fica vazio — decisão de
+     desenho (duas colunas de cartões?), mostrar opções em captura ao usuário;
+   - colunas que só mostram "—" com os dados da demo (Favorecido em A pagar e Aprovações, Origem
+     no extrato): semear os dados ou esconder a coluna sem dado;
+   - assistente da configuração inicial a 1280: o passo "9 Pronto" desce sozinho para a 2ª linha;
+   - a cena `vendas` da demo não tem pedido (só o estado vazio).
+1. **Motor fiscal, próxima fase: ICMS e PIS/COFINS** no mesmo formato de regras (spec
+   `docs/especificacoes/2026-12-05-motor-fiscal-por-operacoes.md`), e o markup lendo o motor. A
+   transferência usa `com_st = false` até o ICMS por item. Pendências do IBS/CBS no ADR-0024
+   (tabela de `cClassTrib`, IS, `gTribRegular`, crédito presumido, grupo do Simples).
+2. **Uniformizar os módulos** no padrão da tela de OS (listagem, ficha, ações).
+3. **Auditoria fiscal ponta a ponta** (contingência, DF-e automático) contra o `sefaz-api`; conferir
    o SPED gerado no PVA com dados reais; conferir com o contador as tabelas do Simples, MVAs e
    alíquotas.
-5. **Modo remoto do desktop:** as chamadas ao servidor são síncronas na thread da tela; o disjuntor
+4. **Modo remoto do desktop:** as chamadas ao servidor são síncronas na thread da tela; o disjuntor
    limita o travamento a um pedido, mas um transporte assíncrono por canal seria o certo se o
    remoto virar o uso principal.
-6. **Comentários com histórico** no código ("antes/agora", datas de revisão): mover para o git
+5. **Comentários com histórico** no código ("antes/agora", datas de revisão): mover para o git
    quando tocar no arquivo.
 
 ## 2. Decisão estratégica registrada: por que Rust, não C#/.NET
