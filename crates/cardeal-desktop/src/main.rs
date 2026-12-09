@@ -14,6 +14,7 @@
     windows_subsystem = "windows"
 )]
 
+mod assistente;
 mod aviso_defasados;
 mod backup_local;
 mod compras_fundo;
@@ -470,6 +471,8 @@ struct EstadoAutenticado {
     notas: tela_notas::EstadoNotas,
     /// Os CNPJs do grupo em que a pessoa entra (com mais de um, a barra lateral troca).
     empresas: Vec<cardeal_cliente::EmpresaDoGrupo>,
+    /// A configuração inicial em andamento (a faixa no alto das Configurações).
+    assistente: Option<assistente::EstadoAssistente>,
 }
 
 impl EstadoAutenticado {
@@ -541,6 +544,16 @@ impl EstadoAutenticado {
         if cena == "pdv" {
             self.area = Area::Pdv;
             self.pdv.carregar(motor, s);
+            return;
+        }
+        if cena == "assistente" || cena == "assistente-certificado" {
+            self.area = Area::Configuracoes;
+            let mut a = assistente::EstadoAssistente::default();
+            if cena == "assistente-certificado" {
+                a.responder_notas(true);
+            }
+            abrir_passo(self, motor, a.passo);
+            self.assistente = Some(a);
             return;
         }
         if cena == "agenda" {
@@ -647,6 +660,7 @@ enum Acao {
     PrimeirosPassos,
     /// Ir à tela de um dos primeiros passos.
     IrPara(primeiros_passos::Destino),
+    Assistente(assistente::Pedido),
     TentarNovamente,
     VerificarAtualizacoes,
     InstalarAtualizacao,
@@ -731,6 +745,8 @@ struct App {
     escolhendo_empresa: bool,
     /// Os primeiros passos, quando abertos.
     passos: Option<Vec<primeiros_passos::Passo>>,
+    /// A empresa acabou de ser criada: o login seguinte abre a configuração inicial.
+    assistente_na_entrada: bool,
     /// O resultado da restauração aplicada na partida, para avisar uma vez (onde a base de
     /// antes ficou, ou o erro).
     aviso_restauracao: Option<Result<PathBuf, String>>,
@@ -783,6 +799,7 @@ impl App {
             verificando_atualizacao: true,
             escolhendo_empresa: false,
             passos: None,
+            assistente_na_entrada: false,
             aviso_restauracao: None,
             #[cfg(feature = "demo")]
             demo: demo_app::Captura::do_ambiente(),
@@ -868,6 +885,18 @@ impl App {
         }
     }
 
+    /// A configuração inicial: a faixa de passos nas Configurações, a partir da Empresa.
+    fn abrir_assistente(&mut self) {
+        let (Tela::Autenticado(estado), Some(motor)) = (&mut self.tela, &self.motor) else {
+            return;
+        };
+        self.passos = None;
+        let a = assistente::EstadoAssistente::default();
+        estado.area = Area::Configuracoes;
+        abrir_passo(estado, motor, a.passo);
+        estado.assistente = Some(a);
+    }
+
     fn entrar(&mut self, sessao: Sessao) {
         let Some(motor) = &self.motor else { return };
         // Só a área inicial carrega agora; as outras carregam ao serem abertas (`MudarArea`
@@ -896,6 +925,7 @@ impl App {
             compras,
             agenda,
             notas: tela_notas::EstadoNotas::default(),
+            assistente: None,
         }));
     }
 }
@@ -1378,6 +1408,11 @@ impl eframe::App for App {
                             tela_pdv::mostrar(ui, motor, &estado.sessao, &mut estado.pdv);
                         }
                         Area::Configuracoes => {
+                            if let Some(a) = &mut estado.assistente {
+                                if let Some(p) = assistente::faixa(ui, a) {
+                                    acao = Acao::Assistente(p);
+                                }
+                            }
                             tela_settings::mostrar(
                                 ui,
                                 motor,
@@ -1515,6 +1550,27 @@ impl eframe::App for App {
                     self.passos = Some(primeiros_passos::avaliar(motor, &estado.sessao));
                 }
             }
+            Acao::Assistente(pedido) => match pedido {
+                assistente::Pedido::Ir(passo) => {
+                    if let (Tela::Autenticado(estado), Some(motor)) = (&mut self.tela, &self.motor)
+                    {
+                        estado.area = Area::Configuracoes;
+                        abrir_passo(estado, motor, passo);
+                    }
+                }
+                assistente::Pedido::Sair | assistente::Pedido::PrimeirosPassos => {
+                    if let Tela::Autenticado(estado) = &mut self.tela {
+                        estado.assistente = None;
+                    }
+                    if pedido == assistente::Pedido::PrimeirosPassos {
+                        if let (Tela::Autenticado(estado), Some(motor)) = (&self.tela, &self.motor)
+                        {
+                            self.passos = Some(primeiros_passos::avaliar(motor, &estado.sessao));
+                        }
+                    }
+                }
+            },
+            Acao::IrPara(primeiros_passos::Destino::Assistente) => self.abrir_assistente(),
             Acao::IrPara(destino) => {
                 if let (Tela::Autenticado(estado), Some(motor)) = (&mut self.tela, &self.motor) {
                     use primeiros_passos::Destino;
@@ -1536,6 +1592,7 @@ impl eframe::App for App {
                             estado.area = Area::Financeiro;
                             estado.financeiro.abrir_bancos(motor, s);
                         }
+                        Destino::Assistente => {}
                         Destino::Estoque | Destino::Clientes | Destino::Pdv => {
                             estado.area = match destino {
                                 Destino::Estoque => Area::Estoque,
@@ -1638,12 +1695,17 @@ impl eframe::App for App {
                 ),
             },
             Acao::AdminCriado(login) => {
+                self.assistente_na_entrada = true;
                 self.tela = Tela::Login(Box::new(login::EstadoLogin::com_login(login)));
             }
             Acao::LoginOk(entrada) => match *entrada {
                 login::Entrada::Local(sessao) => {
                     self.entrar(sessao);
-                    self.abrir_primeiros_passos();
+                    if std::mem::take(&mut self.assistente_na_entrada) {
+                        self.abrir_assistente();
+                    } else {
+                        self.abrir_primeiros_passos();
+                    }
                 }
                 login::Entrada::Remota(motor, sessao) => {
                     // A partir daqui todas as telas falam com o servidor.
@@ -1709,5 +1771,16 @@ mod testes_caminho_da_base {
             diretorio_de_dados(),
             std::path::PathBuf::from("/tmp/cardeal-teste-home/.local/share/cardeal")
         );
+    }
+}
+
+/// Abre nas Configurações a tela do passo do assistente.
+fn abrir_passo(estado: &mut EstadoAutenticado, motor: &Motor, passo: assistente::Passo) {
+    let s = &estado.sessao;
+    match passo.tela() {
+        assistente::Tela::Empresa => estado.settings.abrir_empresa(motor, s),
+        assistente::Tela::Fiscal(None) => estado.settings.abrir_fiscal(motor, s),
+        assistente::Tela::Fiscal(Some(secao)) => estado.settings.abrir_fiscal_em(motor, s, secao),
+        assistente::Tela::Acesso => estado.settings.abrir_acesso(motor, s),
     }
 }

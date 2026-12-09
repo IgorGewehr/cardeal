@@ -31,6 +31,8 @@ pub enum Destino {
     Clientes,
     /// PDV.
     Pdv,
+    /// A configuração inicial passo a passo (o assistente).
+    Assistente,
 }
 
 /// Um passo.
@@ -186,7 +188,13 @@ pub fn dialogo(ctx: &egui::Context, passos: &[Passo], aberto: &mut bool) -> Opti
                     ui.add_space(Espaco::E8);
                 }
             },
-            |ui, _| {
+            |ui, destino| {
+                if ui
+                    .add(Botao::primario("Configurar passo a passo"))
+                    .clicked()
+                {
+                    *destino = Some(Destino::Assistente);
+                }
                 if ui.add(Botao::fantasma("Não mostrar mais")).clicked() {
                     ocultar();
                     fechar_pedido = true;

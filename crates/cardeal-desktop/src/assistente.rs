@@ -1,0 +1,316 @@
+//! **Configuração inicial** — o assistente que abre logo depois de a empresa ser criada (o
+//! primeiro acesso), ou pelos Primeiros passos. É uma faixa por cima das próprias telas de
+//! Configurações: cada passo abre a tela certa (Empresa, cada parte do Fiscal, Usuários), e o
+//! que a pessoa preenche é gravado pelos botões de sempre — nada de formulário em dobro.
+//!
+//! Tudo se pula: só a pergunta "vai emitir notas?" decide se os passos do fiscal aparecem, e
+//! "Agora não" leva direto à equipe. "Sair do assistente" fecha; os Primeiros passos continuam
+//! mostrando o que falta.
+
+use cardeal_ui::atoms::{Botao, Etiqueta, Rotulo};
+use cardeal_ui::organisms::Painel;
+use cardeal_ui::tokens::Espaco;
+use eframe::egui;
+
+use crate::tela_fiscal::SecaoFiscal;
+
+/// Um passo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Passo {
+    Empresa,
+    Notas,
+    Certificado,
+    Dados,
+    Conexao,
+    Nfce,
+    Nfe,
+    Equipe,
+    Pronto,
+}
+
+/// Onde o passo abre nas Configurações.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tela {
+    Empresa,
+    Fiscal(Option<SecaoFiscal>),
+    Acesso,
+}
+
+impl Passo {
+    const FISCAIS: [Self; 5] = [
+        Self::Certificado,
+        Self::Dados,
+        Self::Conexao,
+        Self::Nfce,
+        Self::Nfe,
+    ];
+
+    const fn nome(self) -> &'static str {
+        match self {
+            Self::Empresa => "Empresa",
+            Self::Notas => "Notas fiscais",
+            Self::Certificado => "Certificado",
+            Self::Dados => "Inscrição e endereço",
+            Self::Conexao => "Teste ou produção",
+            Self::Nfce => "NFC-e",
+            Self::Nfe => "NF-e",
+            Self::Equipe => "Equipe",
+            Self::Pronto => "Pronto",
+        }
+    }
+
+    const fn titulo(self) -> &'static str {
+        match self {
+            Self::Empresa => "Os dados da empresa",
+            Self::Notas => "Vai emitir notas fiscais pelo Lunno?",
+            Self::Certificado => "O certificado digital A1",
+            Self::Dados => "Inscrição estadual e endereço",
+            Self::Conexao => "Comece em teste",
+            Self::Nfce => "NFC-e — o cupom do caixa",
+            Self::Nfe => "NF-e — a nota para empresas e devoluções",
+            Self::Equipe => "Quem mais vai usar o Lunno",
+            Self::Pronto => "A empresa está configurada",
+        }
+    }
+
+    const fn explicacao(self) -> &'static str {
+        match self {
+            Self::Empresa => {
+                "Confira a razão social, o nome fantasia e o regime tributário (entra no preço \
+                 sugerido e nos impostos); o telefone e o e-mail saem nos orçamentos e pedidos. \
+                 Grave cada cartão com o botão dele."
+            }
+            Self::Notas => {
+                "NFC-e no caixa, NF-e para empresas e devoluções. Se ainda não tem o certificado, \
+                 tudo bem: configure depois em Configurações › Fiscal — o resto do sistema \
+                 funciona sem notas."
+            }
+            Self::Certificado => {
+                "O arquivo .pfx e a senha que a certificadora ou a contabilidade entregou. Sem \
+                 ele nenhuma nota sai."
+            }
+            Self::Dados => {
+                "Como estão no cadastro da SEFAZ: a inscrição estadual e o endereço com o código \
+                 IBGE do município."
+            }
+            Self::Conexao => {
+                "Em teste (homologação) as notas vão à SEFAZ sem valor fiscal: emita uma de \
+                 prova e passe para produção quando ela sair autorizada."
+            }
+            Self::Nfce => {
+                "Para vender ao consumidor no PDV: ligue a NFC-e e informe a série, o último \
+                 número usado e o CSC (o código que a SEFAZ dá no portal). Pule se só emite NF-e."
+            }
+            Self::Nfe => {
+                "A série e o último número usado. Os CFOPs saem das operações fiscais, mais \
+                 abaixo nesta mesma tela — a biblioteca padrão já vem pronta."
+            }
+            Self::Equipe => {
+                "Cadastre cada pessoa com o seu login e o seu papel (o caixa não vê custo, o \
+                 vendedor tem teto de desconto). Pode ser depois."
+            }
+            Self::Pronto => {
+                "O que ainda falta para operar (produtos, contas, clientes…) fica nos Primeiros \
+                 passos — Ctrl+K os reabre a qualquer hora."
+            }
+        }
+    }
+
+    /// Onde abre.
+    #[must_use]
+    pub const fn tela(self) -> Tela {
+        match self {
+            Self::Empresa | Self::Pronto => Tela::Empresa,
+            Self::Notas => Tela::Fiscal(None),
+            Self::Certificado => Tela::Fiscal(Some(SecaoFiscal::Certificado)),
+            Self::Dados => Tela::Fiscal(Some(SecaoFiscal::Dados)),
+            Self::Conexao => Tela::Fiscal(Some(SecaoFiscal::Conexao)),
+            Self::Nfce => Tela::Fiscal(Some(SecaoFiscal::Nfce)),
+            Self::Nfe => Tela::Fiscal(Some(SecaoFiscal::Nfe)),
+            Self::Equipe => Tela::Acesso,
+        }
+    }
+}
+
+/// O que a faixa pediu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pedido {
+    /// Abrir a tela do passo.
+    Ir(Passo),
+    /// Fechar o assistente.
+    Sair,
+    /// Fechar e mostrar os Primeiros passos.
+    PrimeirosPassos,
+}
+
+/// O estado do assistente.
+#[derive(Debug, Clone)]
+pub struct EstadoAssistente {
+    pub passo: Passo,
+    /// A resposta de "vai emitir notas?" (`None` antes de responder).
+    pub emitir: Option<bool>,
+}
+
+impl Default for EstadoAssistente {
+    fn default() -> Self {
+        Self {
+            passo: Passo::Empresa,
+            emitir: None,
+        }
+    }
+}
+
+impl EstadoAssistente {
+    /// Os passos, na ordem — sem os do fiscal se a pessoa disse que não emite agora.
+    #[must_use]
+    pub fn sequencia(&self) -> Vec<Passo> {
+        let mut v = vec![Passo::Empresa, Passo::Notas];
+        if self.emitir != Some(false) {
+            v.extend(Passo::FISCAIS);
+        }
+        v.extend([Passo::Equipe, Passo::Pronto]);
+        v
+    }
+
+    fn indice(&self) -> usize {
+        self.sequencia()
+            .iter()
+            .position(|p| *p == self.passo)
+            .unwrap_or(0)
+    }
+
+    /// Vai ao próximo passo (o último fica).
+    pub fn avancar(&mut self) -> Passo {
+        let seq = self.sequencia();
+        let i = self.indice();
+        self.passo = seq[(i + 1).min(seq.len() - 1)];
+        self.passo
+    }
+
+    /// Volta um passo.
+    pub fn voltar(&mut self) -> Passo {
+        let seq = self.sequencia();
+        self.passo = seq[self.indice().saturating_sub(1)];
+        self.passo
+    }
+
+    /// A resposta da pergunta das notas, e o passo seguinte.
+    pub fn responder_notas(&mut self, emitir: bool) -> Passo {
+        self.emitir = Some(emitir);
+        self.passo = Passo::Notas;
+        self.avancar()
+    }
+}
+
+/// A faixa do assistente, no alto das Configurações.
+pub fn faixa(ui: &mut egui::Ui, e: &mut EstadoAssistente) -> Option<Pedido> {
+    let seq = e.sequencia();
+    let i = e.indice();
+    let mut pedido = None;
+    Painel::novo().amplo().mostrar(ui, |ui| {
+        ui.horizontal(|ui| {
+            ui.add(Rotulo::apoio(format!(
+                "Configuração inicial · passo {} de {}",
+                i + 1,
+                seq.len()
+            )));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui
+                    .add(Botao::fantasma("Sair do assistente").pequeno())
+                    .clicked()
+                {
+                    pedido = Some(Pedido::Sair);
+                }
+            });
+        });
+        ui.add_space(Espaco::E8);
+        ui.horizontal_wrapped(|ui| {
+            for (n, p) in seq.iter().enumerate() {
+                let rotulo = format!("{} {}", n + 1, p.nome());
+                ui.add(match n.cmp(&i) {
+                    std::cmp::Ordering::Less => Etiqueta::positiva(rotulo),
+                    std::cmp::Ordering::Equal => Etiqueta::info(rotulo),
+                    std::cmp::Ordering::Greater => Etiqueta::neutra(rotulo),
+                });
+            }
+        });
+        ui.add_space(Espaco::E12);
+        ui.add(Rotulo::titulo_secao(e.passo.titulo()));
+        ui.add_space(Espaco::E4);
+        ui.add(Rotulo::apoio(e.passo.explicacao()).quebravel());
+        ui.add_space(Espaco::E12);
+        ui.horizontal(|ui| {
+            match e.passo {
+                Passo::Notas => {
+                    if ui.add(Botao::primario("Sim, configurar agora")).clicked() {
+                        pedido = Some(Pedido::Ir(e.responder_notas(true)));
+                    }
+                    if ui.add(Botao::secundario("Agora não")).clicked() {
+                        pedido = Some(Pedido::Ir(e.responder_notas(false)));
+                    }
+                }
+                Passo::Pronto => {
+                    if ui.add(Botao::primario("Ver os primeiros passos")).clicked() {
+                        pedido = Some(Pedido::PrimeirosPassos);
+                    }
+                    if ui.add(Botao::secundario("Concluir")).clicked() {
+                        pedido = Some(Pedido::Sair);
+                    }
+                }
+                _ => {
+                    if ui.add(Botao::primario("Continuar")).clicked() {
+                        pedido = Some(Pedido::Ir(e.avancar()));
+                    }
+                    if i + 2 < seq.len() && ui.add(Botao::secundario("Pular")).clicked() {
+                        pedido = Some(Pedido::Ir(e.avancar()));
+                    }
+                }
+            }
+            if i > 0 && ui.add(Botao::fantasma("Voltar")).clicked() {
+                pedido = Some(Pedido::Ir(e.voltar()));
+            }
+        });
+    });
+    ui.add_space(Espaco::E16);
+    pedido
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn sem_notas_o_assistente_pula_o_fiscal_e_com_notas_passa_por_tudo() {
+        let mut e = EstadoAssistente::default();
+        assert_eq!(e.sequencia().len(), 9);
+        assert_eq!(e.avancar(), Passo::Notas);
+        assert_eq!(e.responder_notas(false), Passo::Equipe);
+        assert_eq!(e.sequencia().len(), 4);
+        assert_eq!(e.voltar(), Passo::Notas);
+        assert_eq!(e.responder_notas(true), Passo::Certificado);
+        assert_eq!(e.passo.tela(), Tela::Fiscal(Some(SecaoFiscal::Certificado)));
+        for esperado in [
+            Passo::Dados,
+            Passo::Conexao,
+            Passo::Nfce,
+            Passo::Nfe,
+            Passo::Equipe,
+        ] {
+            assert_eq!(e.avancar(), esperado);
+        }
+        assert_eq!(e.passo.tela(), Tela::Acesso);
+        assert_eq!(e.avancar(), Passo::Pronto);
+        assert_eq!(e.avancar(), Passo::Pronto, "o último fica");
+
+        // A faixa desenha cada passo.
+        let ctx = egui::Context::default();
+        cardeal_ui::tokens::instalar_fontes(&ctx);
+        cardeal_ui::tokens::instalar_estilo(&ctx, cardeal_ui::tokens::Tema::Claro);
+        for p in e.sequencia() {
+            e.passo = p;
+            let _ = ctx.run(egui::RawInput::default(), |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| faixa(ui, &mut e));
+            });
+        }
+    }
+}

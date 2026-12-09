@@ -175,8 +175,7 @@ impl EstadoTelaSettings {
         self.carregar(motor, sessao);
     }
 
-    /// Abre a aba Fiscal num passo (a cena de demonstração das regras).
-    #[cfg_attr(not(feature = "demo"), allow(dead_code))]
+    /// Abre a aba Fiscal num passo (o assistente e a cena de demonstração das regras).
     pub fn abrir_fiscal_em(
         &mut self,
         motor: &Motor,
