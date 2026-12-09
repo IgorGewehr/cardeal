@@ -23,7 +23,9 @@ pub use botao_chevron::BotaoChevron;
 pub use botao_janela::{BotaoJanela, TipoBotaoJanela};
 pub use caixa::Caixa;
 pub use campo_texto::CampoTexto;
-pub(crate) use campo_texto::{altura_campo, moldura_foco_campo, pintar_chevron, MARGEM_CAMPO};
+pub(crate) use campo_texto::{
+    altura_campo, moldura_foco_campo, pintar_chevron, texto_numa_linha, MARGEM_CAMPO,
+};
 pub use codigo_qr::CodigoQr;
 pub use divisor::Divisor;
 pub use etiqueta::{Etiqueta, Tom};

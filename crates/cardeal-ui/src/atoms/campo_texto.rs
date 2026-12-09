@@ -169,13 +169,89 @@ impl Widget for CampoTexto<'_> {
             if let Some(marcador) = &self.marcador {
                 // O exemplo em cinza: na cor do texto ele parece um valor já preenchido
                 // ("ou ISENTO", "7 dígitos") — o leigo não sabe se precisa digitar.
-                edicao = edicao
-                    .hint_text(egui::RichText::new(marcador.clone()).color(cores.texto_fraco));
+                let largura = if self.preenche_largura {
+                    ui.available_width()
+                } else {
+                    ui.spacing().text_edit_width
+                };
+                edicao = edicao.hint_text(texto_numa_linha(
+                    marcador,
+                    largura - 2.0 * margem.x,
+                    cores.texto_fraco,
+                ));
             }
             let resp = ui.add(edicao);
             moldura_foco_campo(ui, &resp, margem, None);
             resp
         })
         .inner
+    }
+}
+
+/// Texto de interface numa linha, terminando em "…" se não couber em `largura`.
+///
+/// Para o que o egui desenharia sem quebra e sem reticências, cortado no meio da letra: o
+/// exemplo de um campo ("…categoria ou origem (C" na busca de contas) e o texto de um seletor
+/// fechado ("…próprios clientes; sem fin" no papel novo).
+pub(crate) fn texto_numa_linha(
+    texto: &str,
+    largura: f32,
+    cor: egui::Color32,
+) -> egui::text::LayoutJob {
+    let mut job = egui::text::LayoutJob::single_section(
+        texto.to_owned(),
+        egui::TextFormat::simple(Papel::Interface.font_id(), cor),
+    );
+    job.wrap = egui::text::TextWrapping {
+        max_width: largura.max(0.0),
+        max_rows: 1,
+        break_anywhere: true,
+        overflow_character: Some('…'),
+    };
+    job
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    /// O texto de `texto_numa_linha` depois de medido com as fontes do app.
+    fn medido(texto: &str, largura: f32) -> (usize, String, f32) {
+        let ctx = egui::Context::default();
+        crate::tokens::instalar_fontes(&ctx);
+        // As fontes só passam a valer depois de um quadro.
+        let _ = ctx.run(egui::RawInput::default(), |_| {});
+        let galeria =
+            ctx.fonts(|f| f.layout_job(texto_numa_linha(texto, largura, egui::Color32::GRAY)));
+        // `text()` devolve o texto pedido; o que aparece na tela são os glifos.
+        let desenhado = galeria
+            .rows
+            .iter()
+            .flat_map(|linha| linha.glyphs.iter().map(|g| g.chr))
+            .collect();
+        (galeria.rows.len(), desenhado, galeria.size().x)
+    }
+
+    #[test]
+    fn exemplo_que_nao_cabe_termina_em_reticencias_numa_linha_so() {
+        let texto = "Buscar por nome, descrição, categoria ou origem (OS #12…)";
+        let (linhas, desenhado, largura) = medido(texto, 200.0);
+        assert_eq!(linhas, 1, "não pode quebrar em duas linhas: {desenhado:?}");
+        assert!(
+            desenhado.ends_with('…'),
+            "devia terminar em …: {desenhado:?}"
+        );
+        assert!(
+            desenhado.chars().count() < texto.chars().count(),
+            "{desenhado:?}"
+        );
+        assert!(largura <= 200.5, "passou da largura: {largura}");
+    }
+
+    #[test]
+    fn exemplo_que_cabe_sai_inteiro() {
+        let texto = "Buscar por nome";
+        let (linhas, desenhado, _) = medido(texto, 400.0);
+        assert_eq!((linhas, desenhado.as_str()), (1, texto));
     }
 }

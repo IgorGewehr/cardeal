@@ -94,21 +94,26 @@ impl ItemDeLista {
             } else {
                 h_titulo
             };
-            ui.vertical(|ui| {
-                ui.add_space(((altura - bloco) / 2.0).max(0.0));
-                let titulo = Rotulo::interface(self.titulo);
-                ui.add(if self.esmaecido {
-                    titulo.cor(fraco)
-                } else {
-                    titulo
-                });
-                if let Some(sub) = self.subtitulo {
-                    ui.add(Rotulo::campo(sub));
-                }
-            });
+            // O traço da direita (etiqueta, valor) entra primeiro e o texto fica com o que sobra,
+            // terminando em "…". Na ordem inversa, numa coluna estreita a etiqueta passava por
+            // cima do subtítulo ("regime normal" sobre "Contabilista e arquivo do mês").
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.add_space(Espaco::E12);
                 traco(ui);
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    ui.vertical(|ui| {
+                        ui.add_space(((altura - bloco) / 2.0).max(0.0));
+                        let titulo = Rotulo::interface(self.titulo);
+                        ui.add(if self.esmaecido {
+                            titulo.cor(fraco)
+                        } else {
+                            titulo
+                        });
+                        if let Some(sub) = self.subtitulo {
+                            ui.add(Rotulo::campo(sub));
+                        }
+                    });
+                });
             });
         })
     }

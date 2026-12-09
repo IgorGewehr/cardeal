@@ -20,7 +20,7 @@ use egui::{
 };
 
 use crate::atoms::{altura_campo, moldura_foco_campo, pintar_chevron, CampoTexto, Rotulo};
-use crate::tokens::{Espaco, Papel, TemaUi};
+use crate::tokens::{Espaco, TemaUi};
 
 /// A partir de quantas opções o painel ganha a caixa de busca.
 pub const LIMIAR_BUSCA: usize = 8;
@@ -248,7 +248,14 @@ fn pintar_botao(
             miolo.min,
             egui::pos2(icone.left() - ui.spacing().icon_spacing, miolo.max.y),
         );
-        let galeria = pintor.layout_no_wrap(texto.to_owned(), Papel::Interface.font_id(), cor);
+        // Texto que não cabe termina em "…", em vez de cortado no meio da palavra.
+        let galeria = ui.fonts(|f| {
+            f.layout_job(crate::atoms::texto_numa_linha(
+                texto,
+                area_texto.width(),
+                cor,
+            ))
+        });
         let pos = Align2::LEFT_CENTER
             .align_size_within_rect(galeria.size(), area_texto)
             .min;

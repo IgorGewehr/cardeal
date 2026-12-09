@@ -144,7 +144,7 @@ pub(super) fn lista(
     )
     .collect();
     BarraFiltros::nova(&mut estado.busca)
-        .marcador("Buscar por nome, descrição, categoria ou origem (OS #12…)")
+        .marcador("Buscar por nome, descrição, categoria ou OS")
         .filtro(|ui| {
             SeletorOpcao::novo("Categoria", &mut estado.filtro_categoria)
                 .sem_rotulo()
