@@ -130,7 +130,11 @@ pub(super) fn dialogo(
                         Ok(r) => {
                             notificar(
                                 ui.ctx(),
-                                Notificacao::sucesso(format!("{} grupo(s) criado(s)", r.criados)),
+                                Notificacao::sucesso(cardeal_kernel::contagem(
+                                    r.criados,
+                                    "grupo criado",
+                                    "grupos criados",
+                                )),
                             );
                             estado.dlg = Dlg::Fechado;
                         }

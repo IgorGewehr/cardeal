@@ -202,8 +202,9 @@ pub(super) fn painel(
                     notificar(
                         ui.ctx(),
                         Notificacao::sucesso(format!(
-                            "Orçamento de {} salvo ({n} conta(s))",
-                            o.ano
+                            "Orçamento de {} salvo ({})",
+                            o.ano,
+                            cardeal_kernel::contagem(n, "conta", "contas")
                         )),
                     );
                     estado.form_orcamento.planilha_do_ano = None;

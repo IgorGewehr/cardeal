@@ -406,17 +406,21 @@ impl ResumoFiscal {
     #[must_use]
     pub fn frase(&self) -> String {
         if self.rejeitadas > 0 {
-            format!("{} nota(s) rejeitada(s) exigem correção", self.rejeitadas)
+            format!(
+                "{} {} correção",
+                cardeal_kernel::contagem(self.rejeitadas, "nota rejeitada", "notas rejeitadas"),
+                cardeal_kernel::pl(self.rejeitadas, "exige", "exigem")
+            )
         } else if self.em_contingencia > 0 {
             format!(
-                "{} nota(s) em contingência — a SEFAZ está fora; a fila transmite quando ela \
+                "{} em contingência — a SEFAZ está fora; a fila transmite quando ela \
                  voltar (prazo de 24 h)",
-                self.em_contingencia
+                cardeal_kernel::contagem(self.em_contingencia, "nota", "notas")
             )
         } else if self.pendentes + self.incertas > 0 {
             format!(
-                "{} nota(s) na fila — transmitindo",
-                self.pendentes + self.incertas
+                "{} na fila — transmitindo",
+                cardeal_kernel::contagem(self.pendentes + self.incertas, "nota", "notas")
             )
         } else {
             "Fiscal em dia".to_string()
@@ -1529,9 +1533,9 @@ mod testes {
         assert_eq!(r.frase(), "Fiscal em dia");
         r.pendentes = 2;
         r.incertas = 1;
-        assert!(r.frase().starts_with("3 nota(s) na fila"));
+        assert!(r.frase().starts_with("3 notas na fila"));
         r.em_contingencia = 2;
-        assert!(r.frase().starts_with("2 nota(s) em contingência"));
+        assert!(r.frase().starts_with("2 notas em contingência"));
         r.rejeitadas = 1;
         assert!(r.frase().contains("rejeitada"));
     }

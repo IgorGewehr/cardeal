@@ -165,9 +165,15 @@ pub(super) fn registrar_entrada(
 
 fn prazo_etiqueta(l: &LoteComValidade) -> Etiqueta {
     match l.dias {
-        d if d < 0 => Etiqueta::negativa(format!("venceu há {} dia(s)", -d)),
+        d if d < 0 => Etiqueta::negativa(format!(
+            "venceu há {}",
+            cardeal_kernel::contagem(-d, "dia", "dias")
+        )),
         0 => Etiqueta::negativa("vence hoje"),
-        d if d <= 7 => Etiqueta::atencao(format!("vence em {d} dia(s)")),
+        d if d <= 7 => Etiqueta::atencao(format!(
+            "vence em {}",
+            cardeal_kernel::contagem(d, "dia", "dias")
+        )),
         d if d <= 30 => Etiqueta::info(format!("vence em {d} dias")),
         d => Etiqueta::neutra(format!("vence em {d} dias")),
     }

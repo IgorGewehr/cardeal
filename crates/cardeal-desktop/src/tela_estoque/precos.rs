@@ -602,8 +602,9 @@ pub(super) fn aplicar_em(
             notificar(
                 ctx,
                 Notificacao::sucesso(format!(
-                    "{} preço(s) criado(s), {} atualizado(s){ignorados}",
-                    r.criadas, r.atualizadas
+                    "{}, {}{ignorados}",
+                    cardeal_kernel::contagem(r.criadas, "preço criado", "preços criados"),
+                    cardeal_kernel::contagem(r.atualizadas, "atualizado", "atualizados")
                 )),
             );
         }

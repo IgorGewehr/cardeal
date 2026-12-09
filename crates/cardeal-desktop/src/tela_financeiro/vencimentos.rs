@@ -141,7 +141,8 @@ fn quadro_de_atraso(
     painel.titulo("Em atraso").mostrar(ui, |ui| {
         ui.add(Rotulo::apoio(match mais_antigo {
             Some(d) => format!(
-                "{parcelas} parcela(s) · a mais antiga venceu em {}",
+                "{} · a mais antiga venceu em {}",
+                cardeal_kernel::contagem(parcelas, "parcela", "parcelas"),
                 d.formatar()
             ),
             None => "Nada vencido em aberto.".to_owned(),

@@ -8,7 +8,7 @@
 //! pagar, opcionalmente já baixado quando a compra foi paga na hora).
 //!
 //! As notas que a SEFAZ entrega ao CNPJ (distribuição `DFe`) chegam sozinhas: a busca roda em
-//! segundo plano (`crate::compras_fundo`) e o botão "Buscar na SEFAZ" a dispara na hora. A
+//! segundo plano (`crate::compras_fundo`) e o "Buscar na SEFAZ" do menu "Trazer notas…" a dispara na hora. A
 //! seção "Notas que chegaram pela SEFAZ" mostra a última busca e as que pedem atenção (à espera
 //! da SEFAZ liberar a nota completa, as que não importaram, as ignoradas e por quê).
 //!
@@ -550,31 +550,34 @@ fn cabecalho_notas(
         estado.nova = form_nova_padrao();
         estado.dlg = Dlg::Nova;
     }
-    // As duas importações num menu só: com quatro botões as abas não cabiam na linha das ações
-    // e desciam para uma segunda linha (só nesta aba — as abas pulavam ao trocar).
-    match cardeal_ui::molecules::MenuAcoes::novo("Importar…")
-        .id_salt("compras-importar")
+    // Buscar na SEFAZ e as duas importações num menu só: com os três ao lado do "+ Nota
+    // manual", as seis abas não cabiam na linha das ações a 1280 e o cabeçalho ia para duas
+    // linhas. É o mesmo gesto — trazer as notas do fornecedor —, por três caminhos.
+    let sefaz = sessao.concede("compras.entrada.importar");
+    let rodando = crate::compras_fundo::rodando();
+    let mut menu =
+        cardeal_ui::molecules::MenuAcoes::novo("Trazer notas…").id_salt("compras-importar");
+    if sefaz {
+        menu = if rodando {
+            menu.item_explicado("Buscando na SEFAZ…", "As notas chegam sozinhas na lista")
+        } else {
+            menu.item_explicado("Buscar na SEFAZ", "As notas emitidas contra o seu CNPJ")
+        };
+    }
+    let base = usize::from(sefaz);
+    match menu
         .item_explicado("XML de notas…", "Um ou vários arquivos do fornecedor")
         .item_explicado("Pasta de XML…", "Todos os XML de uma pasta")
         .mostrar(ui)
     {
-        Some(0) => importar_xml(ui.ctx(), motor, sessao, estado),
-        Some(1) => importar_pasta_xml(ui.ctx(), motor, sessao, estado),
-        _ => {}
-    }
-    if sessao.concede("compras.entrada.importar") {
-        let rodando = crate::compras_fundo::rodando();
-        if ui
-            .add(
-                Botao::secundario("Buscar na SEFAZ")
-                    .carregando(rodando)
-                    .habilitado(!rodando),
-            )
-            .clicked()
-            && crate::compras_fundo::disparar(ui.ctx(), motor, sessao)
-        {
-            estado.busca_pedida = true;
+        Some(0) if sefaz => {
+            if !rodando && crate::compras_fundo::disparar(ui.ctx(), motor, sessao) {
+                estado.busca_pedida = true;
+            }
         }
+        Some(i) if i == base => importar_xml(ui.ctx(), motor, sessao, estado),
+        Some(i) if i == base + 1 => importar_pasta_xml(ui.ctx(), motor, sessao, estado),
+        _ => {}
     }
 }
 
@@ -713,7 +716,10 @@ fn importar_varios_xml(
         return;
     }
 
-    let titulo = format!("{importadas} de {total} nota(s) importada(s)");
+    let titulo = format!(
+        "{importadas} de {total} {}",
+        cardeal_kernel::pl(total, "nota importada", "notas importadas")
+    );
     let mut n = if erros.is_empty() {
         Notificacao::sucesso(titulo)
     } else {
@@ -1645,8 +1651,8 @@ fn criar_produto_do_item(
             estado.carregar(motor, sessao);
             let extra = if r.termos_aprendidos > 0 {
                 format!(
-                    " — o dicionário aprendeu {} termo(s) com a sua correção",
-                    r.termos_aprendidos
+                    " — o dicionário aprendeu {} com a sua correção",
+                    cardeal_kernel::contagem(r.termos_aprendidos, "termo", "termos")
                 )
             } else {
                 String::new()

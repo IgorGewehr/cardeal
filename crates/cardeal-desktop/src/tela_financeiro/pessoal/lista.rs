@@ -36,8 +36,8 @@ pub(super) fn painel(ui: &mut egui::Ui, estado: &mut EstadoPessoal) {
             TipoPessoal::Despesa => (e, s + l.valor),
         });
     ui.add(Rotulo::campo(format!(
-        "{} lançamento(s) · entram {} · saem {}",
-        itens.len(),
+        "{} · entram {} · saem {}",
+        cardeal_kernel::contagem(itens.len(), "lançamento", "lançamentos"),
         entra.formatar_com_simbolo(),
         sai.formatar_com_simbolo()
     )));

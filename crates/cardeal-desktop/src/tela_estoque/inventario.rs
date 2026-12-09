@@ -252,8 +252,9 @@ fn detalhe(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut Estad
             ui.add(rotulo_estado(r.estado));
         });
         ui.add(Rotulo::apoio(format!(
-            "{} · {} produto(s) na lista",
-            r.nome_local, r.itens
+            "{} · {} na lista",
+            r.nome_local,
+            cardeal_kernel::contagem(r.itens, "produto", "produtos")
         )));
         ui.add_space(Espaco::E12);
         match r.estado {
@@ -569,7 +570,10 @@ fn confirmacoes(
                     "estoque.iniciar_contagem.v1",
                     &IniciarContagem { inventario },
                     |r: &ContagemIniciada| {
-                        format!("Contagem iniciada: {} produto(s) na lista", r.itens)
+                        format!(
+                            "Contagem iniciada: {} na lista",
+                            cardeal_kernel::contagem(r.itens, "produto", "produtos")
+                        )
                     },
                 );
             }
@@ -583,8 +587,10 @@ fn confirmacoes(
                     &EncerrarInventario { inventario },
                     |r: &InventarioEncerradoResumo| {
                         format!(
-                            "Inventário encerrado: {} ajuste(s) — sobras {}, faltas {}",
-                            r.ajustes, r.sobras, r.faltas
+                            "Inventário encerrado: {} — sobras {}, faltas {}",
+                            cardeal_kernel::contagem(r.ajustes, "ajuste", "ajustes"),
+                            r.sobras,
+                            r.faltas
                         )
                     },
                 );

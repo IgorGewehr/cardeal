@@ -528,10 +528,22 @@ pub(crate) mod sqlite {
                 }
             }
         }
-        Ok(match (registradas, recusadas) {
-            (r, 0) => format!("{r} manifestação(ões) registrada(s) na SEFAZ"),
-            (r, x) => format!("{r} registrada(s), {x} recusada(s) pela SEFAZ"),
-        })
+        Ok(resumo_do_envio(registradas, recusadas))
+    }
+
+    /// "2 manifestações registradas na SEFAZ" / "1 registrada, 1 recusada pela SEFAZ".
+    fn resumo_do_envio(registradas: u32, recusadas: u32) -> String {
+        match (registradas, recusadas) {
+            (r, 0) => format!(
+                "{} na SEFAZ",
+                cardeal_kernel::contagem(r, "manifestação registrada", "manifestações registradas")
+            ),
+            (r, x) => format!(
+                "{}, {} pela SEFAZ",
+                cardeal_kernel::contagem(r, "registrada", "registradas"),
+                cardeal_kernel::contagem(x, "recusada", "recusadas")
+            ),
+        }
     }
 }
 

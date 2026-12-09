@@ -61,6 +61,7 @@ pub use id::{ChaveIdempotencia, Id, Versao};
 pub use percentual::Percentual;
 pub use quantidade::{Preco, Quantidade, Unidade};
 pub use tempo::{Competencia, Data, DiaDaSemana, Fuso, Hora, Instante, Periodo};
+pub use texto::{contagem, pl};
 
 /// Reexportações usadas por praticamente todo módulo do sistema.
 ///

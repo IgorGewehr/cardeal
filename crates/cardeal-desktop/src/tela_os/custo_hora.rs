@@ -137,7 +137,10 @@ pub(super) fn dialogo(
                                 Notificacao::sucesso(if n == 0 {
                                     "Nada mudou".to_owned()
                                 } else {
-                                    format!("Custo-hora salvo ({n} alteração(ões))")
+                                    format!(
+                                        "Custo-hora salvo ({})",
+                                        cardeal_kernel::contagem(n, "alteração", "alterações")
+                                    )
                                 }),
                             );
                             estado.dlg = Dlg::Fechado;

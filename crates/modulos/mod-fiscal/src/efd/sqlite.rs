@@ -224,8 +224,9 @@ pub(super) fn gerar(cmd: &GerarEfd, ctx: &Ctx, c: &Connection) -> Resultado<EfdD
             }
             if !notas.sem_desfecho.is_empty() {
                 arquivo.avisos.push(format!(
-                    "{} nota(s) do mês sem desfecho (nem autorizada, nem inutilizada) ficaram fora.",
-                    notas.sem_desfecho.len()
+                    "{} do mês sem desfecho (nem autorizada, nem inutilizada) {} fora.",
+                    cardeal_kernel::contagem(notas.sem_desfecho.len(), "nota", "notas"),
+                    cardeal_kernel::pl(notas.sem_desfecho.len(), "ficou", "ficaram")
                 ));
             }
             EfdDoMes {

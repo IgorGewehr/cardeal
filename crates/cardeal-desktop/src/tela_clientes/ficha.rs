@@ -133,8 +133,9 @@ pub(super) fn secao_ficha(ui: &mut egui::Ui, ficha: &Ficha) -> Option<PedidoPara
             ui.add(super::curva::etiqueta_do_selo(p.selo));
             if let Some(nota) = p.nota {
                 ui.add(Rotulo::campo(format!(
-                    "nota {nota} de 1000 · {} de {} parcela(s) em dia nos últimos 12 meses",
-                    p.pagas_em_dia, p.pagas
+                    "nota {nota} de 1000 · {} de {} em dia nos últimos 12 meses",
+                    p.pagas_em_dia,
+                    cardeal_kernel::contagem(p.pagas, "parcela", "parcelas")
                 )));
             }
         });

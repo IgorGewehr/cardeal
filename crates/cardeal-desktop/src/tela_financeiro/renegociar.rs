@@ -135,9 +135,9 @@ pub(super) fn confirmar_renegociacao(
                 notificar(
                     ctx,
                     Notificacao::sucesso(format!(
-                        "Título renegociado — {} em {} parcela(s)",
+                        "Título renegociado — {} em {}",
                         r.saldo.formatar_com_simbolo(),
-                        comando.numero_parcelas
+                        cardeal_kernel::contagem(comando.numero_parcelas, "parcela", "parcelas")
                     )),
                 );
                 return;

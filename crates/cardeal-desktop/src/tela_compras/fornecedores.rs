@@ -268,9 +268,10 @@ pub(super) fn corpo(
                     ui.add(Rotulo::interface(l.pedidos_em_aberto.to_string()));
                 }
                 if l.pedidos_atrasados > 0 {
-                    ui.add(Etiqueta::atencao(format!(
-                        "{} atrasado(s)",
-                        l.pedidos_atrasados
+                    ui.add(Etiqueta::atencao(cardeal_kernel::contagem(
+                        l.pedidos_atrasados,
+                        "atrasado",
+                        "atrasados",
                     )));
                 }
             });
@@ -312,16 +313,18 @@ fn dialogo_ficha(ctx: &egui::Context, notas: &[ItemNota], e: &mut EstadoForneced
                 .collect();
             FaixaKpi::nova(vec![
                 CartaoKpi::novo("Comprado em 12 meses", r.comprado_12m)
-                    .variacao(format!("{} nota(s)", r.notas_12m)),
+                    .variacao(cardeal_kernel::contagem(r.notas_12m, "nota", "notas")),
                 CartaoKpi::contagem(
                     "Prazo real de entrega",
-                    f.prazo
-                        .map_or_else(|| "—".to_owned(), |d| format!("{d} dia(s)")),
+                    f.prazo.map_or_else(
+                        || "—".to_owned(),
+                        |d| cardeal_kernel::contagem(d, "dia", "dias"),
+                    ),
                 )
                 .variacao("do pedido até a nota"),
                 CartaoKpi::contagem("Pedidos em aberto", r.pedidos_em_aberto).variacao(
                     if r.pedidos_atrasados > 0 {
-                        format!("{} atrasado(s)", r.pedidos_atrasados)
+                        cardeal_kernel::contagem(r.pedidos_atrasados, "atrasado", "atrasados")
                     } else {
                         "nenhum atrasado".to_owned()
                     },

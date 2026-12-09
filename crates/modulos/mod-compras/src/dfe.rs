@@ -549,11 +549,17 @@ pub(crate) mod sqlite {
         /// O resumo; `esperando` é quantas notas, ao fim da rodada, ainda esperam a SEFAZ.
         fn resumo(&self, esperando: u32) -> String {
             let mut t = format!(
-                "{} nota(s) lançada(s), {} ignorada(s)",
-                self.importadas, self.ignoradas
+                "{}, {}",
+                cardeal_kernel::contagem(self.importadas, "nota lançada", "notas lançadas"),
+                cardeal_kernel::contagem(self.ignoradas, "ignorada", "ignoradas")
             );
             if self.erros > 0 {
-                let _ = write!(t, ", {} não importou(aram)", self.erros);
+                let _ = write!(
+                    t,
+                    ", {} não {}",
+                    self.erros,
+                    cardeal_kernel::pl(self.erros, "importou", "importaram")
+                );
             }
             let _ = write!(t, ", {esperando} aguardando a SEFAZ");
             for a in &self.avisos {

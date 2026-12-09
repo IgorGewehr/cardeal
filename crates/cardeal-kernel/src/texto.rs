@@ -7,6 +7,28 @@
 
 use std::collections::HashSet;
 
+/// A forma da palavra para a contagem: o singular só quando é exatamente um. Para frases com
+/// concordância (`"{n} {} {}", pl(n, "nota", "notas"), pl(n, "ficou", "ficaram")`) — a tela
+/// não escreve "nota(s)".
+#[must_use]
+pub fn pl<'a, N: PartialEq + From<u8> + Copy>(n: N, singular: &'a str, plural: &'a str) -> &'a str {
+    if n == N::from(1) {
+        singular
+    } else {
+        plural
+    }
+}
+
+/// "1 nota", "3 notas", "0 notas".
+#[must_use]
+pub fn contagem<N: PartialEq + From<u8> + std::fmt::Display + Copy>(
+    n: N,
+    singular: &str,
+    plural: &str,
+) -> String {
+    format!("{n} {}", pl(n, singular, plural))
+}
+
 /// Remove acentos e cedilha, mantendo a letra base.
 ///
 /// Cobre o conjunto que aparece em português; não é um normalizador Unicode completo
@@ -237,6 +259,15 @@ const fn marcador_por_tamanho(n_digitos: usize) -> &'static str {
 
 #[cfg(test)]
 mod testes {
+
+    #[test]
+    fn plural_de_verdade() {
+        assert_eq!(contagem(1_usize, "nota", "notas"), "1 nota");
+        assert_eq!(contagem(0_u32, "nota", "notas"), "0 notas");
+        assert_eq!(contagem(3_i64, "peça", "peças"), "3 peças");
+        assert_eq!(pl(1_u64, "ficou", "ficaram"), "ficou");
+    }
+
     use super::*;
 
     #[test]

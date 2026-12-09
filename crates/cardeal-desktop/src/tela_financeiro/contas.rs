@@ -12,45 +12,57 @@ pub(super) fn seletor_periodo(ui: &mut egui::Ui, filtro: &mut FiltroPeriodo) -> 
     ui.horizontal(|ui| {
         ui.add(Rotulo::sobrelinha("Período"));
         ui.add_space(Espaco::E8);
-        let novo = Abas::nova(&[
-            (PresetPeriodo::Dia, "Dia"),
-            (PresetPeriodo::Semana, "Semana"),
-            (PresetPeriodo::Mes, "Mês"),
-            (PresetPeriodo::Trimestre, "Trimestre"),
-            (PresetPeriodo::Semestre, "Semestre"),
-            (PresetPeriodo::Ano, "Ano"),
-            (PresetPeriodo::Personalizado, "Personalizado"),
-        ])
-        .selecionada(filtro.preset)
-        .id_salt("financeiro-periodo")
-        .mostrar(ui);
-        if let Some(preset) = novo {
-            filtro.preset = preset;
-            if preset == PresetPeriodo::Personalizado {
-                let hoje = Data::hoje(Fuso::BRASILIA).to_string();
-                if filtro.de_personalizado.is_empty() {
-                    filtro.de_personalizado = hoje.clone();
-                }
-                if filtro.ate_personalizado.is_empty() {
-                    filtro.ate_personalizado = hoje;
-                }
-            } else {
-                mudou = true;
-            }
+        mudou |= presets_de_periodo(ui, filtro);
+    });
+    mudou | faixa_personalizada(ui, filtro)
+}
+
+/// Os presets (Dia … Personalizado), sem rótulo: nas contas eles vão na linha das subabas.
+pub(super) fn presets_de_periodo(ui: &mut egui::Ui, filtro: &mut FiltroPeriodo) -> bool {
+    let novo = Abas::nova(&[
+        (PresetPeriodo::Dia, "Dia"),
+        (PresetPeriodo::Semana, "Semana"),
+        (PresetPeriodo::Mes, "Mês"),
+        (PresetPeriodo::Trimestre, "Trimestre"),
+        (PresetPeriodo::Semestre, "Semestre"),
+        (PresetPeriodo::Ano, "Ano"),
+        (PresetPeriodo::Personalizado, "Personalizado"),
+    ])
+    .selecionada(filtro.preset)
+    .id_salt("financeiro-periodo")
+    .mostrar(ui);
+    let Some(preset) = novo else { return false };
+    filtro.preset = preset;
+    if preset == PresetPeriodo::Personalizado {
+        let hoje = Data::hoje(Fuso::BRASILIA).to_string();
+        if filtro.de_personalizado.is_empty() {
+            filtro.de_personalizado = hoje.clone();
+        }
+        if filtro.ate_personalizado.is_empty() {
+            filtro.ate_personalizado = hoje;
+        }
+        false
+    } else {
+        true
+    }
+}
+
+/// "De … Até … Aplicar", só no período personalizado.
+pub(super) fn faixa_personalizada(ui: &mut egui::Ui, filtro: &mut FiltroPeriodo) -> bool {
+    if filtro.preset != PresetPeriodo::Personalizado {
+        return false;
+    }
+    let mut mudou = false;
+    ui.add_space(Espaco::E8);
+    ui.horizontal(|ui| {
+        ui.add(Campo::novo("De", &mut filtro.de_personalizado).mascara(Mascara::Data));
+        ui.add_space(Espaco::E8);
+        ui.add(Campo::novo("Até", &mut filtro.ate_personalizado).mascara(Mascara::Data));
+        ui.add_space(Espaco::E8);
+        if ui.add(Botao::secundario("Aplicar")).clicked() {
+            mudou = true;
         }
     });
-    if filtro.preset == PresetPeriodo::Personalizado {
-        ui.add_space(Espaco::E8);
-        ui.horizontal(|ui| {
-            ui.add(Campo::novo("De", &mut filtro.de_personalizado).mascara(Mascara::Data));
-            ui.add_space(Espaco::E8);
-            ui.add(Campo::novo("Até", &mut filtro.ate_personalizado).mascara(Mascara::Data));
-            ui.add_space(Espaco::E8);
-            if ui.add(Botao::secundario("Aplicar")).clicked() {
-                mudou = true;
-            }
-        });
-    }
     mudou
 }
 
@@ -60,7 +72,8 @@ pub(super) fn lista(
     sessao: &Sessao,
     estado: &mut EstadoTelaFinanceiro,
 ) {
-    if seletor_periodo(ui, &mut estado.periodo) {
+    // Os presets do período já vieram na linha das subabas; aqui, só a faixa personalizada.
+    if faixa_personalizada(ui, &mut estado.periodo) {
         estado.carregar_parcelas_periodo(motor, sessao);
     }
     ui.add_space(Espaco::E12);
@@ -215,7 +228,8 @@ pub(super) fn lista(
         colunas.push(match l {
             0 => ColunaGrade::nova(if a_receber { "Cliente" } else { "Favorecido" }).largura(170.0),
             1 => ColunaGrade::nova("Categoria").largura(160.0),
-            2 => ColunaGrade::nova("Referente a").largura(200.0),
+            // A que reparte a sobra: a 1280 as fixas não encolhem (a de ações cortava os links).
+            2 => ColunaGrade::nova("Referente a"),
             4 => ColunaGrade::nova("Parc.").largura(52.0).numero(),
             5 => ColunaGrade::nova("Vencimento").largura(104.0),
             6 => ColunaGrade::nova("Valor").largura(116.0).numero(),
@@ -227,7 +241,10 @@ pub(super) fn lista(
     // marca, não abre.
     if !selecionando {
         // Receber/Pagar e Editar (editar e excluir a conta).
-        colunas.push(ColunaGrade::nova("").largura(180.0));
+        colunas.push(
+            ColunaGrade::nova("Ações")
+                .largura(cardeal_ui::molecules::AcoesLinha::LARGURA_COLUNA_DUAS),
+        );
     }
     let rotulo_baixa = if a_receber { "Receber" } else { "Pagar" };
     let aprova = sessao.concede(mod_financeiro::aprovacao::PERMISSAO_APROVAR);
@@ -323,20 +340,28 @@ pub(super) fn lista(
                     if p.estado.aceita_baixa() && travada {
                         ui.add(Etiqueta::atencao("Aprovação"))
                             .on_hover_text("Acima do limite: precisa ser aprovada antes de pagar (A pagar › Aprovações)");
-                    } else if p.estado.aceita_baixa()
-                        && ui.add(Botao::secundario(rotulo_baixa).pequeno()).clicked()
-                    {
-                        acao_clicada = Some(i);
                     }
-                    // Editar e excluir a conta: o diálogo abre só com isso (sem a baixa).
-                    if p.estado.aceita_baixa()
-                        && edita
-                        && ui
-                            .add(Botao::secundario("Editar").pequeno())
-                            .on_hover_text("Mudar valor, vencimento ou descrição, ou excluir a conta")
-                            .clicked()
-                    {
-                        ajuste_clicado = Some((i, super::ajustes::SecaoAjuste::Editar));
+                    // As ações da linha como as da OS e do estoque (links que acendem na linha
+                    // sob o ponteiro), não botões com borda: a 1280 o "Editar" saía cortado.
+                    // Editar abre o diálogo da conta só com isso (sem a baixa) — mudar valor,
+                    // vencimento ou descrição, ou excluir.
+                    let baixa = p.estado.aceita_baixa() && !travada;
+                    let editar = p.estado.aceita_baixa() && edita;
+                    let mut rotulos: Vec<&str> = Vec::with_capacity(2);
+                    if baixa {
+                        rotulos.push(rotulo_baixa);
+                    }
+                    if editar {
+                        rotulos.push("Editar");
+                    }
+                    if !rotulos.is_empty() {
+                        match cardeal_ui::molecules::AcoesLinha::novas(&rotulos).mostrar(ui) {
+                            Some(0) if baixa => acao_clicada = Some(i),
+                            Some(_) => {
+                                ajuste_clicado = Some((i, super::ajustes::SecaoAjuste::Editar));
+                            }
+                            None => {}
+                        }
                     }
                 });
             }
@@ -512,7 +537,8 @@ fn barra_selecao(ui: &mut egui::Ui, estado: &mut EstadoTelaFinanceiro) {
         .mostrar(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.add(Rotulo::interface(format!(
-                    "{quantas} selecionada(s) · {}",
+                    "{} · {}",
+                    cardeal_kernel::contagem(quantas, "selecionada", "selecionadas"),
                     total.formatar_com_simbolo()
                 )));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

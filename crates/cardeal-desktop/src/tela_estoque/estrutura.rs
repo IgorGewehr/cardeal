@@ -220,8 +220,9 @@ fn arvore(ui: &mut egui::Ui, estado: &mut EstadoTelaEstoque) {
             nivel: n.nivel,
             rotulo: n.nome.clone(),
             apoio: Some(format!(
-                "{} · {} produto(s)",
-                n.codigo, n.produtos_na_subarvore
+                "{} · {}",
+                n.codigo,
+                cardeal_kernel::contagem(n.produtos_na_subarvore, "produto", "produtos")
             )),
             tem_filhos: e.nos.iter().any(|f| f.pai == Some(n.id)),
         })
@@ -281,8 +282,9 @@ fn detalhe(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut Estad
         ui.add(Rotulo::sobrelinha(nome_do_nivel(no.nivel)));
         ui.add(Rotulo::titulo_secao(no.nome.clone()));
         ui.add(Rotulo::apoio(format!(
-            "{} produto(s) direto(s) · {} contando o que está abaixo",
-            no.produtos_diretos, no.produtos_na_subarvore
+            "{} · {} contando o que está abaixo",
+            cardeal_kernel::contagem(no.produtos_diretos, "produto direto", "produtos diretos"),
+            no.produtos_na_subarvore
         )));
         ui.add_space(Espaco::E12);
 

@@ -731,7 +731,10 @@ fn mostrar_certificado(ui: &mut egui::Ui, c: &CertificadoResumo) {
         let etiqueta = if dias < 0 {
             Etiqueta::negativa("vencido")
         } else if dias <= ALERTA_VENCIMENTO_DIAS {
-            Etiqueta::atencao(format!("vence em {dias} dia(s)"))
+            Etiqueta::atencao(format!(
+                "vence em {}",
+                cardeal_kernel::contagem(dias, "dia", "dias")
+            ))
         } else {
             Etiqueta::positiva("válido")
         };

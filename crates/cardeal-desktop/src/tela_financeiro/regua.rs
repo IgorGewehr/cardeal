@@ -123,9 +123,9 @@ pub(super) fn salvar_regua(
 
 fn descricao_do_prazo(dias: i32) -> String {
     match dias {
-        d if d < 0 => format!("vence em {} dia(s)", -d),
+        d if d < 0 => format!("vence em {}", cardeal_kernel::contagem(-d, "dia", "dias")),
         0 => "vence hoje".to_owned(),
-        d => format!("{d} dia(s) de atraso"),
+        d => format!("{} de atraso", cardeal_kernel::contagem(d, "dia", "dias")),
     }
 }
 
@@ -146,7 +146,10 @@ pub(super) fn secao_fila(
         ui.add(Rotulo::titulo_secao(if itens.is_empty() {
             "Cobranças de hoje".to_owned()
         } else {
-            format!("Cobranças de hoje · {} cliente(s)", itens.len())
+            format!(
+                "Cobranças de hoje · {}",
+                cardeal_kernel::contagem(itens.len(), "cliente", "clientes")
+            )
         }));
         ui.add_space(Espaco::E8);
         abrir_editor = ui
@@ -323,7 +326,8 @@ pub(super) fn aviso_na_visao(
     Painel::novo().realce(Tom::Atencao).mostrar(ui, |ui| {
         ui.horizontal(|ui| {
             ui.add(Rotulo::interface(format!(
-                "Cobranças de hoje pela régua: {n} cliente(s), {} no total",
+                "Cobranças de hoje pela régua: {}, {} no total",
+                cardeal_kernel::contagem(n, "cliente", "clientes"),
                 total.formatar_com_simbolo()
             )));
             ui.add_space(Espaco::E12);

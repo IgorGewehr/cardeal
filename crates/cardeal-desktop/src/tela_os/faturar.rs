@@ -157,7 +157,10 @@ pub(super) fn faturar_os(
             let mut msg = if f.titulo_pago {
                 "OS faturada e recebida".to_owned()
             } else if f.titulo.is_some() {
-                format!("OS faturada — {parcelas} parcela(s) a receber no Financeiro")
+                format!(
+                    "OS faturada — {} a receber no Financeiro",
+                    cardeal_kernel::contagem(parcelas, "parcela", "parcelas")
+                )
             } else {
                 "OS faturada (sem cobrança)".to_owned()
             };

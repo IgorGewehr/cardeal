@@ -86,8 +86,11 @@ pub(super) fn mostrar(
         CartaoKpi::contagem("Clientes que compraram", curva.len()).variacao("nos últimos 12 meses"),
         CartaoKpi::contagem("Classe A", classe_a).variacao("fazem 80% do faturamento"),
         CartaoKpi::contagem("A e B sumidos", sumidos).variacao("passaram do ritmo deles"),
-        CartaoKpi::novo("Vencido há mais de 30 dias", vencido)
-            .variacao(format!("{} cliente(s)", inadimplentes.len())),
+        CartaoKpi::novo("Vencido há mais de 30 dias", vencido).variacao(cardeal_kernel::contagem(
+            inadimplentes.len(),
+            "cliente",
+            "clientes",
+        )),
     ])
     .mostrar(ui);
     ui.add(Rotulo::apoio(

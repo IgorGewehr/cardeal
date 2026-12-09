@@ -68,8 +68,8 @@ impl Comando for ImportarContasEmAberto {
             return Err(Erro::novo(
                 CodigoErro::REGRA_VIOLADA,
                 format!(
-                    "a planilha tem {} linha(s) com erro (a primeira: linha {}: {}); nada foi importado",
-                    r.erros.len(),
+                    "a planilha tem {} com erro (a primeira: linha {}: {}); nada foi importado",
+                    cardeal_kernel::contagem(r.erros.len(), "linha", "linhas"),
                     e.linha,
                     e.mensagem
                 ),
@@ -180,8 +180,9 @@ fn exigir_permissoes(r: &ContasResolvidas, ctx: &Ctx) -> Resultado<()> {
     }
     if !r.pessoas_novas.is_empty() && !ctx.concede("clientes.pessoa.criar") {
         return sem(format!(
-            "{} pessoa(s) da planilha não estão no cadastro: importe os clientes antes ou peça a permissão de cadastrar pessoas",
-            r.pessoas_novas.len()
+            "{} da planilha não {} no cadastro: importe os clientes antes ou peça a permissão de cadastrar pessoas",
+            cardeal_kernel::contagem(r.pessoas_novas.len(), "pessoa", "pessoas"),
+            cardeal_kernel::pl(r.pessoas_novas.len(), "está", "estão")
         ));
     }
     Ok(())

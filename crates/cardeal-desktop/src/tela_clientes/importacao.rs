@@ -73,11 +73,19 @@ pub(super) fn confirmar(
         .map_err(|e| e.mensagem)
 }
 
-/// "12 cadastro(s) criado(s), 3 fornecedor(es), 5 com limite de crédito".
+/// "12 cadastros criados, 3 fornecedores, 5 com limite de crédito".
 fn resumo(r: &PessoasImportadas) -> String {
-    let mut partes = vec![format!("{} cadastro(s) criado(s)", r.criadas)];
+    let mut partes = vec![cardeal_kernel::contagem(
+        r.criadas,
+        "cadastro criado",
+        "cadastros criados",
+    )];
     if r.fornecedores > 0 {
-        partes.push(format!("{} fornecedor(es)", r.fornecedores));
+        partes.push(cardeal_kernel::contagem(
+            r.fornecedores,
+            "fornecedor",
+            "fornecedores",
+        ));
     }
     if r.com_limite > 0 {
         partes.push(format!("{} com limite de crédito", r.com_limite));

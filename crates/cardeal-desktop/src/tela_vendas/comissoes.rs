@@ -198,8 +198,9 @@ pub(super) fn corpo(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, c: &mut E
             Ok(r) => notificar(
                 ui.ctx(),
                 Notificacao::sucesso(format!(
-                    "Comissão apurada: {} em {} pedido(s)",
-                    r.valor, r.pedidos
+                    "Comissão apurada: {} em {}",
+                    r.valor,
+                    cardeal_kernel::contagem(r.pedidos, "pedido", "pedidos")
                 )),
             ),
             Err(e) => notificar(ui.ctx(), Notificacao::erro(e)),
@@ -297,8 +298,9 @@ fn pagamento(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, c: &mut EstadoCo
                     Ok(r) => notificar(
                         ui.ctx(),
                         Notificacao::sucesso(format!(
-                            "Comissão paga: {} ({} pedido(s))",
-                            r.valor, r.pedidos
+                            "Comissão paga: {} ({})",
+                            r.valor,
+                            cardeal_kernel::contagem(r.pedidos, "pedido", "pedidos")
                         )),
                     ),
                     Err(e) => notificar(ui.ctx(), Notificacao::erro(e)),

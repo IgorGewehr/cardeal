@@ -204,7 +204,11 @@ impl EstadoLote {
             MudancaFiscal::Limpar => partes.push("campos fiscais voltam a herdar".to_owned()),
             MudancaFiscal::Manter => {}
         }
-        format!("{} em {n} produto(s)", partes.join(", "))
+        format!(
+            "{} em {}",
+            partes.join(", "),
+            cardeal_kernel::contagem(n, "produto", "produtos")
+        )
     }
 }
 
@@ -280,8 +284,8 @@ fn escolha(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut Estad
             estado.lote.previa = None;
         }
         ui.add(Rotulo::apoio(format!(
-            "{} marcado(s) de {}",
-            estado.lote.marcados.len(),
+            "{} de {}",
+            cardeal_kernel::contagem(estado.lote.marcados.len(), "marcado", "marcados"),
             estado.lote.produtos.len()
         )));
     });
@@ -604,8 +608,9 @@ fn previa(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut Estado
     let muda = linhas.iter().filter(|l| l.muda()).count();
     ui.add_space(Espaco::E12);
     ui.add(Rotulo::titulo_secao(format!(
-        "Prévia: {muda} de {} produto(s) mudam",
-        linhas.len()
+        "Prévia: {muda} de {} {}",
+        cardeal_kernel::contagem(linhas.len(), "produto", "produtos"),
+        cardeal_kernel::pl(muda, "muda", "mudam")
     )));
     ui.add_space(Espaco::E8);
     let grupos = estado.est.nos_para_seletor();
@@ -625,7 +630,10 @@ fn previa(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut Estado
     if ui
         .add_enabled(
             muda > 0,
-            Botao::primario(format!("Aplicar a {muda} produto(s)")),
+            Botao::primario(format!(
+                "Aplicar a {}",
+                cardeal_kernel::contagem(muda, "produto", "produtos")
+            )),
         )
         .clicked()
     {
@@ -667,7 +675,11 @@ pub(super) fn aplicar(
             estado.lote.marcados.clear();
             notificar(
                 ctx,
-                Notificacao::sucesso(format!("{} produto(s) alterado(s)", r.alterados)),
+                Notificacao::sucesso(cardeal_kernel::contagem(
+                    r.alterados,
+                    "produto alterado",
+                    "produtos alterados",
+                )),
             );
         }
         Err(e) => notificar(ctx, Notificacao::erro(e.mensagem)),
@@ -727,15 +739,24 @@ fn historico(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut Est
                 estado.carregar(motor, sessao);
                 estado.lote.carregar(motor, sessao);
                 let ignorados = if r.ignorados > 0 {
-                    format!(" ({} editado(s) depois ficaram como estão)", r.ignorados)
+                    format!(
+                        " ({} depois {} como {})",
+                        cardeal_kernel::contagem(r.ignorados, "editado", "editados"),
+                        cardeal_kernel::pl(r.ignorados, "ficou", "ficaram"),
+                        cardeal_kernel::pl(r.ignorados, "está", "estão")
+                    )
                 } else {
                     String::new()
                 };
                 notificar(
                     ui.ctx(),
                     Notificacao::sucesso(format!(
-                        "{} produto(s) restaurado(s){ignorados}",
-                        r.restaurados
+                        "{}{ignorados}",
+                        cardeal_kernel::contagem(
+                            r.restaurados,
+                            "produto restaurado",
+                            "produtos restaurados"
+                        )
                     )),
                 );
             }

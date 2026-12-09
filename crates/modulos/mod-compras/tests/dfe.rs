@@ -323,7 +323,7 @@ fn a_busca_lanca_a_compra_da_ciencia_ao_resumo_e_registra_o_que_nao_e() {
     // A compra entra; a de outro destinatário fica registrada; o resumo recebe a ciência e a
     // nota completa vem pela consulta por chave — na mesma rodada.
     assert_eq!(
-        r, "2 nota(s) lançada(s), 1 ignorada(s), 0 aguardando a SEFAZ",
+        r, "2 notas lançadas, 1 ignorada, 0 aguardando a SEFAZ",
         "{r}"
     );
     assert_eq!(m.lancadas(), vec![compra.clone(), so_resumo.clone()]);
@@ -359,10 +359,7 @@ fn a_busca_lanca_a_compra_da_ciencia_ao_resumo_e_registra_o_que_nao_e() {
     // Depois da hora: a nota completa do resumo chega pelo NSU novo e não entra de novo.
     m.ja_pode();
     let r = m.buscar().unwrap();
-    assert_eq!(
-        r,
-        "0 nota(s) lançada(s), 0 ignorada(s), 0 aguardando a SEFAZ"
-    );
+    assert_eq!(r, "0 notas lançadas, 0 ignoradas, 0 aguardando a SEFAZ");
     assert_eq!(m.lancadas().len(), 2);
     assert_eq!(m.situacao().ultimo_nsu, 4);
 }
@@ -392,10 +389,7 @@ fn o_resumo_espera_ate_a_sefaz_liberar_e_o_cancelamento_o_tira_da_fila() {
         resumo(&ja_cancelada, 3),
     );
     let r = m.buscar().unwrap();
-    assert_eq!(
-        r,
-        "0 nota(s) lançada(s), 1 ignorada(s), 2 aguardando a SEFAZ"
-    );
+    assert_eq!(r, "0 notas lançadas, 1 ignorada, 2 aguardando a SEFAZ");
     let s = m.situacao();
     let espera_ = s.notas.iter().find(|n| n.chave == espera).unwrap();
     assert_eq!(espera_.estado, EstadoNaSefaz::Aguardando);
@@ -419,10 +413,7 @@ fn o_resumo_espera_ate_a_sefaz_liberar_e_o_cancelamento_o_tira_da_fila() {
     );
     m.ja_pode();
     let r = m.buscar().unwrap();
-    assert_eq!(
-        r,
-        "0 nota(s) lançada(s), 0 ignorada(s), 1 aguardando a SEFAZ"
-    );
+    assert_eq!(r, "0 notas lançadas, 0 ignoradas, 1 aguardando a SEFAZ");
     let s = m.situacao();
     let c = s.notas.iter().find(|n| n.chave == cancelada).unwrap();
     assert_eq!(c.estado, EstadoNaSefaz::Ignorada);
@@ -499,7 +490,7 @@ fn consumo_indevido_e_api_fora_do_ar_nao_andam_o_nsu() {
 
     m.sim.simular_fora_do_ar(false);
     m.ja_pode();
-    assert!(m.buscar().unwrap().starts_with("1 nota(s) lançada(s)"));
+    assert!(m.buscar().unwrap().starts_with("1 nota lançada"));
     assert_eq!(m.situacao().ultimo_nsu, 1);
 }
 
@@ -516,7 +507,7 @@ fn nota_que_nao_importa_fica_guardada_e_a_fila_anda() {
     let r = m.buscar().unwrap();
     assert_eq!(
         r,
-        "1 nota(s) lançada(s), 0 ignorada(s), 1 não importou(aram), 0 aguardando a SEFAZ"
+        "1 nota lançada, 0 ignoradas, 1 não importou, 0 aguardando a SEFAZ"
     );
     let s = m.situacao();
     assert_eq!(s.ultimo_nsu, 2, "a nota ruim não trava a fila");
@@ -601,7 +592,7 @@ fn ciencia_fora_do_prazo_pede_o_xml_ao_fornecedor_e_sai_da_espera_ao_importar() 
     m.ja_pode();
     assert_eq!(
         m.buscar().unwrap(),
-        "0 nota(s) lançada(s), 0 ignorada(s), 0 aguardando a SEFAZ"
+        "0 notas lançadas, 0 ignoradas, 0 aguardando a SEFAZ"
     );
 }
 
@@ -674,10 +665,7 @@ fn manifestacao_conclusiva_vai_a_sefaz_e_a_nota_desconhecida_sai_da_espera() {
     pedir(&fria, M::Desconhecimento, None).unwrap();
     assert!(ha());
     assert_eq!(da_nota(&fria)[0].estado, EstadoManifestacao::Pendente);
-    assert_eq!(
-        enviar().unwrap(),
-        "1 manifestação(ões) registrada(s) na SEFAZ"
-    );
+    assert_eq!(enviar().unwrap(), "1 manifestação registrada na SEFAZ");
     let s = &da_nota(&fria)[0];
     assert_eq!(s.estado, EstadoManifestacao::Registrada);
     assert!(s.protocolo.is_some() && s.registrada_em.is_some());
@@ -726,10 +714,7 @@ fn manifestacao_conclusiva_vai_a_sefaz_e_a_nota_desconhecida_sai_da_espera() {
         Some("mercadoria recusada na entrega"),
     )
     .unwrap();
-    assert_eq!(
-        enviar().unwrap(),
-        "0 registrada(s), 1 recusada(s) pela SEFAZ"
-    );
+    assert_eq!(enviar().unwrap(), "0 registradas, 1 recusada pela SEFAZ");
     let s = da_nota(&chegou);
     assert_eq!(s.len(), 2, "uma linha por tipo");
     assert_eq!(s[0].tipo, M::NaoRealizada);

@@ -760,8 +760,10 @@ fn salvar(ctx: &egui::Context, motor: &Motor, sessao: &Sessao, estado: &mut Esta
                 notificar(
                     ctx,
                     Notificacao::sucesso(format!(
-                        "{} peça(s) da OS #{} encomendadas por este pedido",
-                        v.pecas, v.numero
+                        "{} da OS #{} {} por este pedido",
+                        cardeal_kernel::contagem(v.pecas, "peça", "peças"),
+                        v.numero,
+                        cardeal_kernel::pl(v.pecas, "encomendada", "encomendadas")
                     )),
                 );
             }

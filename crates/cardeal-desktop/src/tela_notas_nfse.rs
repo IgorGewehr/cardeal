@@ -103,8 +103,11 @@ pub(crate) fn corpo(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &
         .count();
     let tom_se = |n: usize, tom: Tom| if n == 0 { Tom::Neutro } else { tom };
     FaixaKpi::nova(vec![
-        CartaoKpi::novo("Serviços no mês", total_mes)
-            .variacao(format!("{} NFS-e autorizada(s)", autorizadas_mes.len())),
+        CartaoKpi::novo("Serviços no mês", total_mes).variacao(cardeal_kernel::contagem(
+            autorizadas_mes.len(),
+            "NFS-e autorizada",
+            "NFS-e autorizadas",
+        )),
         CartaoKpi::contagem(
             "Na fila / conferindo",
             u32::try_from(na_fila).unwrap_or(u32::MAX),

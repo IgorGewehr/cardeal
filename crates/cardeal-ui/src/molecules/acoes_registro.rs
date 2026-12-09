@@ -117,6 +117,10 @@ pub struct AcoesLinha<'a> {
 }
 
 impl<'a> AcoesLinha<'a> {
+    /// A largura da coluna para duas ações de até sete letras ("Receber · Editar"): os 150 de
+    /// [`AcoesRegistro::LARGURA_COLUNA`] cortavam o segundo rótulo na borda da grade.
+    pub const LARGURA_COLUNA_DUAS: f32 = 180.0;
+
     /// As ações, na ordem em que aparecem.
     pub const fn novas(rotulos: &'a [&'a str]) -> Self {
         Self {

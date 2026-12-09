@@ -1727,7 +1727,7 @@ fn pacote_do_contador_resume_as_notas_e_lista_as_pendencias() {
         .nota
         .as_deref()
         .unwrap()
-        .contains("3 nota(s) de homologação"));
+        .contains("3 notas de homologação"));
     assert!(r.secoes.iter().any(|s| s.titulo == "Pendências do mês"));
     let pdf = cardeal_pdf::gerar_relatorio(
         &cardeal_pdf::IdentidadeEmpresa::default(),

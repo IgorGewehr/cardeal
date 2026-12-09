@@ -61,8 +61,8 @@ pub(super) fn pendencia_do_de_para(sem: &[String]) -> Option<(String, String)> {
     }
     Some((
         format!(
-            "{} conta(s) sem o código do contador nos lançamentos: {nomes}",
-            sem.len()
+            "{} sem o código do contador nos lançamentos: {nomes}",
+            cardeal_kernel::contagem(sem.len(), "conta", "contas")
         ),
         "Preencha em Financeiro › Contador › DE/PARA e gere o pacote de novo — no CSV elas \
          saíram com o código do Lunno."
@@ -301,8 +301,10 @@ fn secao_das_notas(d: &DadosDoPacote<'_>, aaaamm: &str) -> SecaoRelatorio {
             }
             if e.de_homologacao > 0 {
                 nota.push_str(&format!(
-                    " {} nota(s) de homologação (teste) ficaram de fora: não têm valor fiscal.",
-                    e.de_homologacao
+                    " {} de homologação (teste) {} de fora: não {} valor fiscal.",
+                    cardeal_kernel::contagem(e.de_homologacao, "nota", "notas"),
+                    cardeal_kernel::pl(e.de_homologacao, "ficou", "ficaram"),
+                    cardeal_kernel::pl(e.de_homologacao, "tem", "têm")
                 ));
             }
         }
@@ -1015,7 +1017,8 @@ pub(super) fn botao(
                     p.buscando
                 )),
                 (_, n) => Notificacao::aviso(format!(
-                    "Pacote do contador gravado, com {n} pendência(s) — veja o fim do PDF"
+                    "Pacote do contador gravado, com {} — veja o fim do PDF",
+                    cardeal_kernel::contagem(n, "pendência", "pendências")
                 )),
             };
             notificar(ui.ctx(), aviso);

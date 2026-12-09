@@ -252,7 +252,11 @@ pub(super) fn painel_cheques(
     FaixaKpi::nova(vec![
         CartaoKpi::novo("Em carteira", soma(&em_carteira))
             .tom(Tom::Neutro)
-            .variacao(format!("{} cheque(s)", em_carteira.len())),
+            .variacao(cardeal_kernel::contagem(
+                em_carteira.len(),
+                "cheque",
+                "cheques",
+            )),
         CartaoKpi::novo("Pode depositar", soma(&prontos))
             .tom(if prontos.is_empty() {
                 Tom::Neutro

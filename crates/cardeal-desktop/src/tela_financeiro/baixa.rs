@@ -474,9 +474,9 @@ pub(super) fn dialogo_baixar_lote(
         .iter()
         .fold(Dinheiro::ZERO, |acc, p| acc + p.saldo());
     let titulo = format!(
-        "{} {} parcela(s)",
+        "{} {}",
         if a_receber { "Receber" } else { "Pagar" },
-        selecionadas.len()
+        cardeal_kernel::contagem(selecionadas.len(), "parcela", "parcelas")
     );
     let fechar = Dialogo::nova(titulo).largura(520.0).mostrar(
         ctx,
@@ -572,8 +572,12 @@ pub(super) fn baixar_lote(
             notificar(
                 ctx,
                 Notificacao::sucesso(format!(
-                    "{} parcela(s) baixadas — {}",
-                    feitas.quantidade,
+                    "{} — {}",
+                    cardeal_kernel::contagem(
+                        feitas.quantidade,
+                        "parcela baixada",
+                        "parcelas baixadas"
+                    ),
                     feitas.total.formatar_com_simbolo()
                 )),
             );
@@ -621,8 +625,13 @@ fn painel_margem_os(ui: &mut egui::Ui, m: &mod_os::MargemDaOrdemServico) {
     if m.pecas_pendentes > 0 {
         ui.add(
             Rotulo::campo(format!(
-                "{} peça(s) ainda não aplicada(s) — o custo delas ainda não entrou na conta.",
-                m.pecas_pendentes
+                "{} — o custo {} ainda não entrou na conta.",
+                cardeal_kernel::contagem(
+                    m.pecas_pendentes,
+                    "peça ainda não aplicada",
+                    "peças ainda não aplicadas"
+                ),
+                cardeal_kernel::pl(m.pecas_pendentes, "dela", "delas")
             ))
             .cor(ui.cores().atencao),
         );

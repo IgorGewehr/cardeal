@@ -104,3 +104,62 @@ impl<'a> BarraFiltros<'a> {
         mudou
     }
 }
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+    use crate::atoms::Botao;
+    use crate::molecules::SeletorOpcao;
+
+    /// A largura que a barra (busca + filtro + ação à direita) ocupa num painel de `largura`.
+    fn ocupada(largura: f32) -> (f32, f32) {
+        let ctx = egui::Context::default();
+        crate::tokens::instalar_fontes(&ctx);
+        let mut r = (0.0, 0.0);
+        for _ in 0..2 {
+            let entrada = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(largura, 600.0),
+                )),
+                ..Default::default()
+            };
+            let _ = ctx.run(entrada, |ctx| {
+                crate::tokens::instalar_estilo(ctx, crate::tokens::Tema::default());
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    let cabe = ui.available_width();
+                    let mut busca = String::new();
+                    let mut escolha = Some(0_u8);
+                    let usada = ui
+                        .scope(|ui| {
+                            BarraFiltros::nova(&mut busca)
+                                .marcador("Buscar por nome, descrição, categoria ou origem")
+                                .filtro(|ui| {
+                                    SeletorOpcao::novo("Categoria", &mut escolha)
+                                        .sem_rotulo()
+                                        .opcoes(vec![(0, "Todas as categorias")])
+                                        .mostrar(ui);
+                                })
+                                .acao(|ui| {
+                                    let _ = ui.add(Botao::secundario("Receber várias").pequeno());
+                                })
+                                .mostrar(ui);
+                        })
+                        .response
+                        .rect
+                        .width();
+                    r = (usada, cabe);
+                });
+            });
+        }
+        r
+    }
+
+    #[test]
+    fn a_barra_com_filtro_e_acao_nao_passa_da_largura() {
+        for largura in [1000.0, 1300.0] {
+            let (usada, cabe) = ocupada(largura);
+            assert!(usada <= cabe + 0.5, "{largura}: usou {usada} de {cabe}");
+        }
+    }
+}

@@ -197,6 +197,13 @@ impl Captura {
         ctx.style_mut(|s| {
             s.interaction.tooltip_delay = 0.0;
             s.interaction.show_tooltips_only_when_still = false;
+            // `CARDEAL_DEMO_DEPURAR=1`: o egui marca em vermelho quem força a largura do pai e
+            // mostra quem recebe o clique (achar o filho que alarga a página).
+            if std::env::var_os("CARDEAL_DEMO_DEPURAR").is_some() {
+                s.debug.show_expand_width = true;
+                s.debug.show_expand_height = false;
+                s.debug.show_widget_hits = true;
+            }
         });
         let Some(destino) = &self.destino else { return };
         self.quadros += 1;

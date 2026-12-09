@@ -338,9 +338,9 @@ pub(super) fn confirmar_ajustes(
                 notificar(
                     ctx,
                     Notificacao::sucesso(format!(
-                        "Conta de {} cancelada ({} parcela(s))",
+                        "Conta de {} cancelada ({})",
                         c.valor.formatar_com_simbolo(),
-                        c.parcelas
+                        cardeal_kernel::contagem(c.parcelas, "parcela", "parcelas")
                     )),
                 );
                 return;
@@ -449,8 +449,12 @@ fn confirmar_exclusao(
                 notificar(
                     ctx,
                     Notificacao::sucesso(format!(
-                        "Conta excluída ({} baixa(s) estornada(s), {})",
-                        x.baixas_estornadas,
+                        "Conta excluída ({}, {})",
+                        cardeal_kernel::contagem(
+                            x.baixas_estornadas,
+                            "baixa estornada",
+                            "baixas estornadas"
+                        ),
                         x.valor_estornado.formatar_com_simbolo()
                     )),
                 );

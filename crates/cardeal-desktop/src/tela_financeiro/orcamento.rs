@@ -326,7 +326,11 @@ fn copiar_do_ano_anterior(
         Ok(n) => {
             notificar(
                 ui.ctx(),
-                Notificacao::sucesso(format!("{n} conta(s) copiada(s) de {}", o.ano - 1)),
+                Notificacao::sucesso(format!(
+                    "{} de {}",
+                    cardeal_kernel::contagem(n, "conta copiada", "contas copiadas"),
+                    o.ano - 1
+                )),
             );
             estado.carregar_dre(motor, sessao);
         }

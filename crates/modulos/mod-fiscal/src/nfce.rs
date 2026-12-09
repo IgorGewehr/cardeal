@@ -1647,9 +1647,13 @@ pub(crate) mod sqlite {
         let recuperados = rodada.recuperados;
         let n = |e| rodada.contagem.get(&e).copied().unwrap_or(0);
         let mut resumo = format!(
-            "{} autorizada(s), {} rejeitada(s), {} na fila",
-            n(EstadoDocumento::Autorizada),
-            n(EstadoDocumento::Rejeitada) + n(EstadoDocumento::Denegada),
+            "{}, {}, {} na fila",
+            cardeal_kernel::contagem(n(EstadoDocumento::Autorizada), "autorizada", "autorizadas"),
+            cardeal_kernel::contagem(
+                n(EstadoDocumento::Rejeitada) + n(EstadoDocumento::Denegada),
+                "rejeitada",
+                "rejeitadas"
+            ),
             n(EstadoDocumento::Pendente) + n(EstadoDocumento::Incerta)
         );
         if n(EstadoDocumento::Contingencia) > 0 {
@@ -1662,32 +1666,50 @@ pub(crate) mod sqlite {
         if cancelados + inutilizados + recusados > 0 {
             let _ = write!(
                 resumo,
-                "; {cancelados} cancelada(s), {inutilizados} inutilizada(s), {recusados} pedido(s) recusado(s)"
+                "; {}, {}, {}",
+                cardeal_kernel::contagem(cancelados, "cancelada", "canceladas"),
+                cardeal_kernel::contagem(inutilizados, "inutilizada", "inutilizadas"),
+                cardeal_kernel::contagem(recusados, "pedido recusado", "pedidos recusados")
             );
         }
         if rodada.nfse.0 + rodada.nfse.1 + rodada.nfse.2 > 0 {
             let _ = write!(
                 resumo,
-                "; NFS-e: {} autorizada(s), {} recusada(s), {} cancelada(s)",
-                rodada.nfse.0, rodada.nfse.1, rodada.nfse.2
+                "; NFS-e: {}, {}, {}",
+                cardeal_kernel::contagem(rodada.nfse.0, "autorizada", "autorizadas"),
+                cardeal_kernel::contagem(rodada.nfse.1, "recusada", "recusadas"),
+                cardeal_kernel::contagem(rodada.nfse.2, "cancelada", "canceladas")
             );
         }
         if rodada.cartas.0 + rodada.cartas.1 > 0 {
             let _ = write!(
                 resumo,
-                "; {} carta(s) de correção registrada(s), {} recusada(s)",
-                rodada.cartas.0, rodada.cartas.1
+                "; {}, {}",
+                cardeal_kernel::contagem(
+                    rodada.cartas.0,
+                    "carta de correção registrada",
+                    "cartas de correção registradas"
+                ),
+                cardeal_kernel::contagem(rodada.cartas.1, "recusada", "recusadas")
             );
         }
         if rodada.substituidas > 0 {
             let _ = write!(
                 resumo,
-                "; {} sem resposta substituída(s) em contingência",
-                rodada.substituidas
+                "; {} em contingência",
+                cardeal_kernel::contagem(
+                    rodada.substituidas,
+                    "sem resposta substituída",
+                    "sem resposta substituídas"
+                )
             );
         }
         if recuperados > 0 {
-            let _ = write!(resumo, "; {recuperados} XML(s) recuperado(s) na SEFAZ");
+            let _ = write!(
+                resumo,
+                "; {} na SEFAZ",
+                cardeal_kernel::contagem(recuperados, "XML recuperado", "XMLs recuperados")
+            );
         }
         resumo
     }

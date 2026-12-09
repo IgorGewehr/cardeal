@@ -123,8 +123,8 @@ impl ConferenciaDaConta {
         let mut alertas = Vec::new();
         if let Some(d) = self.pendente_mais_antiga.filter(|d| idade(*d) > dias) {
             alertas.push(format!(
-                "{} linha(s) do extrato sem conciliar; a mais antiga é de {} ({} dias)",
-                self.pendentes,
+                "{} do extrato sem conciliar; a mais antiga é de {} ({} dias)",
+                cardeal_kernel::contagem(self.pendentes, "linha", "linhas"),
                 d.formatar(),
                 idade(d)
             ));
@@ -478,7 +478,7 @@ mod testes {
         let a = c.alertas(dia(13), 7);
         assert_eq!(a.len(), 1);
         assert!(
-            a[0].contains("3 linha(s)") && a[0].contains("8 dias"),
+            a[0].contains("3 linhas") && a[0].contains("8 dias"),
             "{a:?}"
         );
         // Extrato velho e diferença sem explicação.

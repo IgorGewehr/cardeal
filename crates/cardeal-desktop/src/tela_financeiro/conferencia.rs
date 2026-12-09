@@ -129,29 +129,39 @@ fn fechamento(ui: &mut egui::Ui, f: &FechamentoDoSaldo) {
         f.sistema.formatar_com_simbolo(),
         f.diferenca().formatar_com_simbolo()
     )));
-    let parte = |ui: &mut egui::Ui, s: Soma, o_que: &str| {
+    let parte = |ui: &mut egui::Ui, s: Soma, (um, varios): (&str, &str)| {
         if s.quantidade > 0 {
             ui.add(Rotulo::apoio(format!(
-                "{} em {} {o_que}",
+                "{} em {} {}",
                 s.valor.formatar_com_simbolo(),
-                s.quantidade
+                s.quantidade,
+                cardeal_kernel::pl(s.quantidade, um, varios)
             )));
         }
     };
     parte(
         ui,
         f.pendentes,
-        "linha(s) do extrato ainda pendente(s) — estão no banco, não no sistema",
+        (
+            "linha do extrato ainda pendente — está no banco, não no sistema",
+            "linhas do extrato ainda pendentes — estão no banco, não no sistema",
+        ),
     );
     parte(
         ui,
         f.ignoradas,
-        "linha(s) ignorada(s) — estão no banco, fora do sistema",
+        (
+            "linha ignorada — está no banco, fora do sistema",
+            "linhas ignoradas — estão no banco, fora do sistema",
+        ),
     );
     parte(
         ui,
         f.so_no_sistema,
-        "baixa(s) que o banco ainda não mostrou — estão no sistema, não no banco",
+        (
+            "baixa que o banco ainda não mostrou — está no sistema, não no banco",
+            "baixas que o banco ainda não mostrou — estão no sistema, não no banco",
+        ),
     );
     ui.add_space(Espaco::E4);
     ui.add(if f.fechado() {

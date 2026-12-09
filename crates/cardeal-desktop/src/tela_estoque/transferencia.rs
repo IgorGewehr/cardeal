@@ -265,8 +265,9 @@ fn formulario(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut Es
                 Ok(r) => notificar(
                     ui.ctx(),
                     Notificacao::sucesso(format!(
-                        "Transferência feita: {} produto(s), {} ao custo médio",
-                        r.itens, r.valor
+                        "Transferência feita: {}, {} ao custo médio",
+                        cardeal_kernel::contagem(r.itens, "produto", "produtos"),
+                        r.valor
                     )),
                 ),
                 Err(e) => notificar(ui.ctx(), Notificacao::erro(e)),

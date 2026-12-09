@@ -49,13 +49,9 @@ impl LayoutTela {
         acoes: impl FnOnce(&mut Ui, &mut T),
         corpo: impl FnOnce(&mut Ui, &mut T),
     ) {
+        let largura = ui.available_width();
         cabecalho(ui, &self.titulo, |ui| acoes(ui, &mut *estado));
-        ScrollArea::vertical()
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width().max(0.0));
-                corpo(ui, &mut *estado);
-            });
+        corpo_rolavel(ui, largura, |ui| corpo(ui, &mut *estado));
     }
 
     /// Tela com abas de primeiro nível: as abas (`Abas::navegacao`) ficam à esquerda **na mesma
@@ -66,6 +62,39 @@ impl LayoutTela {
         self,
         ui: &mut Ui,
         estado: &mut T,
+        abas: impl FnOnce(&mut Ui, &mut T),
+        acoes: impl FnOnce(&mut Ui, &mut T),
+        corpo: impl FnOnce(&mut Ui, &mut T),
+    ) {
+        Self::cabecalho_com_abas(ui, estado, None, abas, acoes, corpo);
+    }
+
+    /// Como [`Self::mostrar_com_abas`], com uma **chave** antes das abas (o "Contas: Da empresa
+    /// | Pessoais" do Financeiro). Na linha única ela abre o cabeçalho; quando as abas não cabem
+    /// ao lado das ações e descem, a chave fica na linha das ações, à esquerda — antes essa
+    /// linha ia com a esquerda vazia e a chave descia junto, espremendo as abas.
+    pub fn mostrar_com_chave_e_abas<T>(
+        self,
+        ui: &mut Ui,
+        estado: &mut T,
+        chave: impl FnOnce(&mut Ui, &mut T),
+        abas: impl FnOnce(&mut Ui, &mut T),
+        acoes: impl FnOnce(&mut Ui, &mut T),
+        corpo: impl FnOnce(&mut Ui, &mut T),
+    ) {
+        let mut chave = Some(chave);
+        let mut desenhar_chave = |ui: &mut Ui, estado: &mut T| {
+            if let Some(c) = chave.take() {
+                c(ui, estado);
+            }
+        };
+        Self::cabecalho_com_abas(ui, estado, Some(&mut desenhar_chave), abas, acoes, corpo);
+    }
+
+    fn cabecalho_com_abas<T>(
+        ui: &mut Ui,
+        estado: &mut T,
+        mut chave: Option<DesenharChave<'_, T>>,
         abas: impl FnOnce(&mut Ui, &mut T),
         acoes: impl FnOnce(&mut Ui, &mut T),
         corpo: impl FnOnce(&mut Ui, &mut T),
@@ -85,7 +114,14 @@ impl LayoutTela {
             ui.allocate_ui_with_layout(
                 egui::vec2(largura, altura_linha),
                 egui::Layout::right_to_left(egui::Align::Center),
-                |ui| acoes(ui, &mut *estado),
+                |ui| {
+                    acoes(ui, &mut *estado);
+                    if let Some(c) = chave.as_mut() {
+                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                            c(ui, &mut *estado);
+                        });
+                    }
+                },
             );
             ui.allocate_ui_with_layout(
                 egui::vec2(largura, 0.0),
@@ -106,6 +142,10 @@ impl LayoutTela {
                         ui.add_space(Espaco::E24);
                         let filho =
                             ui.with_layout(egui::Layout::left_to_right(egui::Align::Max), |ui| {
+                                if let Some(c) = chave.as_mut() {
+                                    c(ui, &mut *estado);
+                                    ui.add_space(Espaco::E24);
+                                }
                                 abas(ui, &mut *estado);
                             });
                         base_abas = Some(filho.response.rect);
@@ -128,12 +168,7 @@ impl LayoutTela {
             );
         }
         ui.add_space(Espaco::E16);
-        ScrollArea::vertical()
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width().max(0.0));
-                corpo(ui, &mut *estado);
-            });
+        corpo_rolavel(ui, largura, |ui| corpo(ui, &mut *estado));
     }
 
     /// Tela mestre-detalhe responsiva.
@@ -192,6 +227,36 @@ impl LayoutTela {
                 });
         }
     }
+}
+
+/// Quanto a área de rolagem passa da largura do conteúdo, para dentro da margem direita da
+/// tela: é onde corre a barra de rolagem (flutuante, 4 px + respiro).
+/// A chave ("Contas: Da empresa · Pessoais") desenhada antes das abas.
+type DesenharChave<'a, T> = &'a mut dyn FnMut(&mut Ui, &mut T);
+
+const CALHA_DA_ROLAGEM: f32 = Espaco::E12;
+
+/// O corpo rolável: o conteúdo na largura medida antes do cabeçalho (a mesma do fio das abas e
+/// das ações) e a barra de rolagem na calha da margem direita — antes ela corria **por cima**
+/// da borda dos cartões e do botão da ponta, e um filho um pouco largo demais empurrava o corpo
+/// inteiro para dentro da margem.
+fn corpo_rolavel(ui: &mut Ui, largura: f32, corpo: impl FnOnce(&mut Ui)) {
+    let altura = ui.available_height().max(0.0);
+    let largura = largura.max(0.0);
+    ui.allocate_ui_with_layout(
+        egui::vec2(largura + CALHA_DA_ROLAGEM, altura),
+        egui::Layout::top_down(egui::Align::Min),
+        |ui| {
+            ui.set_max_width(largura + CALHA_DA_ROLAGEM);
+            ScrollArea::vertical()
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    ui.set_width(largura);
+                    ui.set_max_width(largura);
+                    corpo(ui);
+                });
+        },
+    );
 }
 
 /// `_titulo`: a sidebar já indica a seção ativa e a barra de título da janela mostra

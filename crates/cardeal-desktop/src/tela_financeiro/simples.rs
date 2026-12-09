@@ -102,10 +102,21 @@ fn texto_da_origem(o: OrigemDoRbt12) -> String {
         OrigemDoRbt12::DozeMeses => "os 12 meses anteriores".into(),
         OrigemDoRbt12::PrimeiroMes => "primeiro mês de atividade: o faturamento do mês × 12".into(),
         OrigemDoRbt12::Media { meses } => {
-            format!("início de atividade: a média dos {meses} mês(es) anteriores × 12")
+            format!(
+                "início de atividade: a média {} {} × 12",
+                cardeal_kernel::pl(meses, "do", "dos"),
+                cardeal_kernel::pl(
+                    meses,
+                    "1 mês anterior",
+                    &format!("{meses} meses anteriores")
+                )
+            )
         }
         OrigemDoRbt12::HistoricoCurto { meses } => {
-            format!("só {meses} mês(es) de histórico — veja o aviso")
+            format!(
+                "só {} de histórico — veja o aviso",
+                cardeal_kernel::contagem(meses, "mês", "meses")
+            )
         }
     }
 }

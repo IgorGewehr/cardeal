@@ -947,7 +947,8 @@ fn dialogo_ver(ctx: &egui::Context, motor: &Motor, sessao: &Sessao, estado: &mut
                     notificar(
                         ctx,
                         Notificacao::sucesso(format!(
-                            "Cotação decidida — pedido(s) {}",
+                            "Cotação decidida — {} {}",
+                            cardeal_kernel::pl(quem.len(), "pedido", "pedidos"),
                             quem.join(", ")
                         )),
                     );

@@ -585,15 +585,14 @@ pub fn mostrar(
         Modo::Empresa => "Financeiro",
         Modo::Pessoal => "Financeiro pessoal",
     };
-    LayoutTela::nova(titulo).mostrar_com_abas(
+    LayoutTela::nova(titulo).mostrar_com_chave_e_abas(
         ui,
         estado,
         // A chave empresa/pessoal abre o cabeçalho; no da empresa, os grupos de abas vêm ao
-        // lado, na mesma linha das ações.
+        // lado, na mesma linha das ações (ou embaixo, na janela estreita).
+        chave_modo,
         |ui, estado| {
-            chave_modo(ui, estado);
             if estado.modo == Modo::Empresa {
-                ui.add_space(Espaco::E24);
                 abas(ui, motor, sessao, estado, Nivel::Grupos);
             }
         },
@@ -606,7 +605,21 @@ pub fn mostrar(
                 pessoal::corpo(ui, motor, sessao, &mut estado.pessoal);
                 return;
             }
-            abas(ui, motor, sessao, estado, Nivel::Subabas);
+            if matches!(estado.aba, Aba::Receber | Aba::Pagar) {
+                // As contas: subabas e período numa linha só — eram duas faixas antes dos
+                // indicadores, e a 1280 a grade ficava com uma linha acima da dobra.
+                let mut mudou = false;
+                ui.horizontal(|ui| {
+                    abas(ui, motor, sessao, estado, Nivel::Subabas);
+                    mudou = contas::presets_de_periodo(ui, &mut estado.periodo);
+                });
+                if mudou {
+                    estado.carregar_parcelas_periodo(motor, sessao);
+                }
+                ui.add_space(Espaco::E12);
+            } else {
+                abas(ui, motor, sessao, estado, Nivel::Subabas);
+            }
 
             if let Some(erro) = &estado.erro {
                 ui.add(cardeal_ui::molecules::MensagemErro::nova(erro.clone()));

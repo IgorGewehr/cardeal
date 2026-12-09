@@ -33,8 +33,17 @@ pub(super) fn confirmacoes(
                     estado.carregar_produtos(motor, sessao);
                     let msg = if r.pecas_pendentes_de_estorno_manual > 0 {
                         format!(
-                            "OS excluída — {} peça(s) precisam de correção manual de estoque",
-                            r.pecas_pendentes_de_estorno_manual
+                            "OS excluída — {} {} de correção manual de estoque",
+                            cardeal_kernel::contagem(
+                                r.pecas_pendentes_de_estorno_manual,
+                                "peça",
+                                "peças"
+                            ),
+                            cardeal_kernel::pl(
+                                r.pecas_pendentes_de_estorno_manual,
+                                "precisa",
+                                "precisam"
+                            )
                         )
                     } else {
                         "OS excluída".to_owned()

@@ -360,6 +360,12 @@ impl Grade {
             || self.colunas.iter().map(|c| c.rotulo).collect(),
             str::to_owned,
         );
+        // Dentro de uma área que já rola (o corpo da tela), a grade não rola por conta própria:
+        // a rolagem dela ganhava só a altura que sobrava na janela — a 1280, duas linhas numa
+        // janelinha, e a roda do mouse rolava ora a grade, ora a página. Assim ela cresce com as
+        // linhas e a página rola; as que estão fora da vista continuam sem ser montadas (o
+        // `egui_extras` pula as linhas fora do recorte). Num diálogo sem rolagem, rola como antes.
+        let rola_por_conta = !dentro_de_rolagem(ui);
         ui.push_id(sal, |ui| {
             // Abaixo da largura mínima das colunas (todas no piso), a área rola em vez de
             // espremer — e nenhuma coluna some cortada pela moldura. Com `rolagem_horizontal`,
@@ -374,14 +380,36 @@ impl Grade {
                     .auto_shrink([false, true])
                     .show(ui, |ui| {
                         ui.set_min_width(largura);
-                        self.desenhar(ui, total_linhas, linha)
+                        self.desenhar(ui, total_linhas, linha, rola_por_conta)
                     })
                     .inner
             } else {
-                self.desenhar(ui, total_linhas, linha)
+                self.desenhar(ui, total_linhas, linha, rola_por_conta)
             }
         })
         .inner
+    }
+
+    /// Quantas linhas o corpo desenha: as do esqueleto enquanto carrega.
+    const fn linhas_a_desenhar(&self, total_linhas: usize) -> usize {
+        if self.carregando {
+            LINHAS_ESQUELETO
+        } else {
+            total_linhas
+        }
+    }
+
+    /// A altura de todas as linhas (as do esqueleto, carregando), com o vão entre elas.
+    ///
+    /// Na rolagem da página, a rolagem da grade ganha essa altura: nunca rola sozinha e o recorte
+    /// das linhas acompanha o da página. (Desligar a rolagem dela não serve: o `egui_extras`
+    /// recortava as linhas pela altura que sobrava na janela e, rolada a página, o resto da grade
+    /// ficava em branco.)
+    fn altura_do_corpo(&self, total_linhas: usize, vao: f32) -> f32 {
+        let n = self.linhas_a_desenhar(total_linhas);
+        #[allow(clippy::cast_precision_loss)]
+        let corpo = n as f32 * (self.altura_linha.pixels() + vao) + 1.0;
+        corpo
     }
 
     fn desenhar(
@@ -389,6 +417,7 @@ impl Grade {
         ui: &mut Ui,
         total_linhas: usize,
         mut linha: impl FnMut(usize, &mut LinhaGrade<'_, '_, '_>),
+        rola_por_conta: bool,
     ) -> RespostaGrade {
         let cores = ui.cores();
 
@@ -419,8 +448,9 @@ impl Grade {
                 pintar_faixa_do_cabecalho(ui, &cores);
                 // O realce de linha do `egui_extras` sai meio espaçamento para cada lado: sem o
                 // recorte, as linhas vazavam alguns pixels para fora da moldura.
-                let moldura = ui.max_rect().shrink(1.0);
-                ui.set_clip_rect(ui.clip_rect().intersect(moldura));
+                let corpo_inteiro = (!rola_por_conta)
+                    .then(|| self.altura_do_corpo(total_linhas, ui.spacing().item_spacing.y));
+                ui.set_clip_rect(ui.clip_rect().intersect(moldura(ui, corpo_inteiro)));
 
                 // `TableBuilder` usa `Id::new("__table_state")` como padrão — a MESMA
                 // memória persistida (posição da janela e tudo mais sobrevive entre
@@ -455,6 +485,11 @@ impl Grade {
                         egui::Sense::hover()
                     })
                     .cell_layout(egui::Layout::left_to_right(egui::Align::Center));
+
+                if let Some(corpo) = corpo_inteiro {
+                    // Nunca rola sozinha: ver `altura_do_corpo`.
+                    builder = builder.min_scrolled_height(corpo).max_scroll_height(corpo);
+                }
 
                 // `exact` liga o `clip` do `egui_extras`, que apagaria o fio entre as linhas: o
                 // recorte do conteúdo é o de `celula_livre`.
@@ -494,11 +529,7 @@ impl Grade {
                         }
                     })
                     .body(|corpo| {
-                        let n = if self.carregando {
-                            LINHAS_ESQUELETO
-                        } else {
-                            total_linhas
-                        };
+                        let n = self.linhas_a_desenhar(total_linhas);
                         corpo.rows(self.altura_linha.pixels(), n, |mut row| {
                             let indice = row.index();
                             if self.carregando {
@@ -666,6 +697,28 @@ fn celula_livre(ui: &mut Ui) -> Ui {
     let mut filho = ui.new_child(egui::UiBuilder::new().max_rect(celula).layout(*ui.layout()));
     filho.set_clip_rect(celula.intersect(ui.clip_rect()));
     filho
+}
+
+/// O recorte da grade: um pixel para dentro da borda; com `corpo` (a altura de todas as linhas,
+/// na rolagem da página), vai do cabeçalho até o fim da última linha.
+/// (Na rolagem da página, a altura de `max_rect` é a que sobrava na janela na hora do layout, e o
+/// recorte nela apagava as linhas de baixo depois de rolar.)
+fn moldura(ui: &Ui, corpo: Option<f32>) -> egui::Rect {
+    let moldura = ui.max_rect().shrink(1.0);
+    match corpo {
+        None => moldura,
+        Some(corpo) => egui::Rect::from_min_size(
+            moldura.min,
+            egui::vec2(moldura.width(), ALTURA_CABECALHO + corpo - 2.0),
+        ),
+    }
+}
+
+/// O `ui` está dentro de uma área de rolagem vertical (o corpo da tela, um diálogo que rola)?
+fn dentro_de_rolagem(ui: &Ui) -> bool {
+    ui.stack()
+        .iter()
+        .any(|s| s.kind() == Some(egui::UiKind::ScrollArea))
 }
 
 /// A largura pedida de uma coluna (a flexível, no mínimo dela).

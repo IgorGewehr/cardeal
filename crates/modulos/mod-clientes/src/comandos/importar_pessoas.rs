@@ -58,8 +58,8 @@ impl Comando for ImportarPessoas {
             return Err(Erro::novo(
                 CodigoErro::REGRA_VIOLADA,
                 format!(
-                    "a planilha tem {} linha(s) com erro (a primeira: linha {}: {}); nada foi importado",
-                    plano.erros.len(),
+                    "a planilha tem {} com erro (a primeira: linha {}: {}); nada foi importado",
+                    cardeal_kernel::contagem(plano.erros.len(), "linha", "linhas"),
                     e.linha,
                     e.mensagem
                 ),

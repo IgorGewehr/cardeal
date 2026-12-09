@@ -11,7 +11,12 @@ pub fn texto_do_aviso(defasados: usize) -> Option<String> {
     match defasados {
         0 => None,
         n => Some(format!(
-            "{n} preço(s) ficaram defasados com esta compra — veja Estoque › Preços"
+            "{} com esta compra — veja Estoque › Preços",
+            cardeal_kernel::pl(
+                n,
+                "1 preço ficou defasado",
+                &format!("{n} preços ficaram defasados")
+            )
         )),
     }
 }
@@ -51,7 +56,7 @@ mod testes {
         assert_eq!(texto_do_aviso(0), None);
         assert_eq!(
             texto_do_aviso(3).as_deref(),
-            Some("3 preço(s) ficaram defasados com esta compra — veja Estoque › Preços")
+            Some("3 preços ficaram defasados com esta compra — veja Estoque › Preços")
         );
     }
 

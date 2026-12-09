@@ -136,15 +136,27 @@ pub(super) fn confirmar(
 
 /// "3 produtos criados, 2 com estoque inicial, 4 grupos novos".
 fn resumo(r: &ProdutosImportados) -> String {
-    let mut partes = vec![format!("{} produto(s) criado(s)", r.criados)];
+    let mut partes = vec![cardeal_kernel::contagem(
+        r.criados,
+        "produto criado",
+        "produtos criados",
+    )];
     if r.com_estoque > 0 {
         partes.push(format!("{} com estoque inicial", r.com_estoque));
     }
     if r.grupos_criados > 0 {
-        partes.push(format!("{} grupo(s) novo(s)", r.grupos_criados));
+        partes.push(cardeal_kernel::contagem(
+            r.grupos_criados,
+            "grupo novo",
+            "grupos novos",
+        ));
     }
     if r.unidades_criadas > 0 {
-        partes.push(format!("{} unidade(s) nova(s)", r.unidades_criadas));
+        partes.push(cardeal_kernel::contagem(
+            r.unidades_criadas,
+            "unidade nova",
+            "unidades novas",
+        ));
     }
     partes.join(", ")
 }
@@ -236,13 +248,14 @@ fn corpo(
     let mut avisos = Vec::new();
     if p.grupos_novos > 0 {
         avisos.push(format!(
-            "{} grupo(s) novo(s) na estrutura mercadológica.",
-            p.grupos_novos
+            "{} na estrutura mercadológica.",
+            cardeal_kernel::contagem(p.grupos_novos, "grupo novo", "grupos novos")
         ));
     }
     if !p.unidades_novas.is_empty() {
         avisos.push(format!(
-            "Unidade(s) nova(s): {}.",
+            "{}: {}.",
+            cardeal_kernel::pl(p.unidades_novas.len(), "Unidade nova", "Unidades novas"),
             p.unidades_novas.join(", ")
         ));
     }

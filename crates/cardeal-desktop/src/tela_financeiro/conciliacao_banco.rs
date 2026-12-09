@@ -265,8 +265,10 @@ pub(super) fn importar_texto(
             notificar(
                 ctx,
                 Notificacao::sucesso(format!(
-                    "{} linha(s) importada(s); {} já existia(m)",
-                    r.importados, r.repetidos
+                    "{}; {} {}",
+                    cardeal_kernel::contagem(r.importados, "linha importada", "linhas importadas"),
+                    r.repetidos,
+                    cardeal_kernel::pl(r.repetidos, "já existia", "já existiam")
                 )),
             );
         }

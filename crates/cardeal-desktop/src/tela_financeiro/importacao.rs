@@ -76,13 +76,20 @@ pub(super) fn confirmar(
 fn resumo(r: &ContasImportadas) -> String {
     let mut partes = Vec::new();
     if r.a_receber > 0 {
-        partes.push(format!("{} conta(s) a receber", r.a_receber));
+        partes.push(format!(
+            "{} a receber",
+            cardeal_kernel::contagem(r.a_receber, "conta", "contas")
+        ));
     }
     if r.a_pagar > 0 {
         partes.push(format!("{} a pagar", r.a_pagar));
     }
     if r.pessoas_criadas > 0 {
-        partes.push(format!("{} cadastro(s) novo(s)", r.pessoas_criadas));
+        partes.push(cardeal_kernel::contagem(
+            r.pessoas_criadas,
+            "cadastro novo",
+            "cadastros novos",
+        ));
     }
     format!("Importado: {}", partes.join(", "))
 }
@@ -174,16 +181,23 @@ fn corpo(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, imp: &mut EstadoImpo
     let mut avisos = Vec::new();
     if p.vencidas > 0 {
         avisos.push(format!(
-            "{} conta(s) já vencida(s): entram em aberto, como atrasadas.",
-            p.vencidas
+            "{}: {} em aberto, como {}.",
+            cardeal_kernel::contagem(p.vencidas, "conta já vencida", "contas já vencidas"),
+            cardeal_kernel::pl(p.vencidas, "entra", "entram"),
+            cardeal_kernel::pl(p.vencidas, "atrasada", "atrasadas")
         ));
     }
     if !p.pessoas_novas.is_empty() {
         let mostrar: Vec<&str> = p.pessoas_novas.iter().take(8).map(String::as_str).collect();
         let resto = p.pessoas_novas.len().saturating_sub(mostrar.len());
         avisos.push(format!(
-            "{} pessoa(s) serão cadastradas (só com nome e documento): {}{}.",
-            p.pessoas_novas.len(),
+            "{} {} (só com nome e documento): {}{}.",
+            cardeal_kernel::contagem(p.pessoas_novas.len(), "pessoa", "pessoas"),
+            cardeal_kernel::pl(
+                p.pessoas_novas.len(),
+                "será cadastrada",
+                "serão cadastradas"
+            ),
             mostrar.join(", "),
             if resto > 0 {
                 format!(" e mais {resto}")

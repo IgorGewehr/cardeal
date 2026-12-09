@@ -389,11 +389,11 @@ fn arvore(ui: &mut egui::Ui, estado: &mut EstadoTelaEstoque) {
             nivel: n.nivel,
             rotulo: n.nome.clone(),
             apoio: Some(format!(
-                "{} · {} · {} da receita · {} produto(s) vendido(s)",
+                "{} · {} · {} da receita · {}",
                 n.codigo,
                 nome_do_nivel(n.nivel),
                 pct(Some(n.participacao)),
-                n.produtos
+                cardeal_kernel::contagem(n.produtos, "produto vendido", "produtos vendidos")
             )),
             tem_filhos: e.resultado.nos.iter().any(|f| f.pai == Some(n.id)),
         })

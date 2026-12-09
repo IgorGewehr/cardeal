@@ -60,43 +60,56 @@ pub(super) fn painel(ui: &mut egui::Ui, p: Pendencias) -> Option<IrPara> {
         .realce(Tom::Atencao)
         .titulo("Para resolver hoje")
         .mostrar(ui, |ui| {
-            let mut linha = |ui: &mut egui::Ui, n: usize, texto: &str, botao: &str, destino| {
-                if n == 0 {
-                    return;
-                }
-                ui.horizontal(|ui| {
-                    ui.add(Etiqueta::atencao(n.to_string()));
-                    ui.add(Rotulo::interface(texto));
-                    if ui.add(Botao::fantasma(botao).pequeno()).clicked() {
-                        ir = Some(destino);
+            let mut linha =
+                |ui: &mut egui::Ui, n: usize, (um, varios): (&str, &str), botao: &str, destino| {
+                    if n == 0 {
+                        return;
                     }
-                });
-            };
+                    ui.horizontal(|ui| {
+                        ui.add(Etiqueta::atencao(n.to_string()));
+                        ui.add(Rotulo::interface(cardeal_kernel::pl(n, um, varios)));
+                        if ui.add(Botao::fantasma(botao).pequeno()).clicked() {
+                            ir = Some(destino);
+                        }
+                    });
+                };
             linha(
                 ui,
                 p.notas_a_conferir,
-                "nota(s) de entrada a conferir e confirmar",
+                (
+                    "nota de entrada a conferir e confirmar",
+                    "notas de entrada a conferir e confirmar",
+                ),
                 "Ver notas",
                 IrPara::Notas,
             );
             linha(
                 ui,
                 p.pedidos_atrasados,
-                "pedido(s) com a entrega combinada vencida",
+                (
+                    "pedido com a entrega combinada vencida",
+                    "pedidos com a entrega combinada vencida",
+                ),
                 "Ver pedidos",
                 IrPara::Pedidos,
             );
             linha(
                 ui,
                 p.rascunhos,
-                "pedido(s) em rascunho, sem aprovar",
+                (
+                    "pedido em rascunho, sem aprovar",
+                    "pedidos em rascunho, sem aprovar",
+                ),
                 "Ver pedidos",
                 IrPara::Pedidos,
             );
             linha(
                 ui,
                 p.pecas_de_os,
-                "peça(s) de OS esperando compra",
+                (
+                    "peça de OS esperando compra",
+                    "peças de OS esperando compra",
+                ),
                 "Montar pedido",
                 IrPara::PedidoDeReposicao,
             );

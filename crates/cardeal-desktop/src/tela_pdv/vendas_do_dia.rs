@@ -307,11 +307,14 @@ pub(super) fn dialogo_vendas_do_dia(
     };
     let (vendido, estornadas) = dlg.totais();
     let descricao = format!(
-        "{} venda(s) · {} vendido{}",
-        dlg.vendas.len(),
+        "{} · {} vendido{}",
+        cardeal_kernel::contagem(dlg.vendas.len(), "venda", "vendas"),
         vendido.formatar_com_simbolo(),
         if estornadas > 0 {
-            format!(" · {estornadas} estornada(s)")
+            format!(
+                " · {}",
+                cardeal_kernel::contagem(estornadas, "estornada", "estornadas")
+            )
         } else {
             String::new()
         }

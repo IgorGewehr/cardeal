@@ -87,7 +87,8 @@ pub(super) fn aviso_na_visao(
     Painel::novo().realce(Tom::Atencao).mostrar(ui, |ui| {
         ui.horizontal(|ui| {
             ui.add(Rotulo::interface(format!(
-                "O contador deixou {n} apontamento(s) esperando a resposta da empresa"
+                "O contador deixou {} esperando a resposta da empresa",
+                cardeal_kernel::contagem(n, "apontamento", "apontamentos")
             )));
             ui.add_space(Espaco::E12);
             abrir = ui.add(Botao::secundario("Responder").pequeno()).clicked();
@@ -343,7 +344,11 @@ fn secao_de_para(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, e: &mut Esta
                 Ok(n) => {
                     notificar(
                         ui.ctx(),
-                        Notificacao::sucesso(format!("{n} conta(s) gravada(s)")),
+                        Notificacao::sucesso(cardeal_kernel::contagem(
+                            n,
+                            "conta gravada",
+                            "contas gravadas",
+                        )),
                     );
                     e.carregar(motor, sessao);
                 }

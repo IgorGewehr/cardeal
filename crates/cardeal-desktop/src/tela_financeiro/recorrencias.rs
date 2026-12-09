@@ -385,8 +385,12 @@ pub(super) fn dialogo_encerrar_recorrencia(
             estado.dlg = Dlg::Recorrencias;
             let msg = if e.contas_canceladas > 0 {
                 format!(
-                    "Recorrência encerrada; {} conta(s) futura(s) cancelada(s), {}",
-                    e.contas_canceladas,
+                    "Recorrência encerrada; {}, {}",
+                    cardeal_kernel::contagem(
+                        e.contas_canceladas,
+                        "conta futura cancelada",
+                        "contas futuras canceladas"
+                    ),
                     e.valor_cancelado.formatar_com_simbolo()
                 )
             } else {

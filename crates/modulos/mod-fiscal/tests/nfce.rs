@@ -886,7 +886,7 @@ fn o_xml_do_cancelamento_que_nao_veio_e_buscado_na_consulta() {
         .definir_consulta(&ca, cancelada(&ca, Some(evento(&ca, "135260000000011"))));
     m.sim.definir_consulta(&cb, cancelada(&cb, None));
     let r = m.transmitir();
-    assert!(r.contains("1 XML(s) recuperado(s) na SEFAZ"), "{r}");
+    assert!(r.contains("1 XML recuperado na SEFAZ"), "{r}");
     let mes = Data::hoje(Fuso::BRASILIA).competencia();
     let n: NotasDoMes = m.consultar("fiscal.notas_do_mes.v1", &NotasFiscaisDoMes { mes });
     assert_eq!(
@@ -913,7 +913,7 @@ fn o_xml_do_cancelamento_que_nao_veio_e_buscado_na_consulta() {
     assert_eq!(buscando, 1);
     assert_eq!(m.transmitir(), "nada na fila");
     m.tentar_ja();
-    assert!(m.transmitir().contains("1 XML(s) recuperado(s)"));
+    assert!(m.transmitir().contains("1 XML recuperado"));
     let n: NotasDoMes = m.consultar("fiscal.notas_do_mes.v1", &NotasFiscaisDoMes { mes });
     assert_eq!(n.faltas(), vec![]);
     assert_eq!(
@@ -992,7 +992,7 @@ fn cancela_a_autorizada_e_inutiliza_o_numero_da_rejeitada() {
     m.transmitir();
     cancelar(b.id, "Cliente desistiu da compra depois de pagar").unwrap();
     m.sim.programar(retorno(SituacaoRetorno::Rejeitado, "501"));
-    assert!(m.transmitir().contains("1 pedido(s) recusado(s)"));
+    assert!(m.transmitir().contains("1 pedido recusado"));
     let d = m.documento(b.id).resumo;
     assert_eq!((d.estado, d.pedido), (EstadoDocumento::Autorizada, None));
     assert!(d.motivo.unwrap().contains("prazo de cancelamento"));
@@ -1145,7 +1145,7 @@ fn venda_estornada_anula_a_nfce_conforme_o_estado() {
     m.transmitir();
     estornar(f);
     m.sim.programar(retorno(SituacaoRetorno::Rejeitado, "501"));
-    assert!(m.transmitir().contains("1 pedido(s) recusado(s)"));
+    assert!(m.transmitir().contains("1 pedido recusado"));
     let d = m.documento(doc_f.id).resumo;
     assert_eq!(d.estado, EstadoDocumento::Autorizada);
     assert!(d.anulacao_pendente());
@@ -1182,7 +1182,7 @@ fn sefaz_fora_a_nota_sai_em_contingencia_e_e_transmitida_quando_ela_volta() {
     assert_eq!(d.resumo.numero, doc.numero, "o mesmo número");
     let resumo: ResumoFiscal = m.consultar("fiscal.resumo_da_fila.v1", &ResumoDaFilaFiscal);
     assert_eq!(resumo.em_contingencia, 1);
-    assert!(resumo.frase().starts_with("1 nota(s) em contingência"));
+    assert!(resumo.frase().starts_with("1 nota em contingência"));
 
     // A venda é desfeita enquanto isso: a nota já está com o consumidor — transmite e cancela.
     let _: mod_pdv::VendaFoiEstornada = m
@@ -2057,9 +2057,7 @@ fn a_nfe_autorizada_recebe_cartas_de_correcao_pela_fila() {
         .contains("esperando a SEFAZ"));
     let resumo: ResumoFiscal = m.consultar("fiscal.resumo_da_fila.v1", &ResumoDaFilaFiscal);
     assert_eq!(resumo.cartas_pendentes, 1);
-    assert!(m
-        .transmitir()
-        .contains("1 carta(s) de correção registrada(s)"));
+    assert!(m.transmitir().contains("1 carta de correção registrada"));
     let registrada = &cartas()[0];
     assert_eq!(registrada.estado, EstadoCarta::Registrada);
     assert!(registrada.protocolo.is_some() && registrada.registrada_em.is_some());
@@ -2072,7 +2070,7 @@ fn a_nfe_autorizada_recebe_cartas_de_correcao_pela_fila() {
             .sequencia,
         2
     );
-    assert!(m.transmitir().contains("1 recusada(s)"));
+    assert!(m.transmitir().contains("1 recusada"));
     assert_eq!(cartas()[0].estado, EstadoCarta::Recusada);
     assert!(cartas()[0].motivo.is_some());
     assert_eq!(
