@@ -229,8 +229,16 @@ impl<'a> AgendaCalendario<'a> {
 
         // ── Linhas de hora + meia-hora ────────────────────────────────────
         let y_de_hora = |h: f32| corpo_topo + (h - self.hora_de as f32) * altura_hora;
+        // A hora do "agora" sai na coluna das horas: o rótulo da hora cheia que ela cobriria
+        // ("10:52" em cima de "11:00") fica de fora.
+        let y_agora = dias.contains(&hoje).then(|| {
+            let h = agora.hora(Fuso::BRASILIA);
+            y_de_hora(h.hora() as f32 + h.minuto() as f32 / 60.0)
+        });
+        let folga_rotulo = Papel::RotuloCampo.font_id().size;
         for h in self.hora_de..self.hora_ate {
             let y = y_de_hora(h as f32);
+            let coberto = y_agora.is_some_and(|ya| (ya - y).abs() < folga_rotulo);
             p.hline(
                 grade_esq..=(rect.right() - 1.0),
                 y,
@@ -241,13 +249,15 @@ impl<'a> AgendaCalendario<'a> {
                 y + altura_hora / 2.0,
                 egui::Stroke::new(1.0_f32, linha_meia),
             );
-            p.text(
-                egui::pos2(grade_esq - 10.0, y),
-                egui::Align2::RIGHT_CENTER,
-                format!("{h:02}:00"),
-                Papel::RotuloCampo.font_id(),
-                cores.texto_fraco,
-            );
+            if !coberto {
+                p.text(
+                    egui::pos2(grade_esq - 10.0, y),
+                    egui::Align2::RIGHT_CENTER,
+                    format!("{h:02}:00"),
+                    Papel::RotuloCampo.font_id(),
+                    cores.texto_fraco,
+                );
+            }
         }
 
         // ── Divisórias verticais de coluna ────────────────────────────────

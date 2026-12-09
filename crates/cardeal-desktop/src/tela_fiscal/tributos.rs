@@ -231,7 +231,8 @@ pub fn secao(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, f: &mut FormTrib
         ui.add(Rotulo::sobrelinha("Alíquotas padrão (NCM fora da tabela)"));
         ui.add_space(Espaco::E4);
         let [e_nac, e_imp, e_est, e_mun] = erros;
-        ui.columns(4, |c| {
+        // Duas por linha: quatro lado a lado cortavam os rótulos a 1280.
+        ui.columns(2, |c| {
             c[0].add(
                 Campo::novo("Federal, nacional (%)", &mut f.nacional)
                     .marcador("ex.: 4,5")
@@ -242,12 +243,14 @@ pub fn secao(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, f: &mut FormTrib
                     .marcador("igual ao nacional")
                     .erro(e_imp),
             );
-            c[2].add(
+        });
+        ui.columns(2, |c| {
+            c[0].add(
                 Campo::novo("Estadual (%)", &mut f.estadual)
                     .marcador("0")
                     .erro(e_est),
             );
-            c[3].add(
+            c[1].add(
                 Campo::novo("Municipal (%)", &mut f.municipal)
                     .marcador("0")
                     .erro(e_mun),
