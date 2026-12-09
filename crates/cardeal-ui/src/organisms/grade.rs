@@ -450,6 +450,7 @@ impl Grade {
                 // recorte, as linhas vazavam alguns pixels para fora da moldura.
                 let corpo_inteiro = (!rola_por_conta)
                     .then(|| self.altura_do_corpo(total_linhas, ui.spacing().item_spacing.y));
+                let recorte_da_moldura = ui.clip_rect().intersect(moldura(ui, None));
                 ui.set_clip_rect(ui.clip_rect().intersect(moldura(ui, corpo_inteiro)));
 
                 // `TableBuilder` usa `Id::new("__table_state")` como padrão — a MESMA
@@ -555,6 +556,10 @@ impl Grade {
                     });
 
                 if total_linhas == 0 && !self.carregando {
+                    // A mensagem fica abaixo da última linha, e na rolagem da página o recorte
+                    // das linhas termina nela: sem linha nenhuma, a mensagem era recortada e a
+                    // grade vazia aparecia em branco.
+                    ui.set_clip_rect(recorte_da_moldura);
                     mensagem_vazia(ui, &cores, &self.vazio);
                 }
 
@@ -923,5 +928,40 @@ mod testes {
         let apertado = distribuir(&colunas, 414.0);
         assert!((soma(&apertado) - 414.0).abs() < 0.01, "{apertado:?}");
         assert!(apertado[1] < 240.0);
+    }
+
+    #[test]
+    fn grade_vazia_na_rolagem_da_pagina_mostra_a_mensagem() {
+        let ctx = egui::Context::default();
+        crate::tokens::instalar_fontes(&ctx);
+        let mut visivel = false;
+        for _ in 0..2 {
+            let entrada = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(900.0, 600.0),
+                )),
+                ..Default::default()
+            };
+            let saida = ctx.run(entrada, |ctx| {
+                crate::tokens::instalar_estilo(ctx, crate::tokens::Tema::default());
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    egui::ScrollArea::vertical().show(ui, |ui| {
+                        let _ = Grade::nova(vec![ColunaGrade::nova("Nome")])
+                            .vazio("Nada por aqui.")
+                            .mostrar(ui, 0, |_, _| {});
+                    });
+                });
+            });
+            // O texto tem que estar dentro do recorte com que foi desenhado.
+            visivel = saida.shapes.iter().any(|c| match &c.shape {
+                egui::Shape::Text(t) => {
+                    t.galley.text() == "Nada por aqui."
+                        && c.clip_rect.intersects(t.visual_bounding_rect())
+                }
+                _ => false,
+            });
+        }
+        assert!(visivel, "a mensagem da grade vazia saiu recortada");
     }
 }
