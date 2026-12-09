@@ -119,14 +119,6 @@ pub(super) fn painel_fluxo(
         |c| format!("Extrato de {c}"),
     )));
     ui.add_space(Espaco::E8);
-    let colunas = vec![
-        ColunaGrade::nova("Data").largura(96.0),
-        ColunaGrade::nova("Lançamento"),
-        ColunaGrade::nova("Origem").largura(170.0),
-        ColunaGrade::nova("Conta").largura(140.0),
-        ColunaGrade::nova("Valor").largura(130.0).numero(),
-        ColunaGrade::nova("Acumulado").largura(130.0).numero(),
-    ];
     let mut acc = Dinheiro::ZERO;
     let linhas: Vec<(String, String, String, String, Dinheiro, Dinheiro)> = movimentos
         .iter()
@@ -149,6 +141,20 @@ pub(super) fn painel_fluxo(
             )
         })
         .collect();
+    // Origem só se algum movimento tem uma: sem nenhuma, era uma coluna inteira de "—".
+    let com_origem = linhas.iter().any(|l| l.2 != "—");
+    let mut colunas = vec![
+        ColunaGrade::nova("Data").largura(96.0),
+        ColunaGrade::nova("Lançamento"),
+    ];
+    if com_origem {
+        colunas.push(ColunaGrade::nova("Origem").largura(170.0));
+    }
+    colunas.extend([
+        ColunaGrade::nova("Conta").largura(140.0),
+        ColunaGrade::nova("Valor").largura(130.0).numero(),
+        ColunaGrade::nova("Acumulado").largura(130.0).numero(),
+    ]);
     Grade::nova(colunas).mostrar(ui, linhas.len(), |i, row| {
         let (data, nome, origem, conta, valor, acumulado) = &linhas[i];
         row.col(|ui| {
@@ -157,9 +163,11 @@ pub(super) fn painel_fluxo(
         row.col(|ui| {
             ui.add(Rotulo::interface(nome.clone()));
         });
-        row.col(|ui| {
-            ui.add(Rotulo::campo(origem.clone()));
-        });
+        if com_origem {
+            row.col(|ui| {
+                ui.add(Rotulo::campo(origem.clone()));
+            });
+        }
         row.col(|ui| {
             ui.add(Rotulo::campo(conta.clone()));
         });

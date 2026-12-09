@@ -203,15 +203,21 @@ pub(super) fn lista(
     let selecionando = estado.selecao.is_some();
     // Com a coluna da caixa de seleção na frente, os índices de coluna andam uma casa.
     let desloc = usize::from(selecionando);
-    // A grade cabe na tela sem rolar para o lado: só as colunas que dizem algo. Categoria
-    // só aparece se alguma parcela da lista tem uma; "Parc." só se há parcelamento; o que já
+    // A grade cabe na tela sem rolar para o lado: só as colunas que dizem algo. Cliente/
+    // Favorecido e Categoria só aparecem se alguma parcela da lista tem um (conta de luz e
+    // DAS costumam ser lançados sem favorecido: era uma coluna inteira de "—"); "Parc." só
+    // se há parcelamento; o que já
     // entrou fica implícito no estado ("Parcial"/"Recebida") e na coluna "Em aberto". A
     // origem e a descrição dividem uma coluna (a descrição automática repetia a origem).
     // Os números das colunas lógicas são os de `ordenar_parcelas`.
     let filtradas = || indices.iter().map(|&i| &estado.parcelas[i]);
+    let com_contraparte = filtradas().any(|p| p.contraparte.is_some());
     let com_categoria = filtradas().any(|p| p.categoria.is_some());
     let com_parcelas = filtradas().any(|p| p.numero > 1);
-    let mut logicas: Vec<usize> = vec![0];
+    let mut logicas: Vec<usize> = Vec::new();
+    if com_contraparte {
+        logicas.push(0);
+    }
     if com_categoria {
         logicas.push(1);
     }

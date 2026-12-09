@@ -165,18 +165,6 @@ pub(super) fn painel(
         return;
     }
 
-    let mut colunas = vec![
-        ColunaGrade::nova("Favorecido").largura(180.0),
-        ColunaGrade::nova("Referente a"),
-        ColunaGrade::nova("Vencimento").largura(110.0),
-        ColunaGrade::nova("Valor").largura(130.0).numero(),
-        ColunaGrade::nova("Situação").largura(200.0),
-    ];
-    if aprova {
-        colunas.push(ColunaGrade::nova("").largura(190.0));
-    }
-    let hoje = Data::hoje(Fuso::BRASILIA);
-    let mut decisao: Option<(Id, bool, String)> = None;
     let nomes: Vec<String> = estado
         .aprovacoes
         .painel
@@ -184,15 +172,34 @@ pub(super) fn painel(
         .iter()
         .map(|i| estado.nome_contraparte(&Some(i.contraparte)))
         .collect();
+    // Favorecido só se alguma conta tem um: sem nenhum, era uma coluna inteira de "—".
+    let com_favorecido = nomes.iter().any(|n| n != "—");
+    let mut colunas = Vec::with_capacity(6);
+    if com_favorecido {
+        colunas.push(ColunaGrade::nova("Favorecido").largura(180.0));
+    }
+    colunas.extend([
+        ColunaGrade::nova("Referente a"),
+        ColunaGrade::nova("Vencimento").largura(110.0),
+        ColunaGrade::nova("Valor").largura(130.0).numero(),
+        ColunaGrade::nova("Situação").largura(200.0),
+    ]);
+    if aprova {
+        colunas.push(ColunaGrade::nova("").largura(190.0));
+    }
+    let hoje = Data::hoje(Fuso::BRASILIA);
+    let mut decisao: Option<(Id, bool, String)> = None;
     let itens = &estado.aprovacoes.painel.itens;
     Grade::nova(colunas)
         .id_salt("financeiro-aprovacoes")
         .com_acoes()
         .mostrar(ui, itens.len(), |i, row| {
             let it = &itens[i];
-            row.col(|ui| {
-                ui.add(Rotulo::interface(nomes[i].clone()));
-            });
+            if com_favorecido {
+                row.col(|ui| {
+                    ui.add(Rotulo::interface(nomes[i].clone()));
+                });
+            }
             row.col(|ui| {
                 ui.add(Rotulo::campo(if it.descricao.is_empty() {
                     "—".to_owned()
