@@ -46,6 +46,8 @@ decidido por regras.
 - Configurações › Fiscal › Operações e regras: lista, edição (gera versão), encerrar, simular.
 - A transferência usa `com_st = false` até a fase do ICMS trazer a ST por item.
 - O markup (ADR-0022) passa a ler o motor quando os impostos migrarem para ele.
+- Confirmado pelo usuário (2026-12-09): o **Gerente** (papel com tudo) edita as regras fiscais; o
+  CFOP de fora do estado no cadastro do produto é **respeitado** (5405 + 6102 sai 6102, não 6404).
 
 ## Quando revisitar
 
