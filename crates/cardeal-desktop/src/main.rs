@@ -525,6 +525,8 @@ impl EstadoAutenticado {
             return;
         }
         if cena == "notas" {
+            // As devoluções de compra semeiam uma NF-e rejeitada: a lista tem o que mostrar.
+            self.compras.preparar_demo_devolucoes(motor, s, "");
             self.area = Area::Fiscal;
             self.notas.carregar(motor, s);
             return;

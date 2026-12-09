@@ -6,9 +6,9 @@ use cardeal_cliente::{Motor, Sessao};
 use cardeal_kernel::{Fuso, Id, Instante};
 use cardeal_modkit::Icone;
 use cardeal_ui::atoms::{Botao, Etiqueta, Rotulo, Tom, ValorDinheiro};
-use cardeal_ui::molecules::{dado, Abas, Campo, CartaoKpi, EstadoVazio};
+use cardeal_ui::molecules::{dado, Abas, BarraFiltros, Campo, CartaoKpi, EstadoVazio};
 use cardeal_ui::organisms::{
-    notificar, ColunaGrade, FaixaKpi, Grade, LayoutTela, Notificacao, Painel,
+    notificar, ColunaGrade, Direcao, FaixaKpi, Grade, LayoutTela, Notificacao, Ordenacao, Painel,
 };
 use cardeal_ui::tokens::{Espaco, TemaUi};
 use eframe::egui;
@@ -58,6 +58,10 @@ pub struct EstadoNotas {
     pub documentos: Vec<DocumentoResumo>,
     pub resumo: Option<ResumoFiscal>,
     pub filtro: Filtro,
+    /// O que se digitou na busca (número, chave, valor ou o motivo da SEFAZ).
+    pub busca: String,
+    /// A coluna e a direção em que a lista está ordenada (clique no cabeçalho).
+    pub ordenacao: Ordenacao,
     pub detalhe: Option<DetalheDocumento>,
     pub erro: Option<String>,
     /// A geração da transmissão em segundo plano que esta lista já mostra.
@@ -278,8 +282,11 @@ impl EstadoNotas {
     }
 
     fn visiveis(&self) -> Vec<&DocumentoResumo> {
-        self.documentos
+        let busca = termo_de_busca(&self.busca);
+        let mut lista: Vec<&DocumentoResumo> = self
+            .documentos
             .iter()
+            .filter(|d| busca.is_empty() || texto_de_busca(d).contains(&busca))
             .filter(|d| match self.filtro {
                 Filtro::Atencao => matches!(
                     d.estado,
@@ -291,8 +298,55 @@ impl EstadoNotas {
                 Filtro::Autorizadas => d.estado == EstadoDocumento::Autorizada,
                 Filtro::Todas => true,
             })
-            .collect()
+            .collect();
+        // Ordena a cada quadro, e não a lista guardada: a fila recarrega os documentos a cada
+        // transmissão e desfaria a ordem escolhida.
+        if let Some((coluna, direcao)) = self.ordenacao.atual() {
+            ordenar_notas(&mut lista, coluna, direcao);
+        }
+        lista
     }
+}
+
+/// A busca como se compara: sem acento, em minúsculas e sem espaços nas pontas.
+fn termo_de_busca(busca: &str) -> String {
+    cardeal_kernel::texto::sem_acentos(busca.trim()).to_lowercase()
+}
+
+/// Onde a busca procura numa nota: modelo, série e número ("NFC-e 1-23"), a chave, o total
+/// ("R$ 12,50") e o motivo da SEFAZ.
+fn texto_de_busca(d: &DocumentoResumo) -> String {
+    termo_de_busca(&format!(
+        "{} {}-{} {} {} {}",
+        nome_do_modelo(d.modelo),
+        d.serie,
+        d.numero,
+        d.chave.as_deref().unwrap_or_default(),
+        d.total,
+        d.motivo.as_deref().unwrap_or_default(),
+    ))
+}
+
+/// Ordena as notas pela coluna clicada no cabeçalho (Nº, Data, Total, Situação). As outras
+/// colunas (o detalhe, as ações) não mudam a ordem.
+fn ordenar_notas(lista: &mut [&DocumentoResumo], coluna: usize, direcao: Direcao) {
+    lista.sort_by(|a, b| {
+        let ordem = match coluna {
+            0 => (nome_do_modelo(a.modelo), a.serie, a.numero).cmp(&(
+                nome_do_modelo(b.modelo),
+                b.serie,
+                b.numero,
+            )),
+            1 => a.criado_em.cmp(&b.criado_em),
+            2 => a.total.cmp(&b.total),
+            3 => a.estado.rotulo().cmp(b.estado.rotulo()),
+            _ => std::cmp::Ordering::Equal,
+        };
+        match direcao {
+            Direcao::Ascendente => ordem,
+            Direcao::Descendente => ordem.reverse(),
+        }
+    });
 }
 
 /// Reenvia uma nota rejeitada e dispara a transmissão.
@@ -430,6 +484,19 @@ fn corpo(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut EstadoN
     }
     FaixaKpi::nova(cartoes).mostrar(ui);
     ui.add_space(Espaco::E12);
+    let pode = sessao.concede("fiscal.emitir") && !fiscal_fundo::rodando();
+    let mut transmitir = false;
+    BarraFiltros::nova(&mut estado.busca)
+        .marcador("Buscar por número, chave ou valor")
+        .acao(|ui| {
+            transmitir = ui
+                .add_enabled(pode, Botao::secundario("Transmitir agora").pequeno())
+                .clicked();
+        })
+        .mostrar(ui);
+    if transmitir && fiscal_fundo::disparar(ui.ctx(), motor, sessao) {
+        notificar(ui.ctx(), Notificacao::info("Transmitindo a fila…"));
+    }
     ui.horizontal(|ui| {
         if let Some(f) = Abas::nova(&[
             (Filtro::Atencao, "Precisam de atenção"),
@@ -442,17 +509,8 @@ fn corpo(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut EstadoN
         {
             estado.filtro = f;
         }
-        ui.add_space(Espaco::E12);
-        let pode = sessao.concede("fiscal.emitir") && !fiscal_fundo::rodando();
-        if ui
-            .add_enabled(pode, Botao::secundario("Transmitir agora").pequeno())
-            .clicked()
-            && fiscal_fundo::disparar(ui.ctx(), motor, sessao)
-        {
-            notificar(ui.ctx(), Notificacao::info("Transmitindo a fila…"));
-        }
         if let Some(Err(m)) = fiscal_fundo::ultimo_resultado() {
-            ui.add_space(Espaco::E8);
+            ui.add_space(Espaco::E12);
             ui.add(Rotulo::apoio(format!("Última tentativa: {m}")).cor(ui.cores().negativo));
         }
     });
@@ -466,19 +524,25 @@ fn grade(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut EstadoN
     let pode_reenviar = sessao.concede("fiscal.emitir");
     let mut reenviar_id = None;
     let mut ver_id = None;
-    Grade::nova(vec![
+    let resposta = Grade::nova(vec![
         ColunaGrade::nova("Nº").largura(80.0),
         ColunaGrade::nova("Data").largura(110.0),
         ColunaGrade::nova("Total").largura(110.0).numero(),
-        ColunaGrade::nova("Situação").largura(120.0),
+        // Cabe a situação e a etiqueta "teste" ao lado ("Rejeitada teste" cortava em 120).
+        ColunaGrade::nova("Situação").largura(170.0),
         ColunaGrade::nova("Detalhe"),
         ColunaGrade::nova("").largura(180.0),
     ])
     .com_acoes()
     .id_salt("notas-fiscais")
-    .vazio(match estado.filtro {
-        Filtro::Atencao => "Nenhuma nota precisa de atenção.",
-        _ => "Nenhuma nota neste recorte.",
+    .ordenacao(estado.ordenacao.atual())
+    .vazio(if estado.busca.trim().is_empty() {
+        match estado.filtro {
+            Filtro::Atencao => "Nenhuma nota precisa de atenção.",
+            _ => "Nenhuma nota neste recorte.",
+        }
+    } else {
+        "Nenhuma nota para essa busca."
     })
     .mostrar(ui, linhas.len(), |i, row| {
         let d = &linhas[i];
@@ -513,7 +577,10 @@ fn grade(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut EstadoN
             });
         });
         row.col(|ui| {
-            ui.add(Rotulo::campo(texto_da_linha(d)).quebravel());
+            // Numa linha, terminando em "…": o motivo da SEFAZ quebrava em três linhas numa linha
+            // de altura fixa e o fim era cortado. Inteiro sob o ponteiro e em "Detalhes".
+            let texto = texto_da_linha(d);
+            let _ = ui.add(Rotulo::campo(texto.clone())).on_hover_text(texto);
         });
         row.col(|ui| {
             ui.horizontal(|ui| {
@@ -529,6 +596,8 @@ fn grade(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut EstadoN
             });
         });
     });
+    // A ordem vale a partir do próximo quadro: `visiveis` ordena com ela.
+    let _ = estado.ordenacao.clicar(&resposta);
     if let Some(id) = reenviar_id {
         match reenviar(ui.ctx(), motor, sessao, estado, id) {
             Ok(d) if d.estado == EstadoDocumento::Pendente => {
@@ -909,6 +978,55 @@ mod testes {
             substitui: None,
             substituida_por: None,
         }
+    }
+
+    #[test]
+    fn busca_acha_por_numero_valor_e_motivo_sem_acento() {
+        let mut estado = EstadoNotas {
+            filtro: Filtro::Todas,
+            documentos: vec![
+                documento(EstadoDocumento::Autorizada, 23),
+                documento(EstadoDocumento::Rejeitada, 24),
+            ],
+            ..EstadoNotas::default()
+        };
+        let numeros = |e: &EstadoNotas| e.visiveis().iter().map(|d| d.numero).collect::<Vec<_>>();
+        estado.busca = "1-23".into();
+        assert_eq!(numeros(&estado), [23]);
+        estado.busca = "50,00".into();
+        assert_eq!(numeros(&estado), [23, 24]);
+        // "NCM" do motivo da rejeitada, digitado sem acento e em minúsculas.
+        estado.busca = "  produto esta sem ncm ".into();
+        assert_eq!(numeros(&estado), [24]);
+        estado.busca = "4444".into();
+        assert_eq!(numeros(&estado), [23], "pela chave da autorizada");
+    }
+
+    #[test]
+    fn ordena_pelo_cabecalho_e_a_ordem_sobrevive_a_recarga() {
+        let mut estado = EstadoNotas {
+            filtro: Filtro::Todas,
+            documentos: vec![
+                documento(EstadoDocumento::Autorizada, 7),
+                documento(EstadoDocumento::Autorizada, 30),
+                documento(EstadoDocumento::Autorizada, 12),
+            ],
+            ..EstadoNotas::default()
+        };
+        let clique = cardeal_ui::organisms::RespostaGrade {
+            linha_clicada: None,
+            coluna_clicada: Some(0),
+        };
+        let numeros = |e: &EstadoNotas| e.visiveis().iter().map(|d| d.numero).collect::<Vec<_>>();
+        let _ = estado.ordenacao.clicar(&clique);
+        let crescente = numeros(&estado);
+        let _ = estado.ordenacao.clicar(&clique);
+        let decrescente = numeros(&estado);
+        assert_eq!(crescente, [7, 12, 30]);
+        assert_eq!(decrescente, [30, 12, 7]);
+        // A fila recarrega a lista na ordem dela; a tela continua mostrando a escolhida.
+        estado.documentos.reverse();
+        assert_eq!(numeros(&estado), [30, 12, 7]);
     }
 
     fn desenhar(motor: &Motor, sessao: &Sessao, estado: &mut EstadoNotas) {
