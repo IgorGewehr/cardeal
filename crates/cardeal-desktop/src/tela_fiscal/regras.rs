@@ -474,14 +474,17 @@ fn operacoes(
         // Umas sete linhas à vista; a lista inteira rola dentro da grade.
         ui.allocate_ui(egui::vec2(ui.available_width(), 380.0), |ui| {
             let mut colunas = vec![
-                ColunaGrade::nova("Código").largura(70.0),
+                // Larguras para a grade caber, sem rolar de lado, ao lado dos passos numa tela
+                // de 1280: CFOP cabe "5102 · 6102"; Situação, "Desativada"; Código, o rótulo.
+                ColunaGrade::nova("Código").largura(80.0),
                 ColunaGrade::nova("Operação"),
-                ColunaGrade::nova("CFOP").largura(150.0),
+                ColunaGrade::nova("CFOP").largura(120.0),
                 ColunaGrade::nova("Tipo").largura(90.0),
-                ColunaGrade::nova("Situação").largura(100.0),
+                ColunaGrade::nova("Situação").largura(120.0),
             ];
             if pode {
-                colunas.push(ColunaGrade::nova("").largura(AcoesRegistro::LARGURA_COLUNA));
+                colunas
+                    .push(ColunaGrade::nova("").largura(AcoesRegistro::LARGURA_COLUNA_SO_EDITAR));
             }
             let ops = &estado.operacoes;
             let cfops_das_ops: Vec<String> = ops

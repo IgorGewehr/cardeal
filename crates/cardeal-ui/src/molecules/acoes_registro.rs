@@ -40,6 +40,10 @@ impl AcoesRegistro {
     /// notebook (1280 px lógicos) o "Excluir" saía cortado na borda da grade.
     pub const LARGURA_COLUNA: f32 = 150.0;
 
+    /// A largura da coluna quando a linha só tem "Editar" (`.excluir(false)`): os 150 de duas
+    /// ações sobravam e empurravam a grade estreita (operações fiscais, a 1280) para a rolagem.
+    pub const LARGURA_COLUNA_SO_EDITAR: f32 = 90.0;
+
     /// Editar e Excluir.
     pub const fn novo() -> Self {
         Self {

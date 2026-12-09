@@ -393,7 +393,9 @@ pub fn mostrar(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut E
     let atual = estado.secao.unwrap_or_else(|| primeira_pendente(estado));
     ui.horizontal_top(|ui| {
         ui.vertical(|ui| {
-            ui.set_width(360.0);
+            // 360 com folga; numa tela de 1280 cede até 300 para o passo à direita (a grade de
+            // operações rolava de lado com 360 aqui).
+            ui.set_width((ui.available_width() * 0.32).clamp(300.0, 360.0));
             for secao in SecaoFiscal::TODAS {
                 let (tom, texto) = estado_da_secao(estado, secao);
                 let clicou = ItemDeLista::novo(secao.titulo())
