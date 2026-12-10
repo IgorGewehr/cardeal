@@ -303,6 +303,7 @@ impl EstadoTelaFinanceiro {
             .map(|(cat, valor)| cardeal_ui::organisms::ItemBarraHorizontal {
                 rotulo: self.nome_categoria(cat),
                 valor,
+                tom: None,
             })
             .collect();
         // Desempate pelo nome: o `HashMap` sai em ordem aleatória a cada quadro, e duas

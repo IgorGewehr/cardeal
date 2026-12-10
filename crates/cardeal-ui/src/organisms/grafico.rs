@@ -14,7 +14,7 @@
 use cardeal_kernel::Dinheiro;
 use egui::{Color32, Rect, Sense, Ui};
 
-use crate::atoms::{Rotulo, ValorDinheiro};
+use crate::atoms::{Rotulo, Tom, ValorDinheiro};
 use crate::tokens::{suave, Papel, Raio, TemaUi};
 
 /// Uma série de valores — uma barra por categoria do eixo X.
@@ -302,6 +302,22 @@ pub struct ItemBarraHorizontal {
     pub rotulo: String,
     /// O valor — negativo pinta a barra na cor negativa do tema.
     pub valor: f64,
+    /// O tom da barra. `None`: pelo sinal (verde ▲ entra, vermelho ▼ sai). Com tom, o valor sai
+    /// na cor do texto e sem seta — para magnitudes, em que "subiu/desceu" não quer dizer nada
+    /// (ex.: o dinheiro por tempo de atraso, que esquenta de cor conforme envelhece).
+    pub tom: Option<Tom>,
+}
+
+/// O texto do valor de uma linha, como o `ValorDinheiro` o escreve (com ou sem a seta).
+fn texto_do_valor(item: &ItemBarraHorizontal) -> (Dinheiro, String) {
+    #[allow(clippy::cast_possible_truncation)]
+    let valor = Dinheiro::centavos((item.valor * 100.0).round() as i64);
+    let seta = match (item.tom, valor.sinal()) {
+        (None, cardeal_kernel::Sinal::Positivo) => "\u{25B2} ",
+        (None, cardeal_kernel::Sinal::Negativo) => "\u{25BC} ",
+        _ => "",
+    };
+    (valor, format!("{seta}{}", valor.formatar_com_simbolo()))
 }
 
 /// Barras horizontais rankeadas — a forma certa para comparar magnitude entre poucas
@@ -340,21 +356,49 @@ impl<'a> GraficoBarrasHorizontais<'a> {
             .fold(0.0_f64, f64::max)
             .max(1.0);
 
-        let largura_rotulo = 132.0_f32;
-        let largura_valor = 96.0_f32;
+        // A coluna do rótulo é a do maior rótulo (até 30% da largura; passou disso, quebra a
+        // linha), e toda barra começa nela. Antes, cada barra começava onde o seu rótulo
+        // acabava e "Mais de 90 dias" empurrava a sua para a direita.
+        let largura_rotulo = self
+            .itens
+            .iter()
+            .map(|i| {
+                ui.painter()
+                    .layout_no_wrap(i.rotulo.clone(), Papel::Interface.font_id(), cores.texto)
+                    .size()
+                    .x
+            })
+            .fold(0.0_f32, f32::max)
+            .min(ui.available_width() * 0.3);
+        // A coluna do valor cabe o maior valor: com 96 px fixos, "▲ R$ 92.125,00" invadia a
+        // barra cheia.
+        let largura_valor = self
+            .itens
+            .iter()
+            .map(|i| {
+                ui.painter()
+                    .layout_no_wrap(texto_do_valor(i).1, Papel::Numero.font_id(), cores.texto)
+                    .size()
+                    .x
+            })
+            .fold(96.0_f32, f32::max);
         for item in self.itens {
             ui.horizontal(|ui| {
                 ui.allocate_ui_with_layout(
                     egui::vec2(largura_rotulo, self.altura_linha),
-                    egui::Layout::left_to_right(egui::Align::Center),
+                    egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true),
                     |ui| {
+                        ui.set_min_width(largura_rotulo);
                         ui.add(Rotulo::interface(item.rotulo.clone()).quebravel());
                     },
                 );
-                let cor = if item.valor < 0.0 {
-                    cores.negativo
-                } else {
-                    cores.positivo
+                let cor = match item.tom {
+                    // Neutro é o que não pede nada: o cinza do texto médio pesava como a barra
+                    // mais importante.
+                    Some(Tom::Neutro) => cores.texto_fraco,
+                    Some(tom) => tom.cores(&cores).0,
+                    None if item.valor < 0.0 => cores.negativo,
+                    None => cores.positivo,
                 };
                 let largura_barra = ui.available_width() - largura_valor - 8.0;
                 let (rect, _) = ui.allocate_exact_size(
@@ -371,13 +415,16 @@ impl<'a> GraficoBarrasHorizontais<'a> {
                 let preenchido =
                     Rect::from_min_size(rect.min, egui::vec2(rect.width() * frac, rect.height()));
                 p.rect_filled(preenchido, Raio::ITEM, cor);
-                #[allow(clippy::cast_possible_truncation)]
-                let valor = Dinheiro::centavos((item.valor * 100.0).round() as i64);
+                let (valor, _) = texto_do_valor(item);
                 ui.allocate_ui_with_layout(
                     egui::vec2(largura_valor, self.altura_linha),
                     egui::Layout::right_to_left(egui::Align::Center),
                     |ui| {
-                        ui.add(ValorDinheiro::novo(valor).com_sinal());
+                        ui.add(if item.tom.is_some() {
+                            ValorDinheiro::novo(valor)
+                        } else {
+                            ValorDinheiro::novo(valor).com_sinal()
+                        });
                     },
                 );
             });

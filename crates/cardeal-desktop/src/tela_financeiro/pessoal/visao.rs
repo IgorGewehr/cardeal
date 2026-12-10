@@ -73,6 +73,7 @@ pub(super) fn painel(ui: &mut egui::Ui, estado: &mut EstadoPessoal) {
         .map(|(rotulo, v)| ItemBarraHorizontal {
             rotulo,
             valor: -reais(v),
+            tom: None,
         })
         .collect();
     ui.columns(2, |c| {

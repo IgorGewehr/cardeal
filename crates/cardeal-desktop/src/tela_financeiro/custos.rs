@@ -237,6 +237,7 @@ fn graficos(ui: &mut egui::Ui, estado: &EstadoTelaFinanceiro, linhas: &[LinhaCus
         .map(|l| cardeal_ui::organisms::ItemBarraHorizontal {
             rotulo: l.nome.clone(),
             valor: reais_para_grafico(l.total) * sinal,
+            tom: None,
         })
         .collect();
     let meses = estado.meses_custos();
