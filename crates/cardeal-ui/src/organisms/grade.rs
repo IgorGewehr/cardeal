@@ -31,7 +31,7 @@ use egui::{CursorIcon, Response, Rounding, Sense, Stroke, Ui};
 use egui_extras::{Column, TableBuilder};
 
 use crate::atoms::Rotulo;
-use crate::tokens::{ativar, AlturaLinha, Espaco, Mov, Raio, TemaUi};
+use crate::tokens::{ativar, AlturaLinha, Espaco, Mov, Papel, Raio, TemaUi};
 
 /// Altura do cabeçalho da grade — acompanha a escala tipográfica (o `RotuloCampo`).
 const ALTURA_CABECALHO: f32 = 40.0;
@@ -610,11 +610,29 @@ fn cabecalho_coluna(
         if let Some(cor) = cor_rotulo {
             rotulo = rotulo.cor(cor);
         }
-        ui.add(rotulo);
-        if let Some(direcao) = direcao_ativa {
-            ui.add_space(2.0_f32);
-            ui.add(Rotulo::campo(direcao.seta()).cor(cores.rubro));
-        }
+        let Some(direcao) = direcao_ativa else {
+            ui.add(rotulo);
+            return;
+        };
+        // A seta não pode sumir: numa coluna estreita ("Bom para"), o rótulo ocupava a célula e
+        // a seta ficava fora do recorte. Agora quem encolhe, com "…", é o rótulo.
+        let largura_seta = ui
+            .painter()
+            .layout_no_wrap(
+                direcao.seta().to_owned(),
+                Papel::RotuloCampo.font_id(),
+                cores.rubro,
+            )
+            .size()
+            .x;
+        // Depois do rótulo vêm o vão entre itens, os 2 px e a seta.
+        let reserva = largura_seta + 2.0_f32 + ui.spacing().item_spacing.x;
+        ui.scope(|ui| {
+            ui.set_max_width((ui.available_width() - reserva).max(0.0));
+            ui.add(rotulo);
+        });
+        ui.add_space(2.0_f32);
+        ui.add(Rotulo::campo(direcao.seta()).cor(cores.rubro));
     };
     match coluna.alinhamento {
         Alinhamento::Esquerda => montar(ui),
