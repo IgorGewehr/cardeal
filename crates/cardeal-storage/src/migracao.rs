@@ -152,6 +152,31 @@ pub(crate) fn aplicar_passos(
     let mut relatorio = RelatorioMigracao::default();
     let tx = conn;
 
+    // Base de uma versão mais nova que este programa: recusa antes de tocar em qualquer coisa.
+    for conjunto in &ordem {
+        let no_programa = conjunto
+            .migracoes
+            .iter()
+            .map(|m| m.versao)
+            .max()
+            .unwrap_or(0);
+        let na_base: Option<u32> = tx
+            .query_row(
+                "SELECT MAX(versao) FROM nucleo_migracao WHERE modulo = ?1",
+                [conjunto.modulo],
+                |row| row.get(0),
+            )
+            .ok()
+            .flatten();
+        if let Some(na_base) = na_base.filter(|v| *v > no_programa) {
+            return Err(ErroArmazenamento::BaseMaisNova {
+                modulo: conjunto.modulo.to_string(),
+                na_base,
+                no_programa,
+            });
+        }
+    }
+
     for conjunto in ordem {
         let mut passos: Vec<&Migracao> = conjunto.migracoes.iter().collect();
         // Índices depois de esquema/dados, preservando a ordem de versão dentro de cada grupo.

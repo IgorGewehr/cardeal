@@ -149,6 +149,12 @@ fn icone_janela() -> egui::IconData {
 }
 
 fn main() -> eframe::Result<()> {
+    // `--versao`: imprime a versão e sai, sem abrir janela nem a base. É o que o ensaio do
+    // instalador (CI) e o suporte usam para conferir o que está instalado.
+    if std::env::args().any(|a| a == "--versao") {
+        println!("{}", env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
     let pasta_logs = diagnostico::iniciar(&diretorio_de_dados());
     atualizador::limpar_sobras_da_atualizacao();
     #[cfg_attr(not(target_os = "windows"), allow(unused_mut))]
@@ -880,6 +886,15 @@ impl App {
         self.aviso_restauracao =
             backup_local::aplicar_restauracao_pendente(&diretorio_de_dados(), &caminho_da_base())
                 .transpose();
+        // Versão nova do programa: a base é copiada antes de o esquema migrar (uma cópia por
+        // versão, fora da rotação do backup periódico).
+        if let Some(aviso) = backup_local::copia_antes_de_atualizar(
+            &diretorio_de_dados(),
+            &caminho_da_base(),
+            env!("CARGO_PKG_VERSION"),
+        ) {
+            tracing::info!("{aviso}");
+        }
         let aberto = Motor::abrir(
             &caminho_da_base(),
             &cardeal_distribuicao::modulos(),
@@ -888,6 +903,7 @@ impl App {
         .and_then(|m| Ok(m.com_recursos(cardeal_distribuicao::recursos(&diretorio_de_dados())?)));
         match aberto {
             Ok(motor) => {
+                backup_local::registrar_versao(&diretorio_de_dados(), env!("CARGO_PKG_VERSION"));
                 backup_local::iniciar(caminho_da_base(), diretorio_de_dados());
                 let precisa_config = motor.precisa_de_configuracao_inicial().unwrap_or(true);
                 self.motor = Some(motor);

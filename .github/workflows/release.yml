@@ -10,6 +10,11 @@
 # Os dois builds sobem artefatos e um terceiro job publica a release uma vez só: dois jobs
 # criando a mesma release ao mesmo tempo podem duplicá-la.
 #
+# **Ensaio sem publicar:** `workflow_dispatch` (Actions › release › Run workflow) faz os dois
+# builds, **instala o pacote de verdade** (o `.rpm` num Fedora limpo, o `.exe` do Windows em
+# silêncio) e confere a versão instalada, mas não cria release: só uma tag `v*.*.*` publica. Rode
+# o ensaio antes de marcar uma versão (`cargo xtask lancar-versao`).
+#
 # `cargo xtask empacotar-linux` exige `rpmbuild`, que vem em qualquer imagem Fedora: por isso o
 # job Linux roda num container `fedora:latest`.
 name: release
@@ -24,7 +29,23 @@ permissions:
   contents: write
 
 jobs:
+  versao:
+    # A tag e a versão do Cargo.toml têm que ser a mesma: é a do Cargo que o app compara com a
+    # release mais nova. Tag à frente do código faria o app oferecer, para sempre, uma
+    # atualização que não muda a versão dele.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: A tag é a versão do workspace
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          cargo_ver=$(grep -m1 '^version' Cargo.toml | sed -E 's/.*"([^"]+)".*/\1/')
+          tag="${GITHUB_REF_NAME#v}"
+          echo "Cargo.toml: $cargo_ver / tag: $tag"
+          test "$cargo_ver" = "$tag"
+
   build-linux:
+    needs: versao
     runs-on: ubuntu-latest
     container: fedora:latest
     steps:
@@ -44,6 +65,18 @@ jobs:
       - name: Empacota o .rpm (cargo xtask empacotar-linux)
         run: cargo run -p xtask -- empacotar-linux --pular-build
 
+      - name: Ensaio — instala o .rpm num Fedora limpo e confere a versão
+        run: |
+          dnf install -y dist/cardeal-*.rpm
+          rpm -q cardeal
+          test -x /usr/bin/cardeal-desktop
+          test -f /usr/share/applications/cardeal-desktop.desktop
+          esperada=$(grep -m1 '^version' Cargo.toml | sed -E 's/.*"([^"]+)".*/\1/')
+          instalada=$(cardeal-desktop --versao)
+          echo "instalada: $instalada / esperada: $esperada"
+          test "$instalada" = "$esperada"
+          dnf remove -y cardeal
+
       - name: Prepara o binário puro que o autoatualizador espera, com o hash
         run: |
           cp target/release/cardeal-desktop dist/cardeal-desktop-linux-x86_64
@@ -58,6 +91,7 @@ jobs:
             dist/cardeal-desktop-linux-x86_64.sha256
 
   build-windows:
+    needs: versao
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -67,6 +101,24 @@ jobs:
 
       - name: Compila e empacota (cargo xtask empacotar-windows)
         run: cargo run -p xtask -- empacotar-windows
+
+      - name: Ensaio — instala o instalador em silêncio, confere e desinstala
+        shell: pwsh
+        run: |
+          $esperada = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' |
+            Select-Object -First 1).Matches[0].Groups[1].Value
+          Start-Process dist\Lunno-Instalador.exe -Wait -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER'
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\Lunno\Lunno.exe'
+          if (-not (Test-Path $exe)) { throw "Lunno.exe não foi instalado em $exe" }
+          $chave = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{4E056124-8F33-4193-8E8E-D73D465D362D}_is1'
+          $instalada = (Get-ItemProperty $chave).DisplayVersion
+          Write-Host "instalada: $instalada / esperada: $esperada"
+          if ($instalada -ne $esperada) { throw "versão instalada diferente da esperada" }
+          # O binário que o autoatualizador baixa tem que ser o mesmo que o instalador pôs.
+          $a = (Get-FileHash $exe -Algorithm SHA256).Hash
+          $b = (Get-FileHash dist\cardeal-desktop-windows-x86_64.exe -Algorithm SHA256).Hash
+          if ($a -ne $b) { throw "o executável instalado difere do que o autoatualizador baixa" }
+          Start-Process (Join-Path $env:LOCALAPPDATA 'Programs\Lunno\unins000.exe') -Wait -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART'
 
       - uses: actions/upload-artifact@v4
         with:
@@ -78,6 +130,8 @@ jobs:
 
   publicar:
     needs: [build-linux, build-windows]
+    # Só a tag publica; o disparo manual é o ensaio.
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4

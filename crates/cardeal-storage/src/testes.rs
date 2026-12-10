@@ -309,6 +309,32 @@ fn migracao_alterada_depois_de_publicada_e_recusada() {
     ));
 }
 
+/// O programa mais velho que a base (um cliente que não atualizou, ou uma base restaurada de
+/// outra máquina): recusa com a frase de atualizar, sem alterar nada.
+#[test]
+fn base_de_versao_mais_nova_que_o_programa_e_recusada() {
+    let (_dir, arm) = base();
+    // O módulo "teste" tem a v1 registrada na base; este "programa" só conhece até a v0.
+    let programa_velho = ConjuntoMigracoes {
+        modulo: "teste",
+        depende_de: &["nucleo"],
+        migracoes: &[],
+    };
+    let erro = arm.migrar(&[programa_velho]).unwrap_err();
+    assert!(
+        matches!(
+            erro,
+            ErroArmazenamento::BaseMaisNova {
+                na_base: 1,
+                no_programa: 0,
+                ..
+            }
+        ),
+        "{erro:?}"
+    );
+    assert!(erro.to_string().contains("Atualize o Lunno"), "{erro}");
+}
+
 #[test]
 fn dependencia_de_migracao_ausente_e_erro() {
     let (_dir, arm) = base();

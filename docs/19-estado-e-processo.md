@@ -239,3 +239,12 @@ classifica a receita de OS/venda/PDV sem categoria. Roda ao abrir o Financeiro (
 pelo botão da aba Plano de contas › Plano completo. Detalhes em `docs/modulos/financeiro.md`.
 Pendente: DE/PARA padrão com o plano referencial da RFB; conta a pagar de outro módulo segue sem
 categoria por adivinhação (decisão de 5/dez).
+
+## Instalar e atualizar (2026-12-10)
+
+Cuidados de atualização: cópia da base antes de abrir com versão nova do programa
+(`copias-antes-de-atualizar/`), recusa de base mais nova que o programa, `cardeal-desktop
+--versao`. Lançamento: `cargo xtask lancar-versao X.Y.Z [--publicar]` e o ensaio dos instaladores
+no GitHub (workflow `release`, disparo manual: instala o `.rpm` e o `.exe` de verdade, sem publicar).
+A única release publicada continua a v0.2.0 (setembro, sem instalador do Windows): **ninguém recebe
+o trabalho de dezembro até marcar a v0.3.0**. Detalhes em `docs/build/atualizacao.md` §5.

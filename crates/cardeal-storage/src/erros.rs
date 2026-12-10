@@ -23,6 +23,21 @@ pub enum ErroArmazenamento {
         versao: u32,
     },
 
+    /// A base já passou por uma versão **mais nova** do programa: abri-la com esta, mais velha,
+    /// arriscaria gravar dados que ela não entende. A saída é atualizar o programa.
+    #[error(
+        "Esta base de dados foi usada por uma versão mais nova do Lunno ({modulo} v{na_base}; \
+         este programa conhece até a v{no_programa}). Atualize o Lunno antes de abri-la."
+    )]
+    BaseMaisNova {
+        /// O módulo cuja migração o programa não conhece.
+        modulo: String,
+        /// A última migração registrada na base.
+        na_base: u32,
+        /// A última que este programa traz.
+        no_programa: u32,
+    },
+
     /// Um conjunto de migrações declara dependência de um módulo que não foi fornecido.
     #[error("As migrações de {modulo} dependem de {dependencia}, que não foi fornecido")]
     DependenciaDeMigracaoAusente {
@@ -98,9 +113,9 @@ impl ErroDominio for ErroArmazenamento {
             Self::Sqlite(_) | Self::MigracaoFalhou { .. } | Self::TarefaEntrouEmPanico => {
                 CodigoErro::FALHA_INTERNA
             }
-            Self::MigracaoAlterada { .. } | Self::DependenciaDeMigracaoAusente { .. } => {
-                CodigoErro::FALHA_DE_DISCO
-            }
+            Self::MigracaoAlterada { .. }
+            | Self::BaseMaisNova { .. }
+            | Self::DependenciaDeMigracaoAusente { .. } => CodigoErro::FALHA_DE_DISCO,
             Self::RecursoTravado { .. } => CodigoErro::RECURSO_TRAVADO,
             Self::VersaoDesatualizada => CodigoErro::VERSAO_DESATUALIZADA,
             Self::Dominio(e) => e.codigo,

@@ -76,7 +76,42 @@ Para conferir a tela sem publicar uma release: `CARDEAL_DEMO_ATUALIZACAO=v0.3.0`
 (`--features demo`) finge a versão nova; com `CARDEAL_DEMO_GESTOS=clique:x,y` na pílula, a captura
 sai com a confirmação aberta.
 
-## 5. O que falta
+## 5. Como lançar uma versão (o que o cliente recebe)
+
+O app só oferece atualização quando a **versão do `Cargo.toml`** é menor que a da última release
+do GitHub. Por isso há um jeito único de marcar uma versão:
+
+1. `cargo xtask lancar-versao 0.3.0` — confere que a árvore está limpa e em dia com o remoto,
+   troca a versão do workspace, do `Cargo.lock` e o `Release:` do `.spec` (volta a 1). Só edita;
+   nada sai da máquina.
+2. **Ensaio** no GitHub (Actions › release › Run workflow, no ramo): constrói os dois
+   instaladores e os **instala de verdade** — o `.rpm` num Fedora limpo (`cardeal-desktop
+   --versao` tem que ser a versão do Cargo), o `Lunno-Instalador.exe` em silêncio no Windows
+   (versão no registro, executável idêntico ao que o autoatualizador baixa, desinstalação). Não
+   publica nada.
+3. `cargo xtask lancar-versao 0.3.0 --publicar` — commita, cria a tag `v0.3.0` e envia. O envio
+   da tag roda o mesmo workflow e, passando, **publica a release** (instaladores, binários
+   puros e `.sha256`). O workflow recusa tag diferente da versão do Cargo.
+
+Quem já tem o Lunno vê a pílula "Atualizar para v0.3.0" na próxima abertura (Windows: instalação
+por usuário, troca sozinho; Linux: o `.rpm` é do sistema, então a tela manda baixar o pacote novo
+ou `sudo dnf install <o .rpm da release>`). Quem não tem baixa:
+
+- Windows: `https://github.com/IgorGewehr/cardeal/releases/latest/download/Lunno-Instalador.exe`
+- Linux (Fedora): o `.rpm` da mesma página, `sudo dnf install ./cardeal-*.rpm`
+
+### Atualizar sem perder dados
+
+- **Cópia antes de atualizar:** ao abrir a base com uma versão do programa diferente da última
+  que a abriu (`versao-aberta.txt`, na pasta de dados), o app guarda uma cópia dela em
+  `copias-antes-de-atualizar/` (as 5 últimas) **antes** de migrar o esquema. Se a versão nova
+  der problema, a base de antes está lá (Configurações › Cópia de segurança › Restaurar).
+- **Migração em transação:** qualquer falha desfaz tudo; a base fica como estava.
+- **Base mais nova que o programa:** se alguém abrir a base com um programa mais velho (voltou
+  de versão, ou restaurou uma base de outra máquina), o app **recusa** com "Atualize o Lunno
+  antes de abri-la" em vez de arriscar gravar o que não entende (`ErroArmazenamento::BaseMaisNova`).
+
+## 6. O que falta
 
 - **Assinatura de código** (Windows): sem ela o SmartScreen avisa no primeiro download do
   instalador. O hash garante que o arquivo é o publicado na release, não quem o publicou.

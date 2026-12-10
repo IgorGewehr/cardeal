@@ -12,6 +12,7 @@ use clap::{Parser, Subcommand, ValueEnum};
 
 mod construir_web;
 mod empacotar_windows;
+mod lancar_versao;
 mod verificar_ui;
 mod verificar_wasm;
 
@@ -42,6 +43,16 @@ enum Comando {
         /// Pula `cargo build --release` — usa o executável que já está em `target/release`.
         #[arg(long)]
         pular_build: bool,
+    },
+    /// Marca uma versão nova: troca a versão do workspace, do `Cargo.lock` e o `Release:` do
+    /// `.spec`; com `--publicar`, commita, cria a tag `vX.Y.Z` e envia — o envio da tag dispara
+    /// a release (instaladores + o binário que o autoatualizador baixa).
+    LancarVersao {
+        /// A versão nova, `X.Y.Z` (ex.: `0.3.0`); tem que ser maior que a atual.
+        versao: String,
+        /// Commita, marca e envia. Sem isto só edita os arquivos.
+        #[arg(long)]
+        publicar: bool,
     },
     /// Falha se as telas usarem `egui` cru em vez do design system (ADR-0015).
     VerificarUi {
@@ -81,6 +92,9 @@ fn main() -> Result<()> {
         },
         Comando::EmpacotarWindows { pular_build } => {
             empacotar_windows::executar(&raiz, pular_build)
+        }
+        Comando::LancarVersao { versao, publicar } => {
+            lancar_versao::executar(&raiz, &versao, publicar)
         }
         Comando::VerificarUi { gerar_baseline } => verificar_ui::executar(&raiz, gerar_baseline),
         Comando::VerificarWasm => verificar_wasm::executar(&raiz),

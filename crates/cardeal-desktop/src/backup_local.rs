@@ -194,6 +194,45 @@ pub fn rodar_agora() -> Situacao {
     e.situacao.clone()
 }
 
+/// Quantas cópias "antes de atualizar" ficam (uma por versão que abriu a base).
+const RETER_ANTES_DE_ATUALIZAR: usize = 5;
+
+fn arquivo_da_versao(dados: &Path) -> PathBuf {
+    dados.join("versao-aberta.txt")
+}
+
+/// A versão do programa mudou desde a última vez que abriu esta base (ou nunca registrou uma:
+/// a primeira abertura depois de ganhar este cuidado). É o momento de guardar a base **antes**
+/// de a versão nova migrar o esquema.
+#[must_use]
+pub fn mudou_de_versao(dados: &Path, versao: &str) -> bool {
+    std::fs::read_to_string(arquivo_da_versao(dados)).map_or(true, |v| v.trim() != versao)
+}
+
+/// Guarda a versão que acabou de abrir a base com sucesso.
+pub fn registrar_versao(dados: &Path, versao: &str) {
+    if let Err(e) = std::fs::write(arquivo_da_versao(dados), format!("{versao}\n")) {
+        tracing::warn!("versão aberta não registrada: {e}");
+    }
+}
+
+/// Antes de abrir a base com um programa de **versão diferente** (atualização), faz uma cópia
+/// dela numa pasta própria, que o backup periódico não toca: se a versão nova der problema, é
+/// por ela que se volta (Configurações › Cópia de segurança › Restaurar). Sem base ainda
+/// (primeira instalação) ou sem mudança de versão, não faz nada. Devolve o aviso para o log
+/// quando copiou ou quando a cópia falhou — falhar não impede de abrir.
+pub fn copia_antes_de_atualizar(dados: &Path, base: &Path, versao: &str) -> Option<String> {
+    if !base.is_file() || !mudou_de_versao(dados, versao) {
+        return None;
+    }
+    let pasta = dados.join("copias-antes-de-atualizar");
+    match cardeal_storage::copiar_se_mudou(base, &pasta, RETER_ANTES_DE_ATUALIZAR) {
+        Ok(Some(_)) => Some(format!("cópia da base antes de abrir a versão {versao}")),
+        Ok(None) => None,
+        Err(e) => Some(format!("cópia antes de atualizar falhou: {}", e.mensagem)),
+    }
+}
+
 /// Liga o backup automático da base local: uma rodada agora e a cada [`INTERVALO`], numa
 /// linha de execução própria (a tela não espera).
 pub fn iniciar(base: PathBuf, dados: PathBuf) {
@@ -376,6 +415,21 @@ mod testes {
             copias_disponiveis(dir.path()).len(),
             1,
             "a guardada não é .db.zst"
+        );
+    }
+
+    #[test]
+    fn so_copia_antes_de_atualizar_quando_a_versao_mudou() {
+        let dir = tempfile::tempdir().unwrap();
+        // Nunca registrou: conta como mudança (a primeira abertura depois deste cuidado).
+        assert!(mudou_de_versao(dir.path(), "0.3.0"));
+        registrar_versao(dir.path(), "0.3.0");
+        assert!(!mudou_de_versao(dir.path(), "0.3.0"));
+        assert!(mudou_de_versao(dir.path(), "0.4.0"));
+        // Sem base (primeira instalação) não há o que copiar, mesmo com a versão nova.
+        assert_eq!(
+            copia_antes_de_atualizar(dir.path(), &dir.path().join("cardeal.db"), "0.4.0"),
+            None
         );
     }
 }
