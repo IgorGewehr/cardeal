@@ -194,6 +194,7 @@ pub struct EstadoTelaOs {
     /// Peças sem saldo ou encomendadas (aba "Peças a comprar").
     pecas_a_comprar: Vec<mod_os::ItemAguardandoEstoque>,
     busca_compras: String,
+    ordenacao_compras: Ordenacao,
     /// O filtro da lista de compras pela estrutura mercadológica.
     estrutura_compras: crate::recorte_estrutura::EstadoRecorte,
     clientes: Vec<ItemPessoa>,

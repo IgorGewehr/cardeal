@@ -380,6 +380,56 @@ pub(super) fn registrar_chegada(
 }
 
 /// A aba "Peças a comprar": o que falta comprar ou está a caminho, de todas as OS.
+/// Em que pé está a peça, na ordem do trabalho: a encomendar, a caminho (pela previsão de
+/// chegada; sem previsão, depois) e já chegou.
+fn etapa(p: &ItemAguardandoEstoque) -> (u8, Option<cardeal_kernel::Data>) {
+    match &p.encomenda {
+        _ if p.reservado >= p.quantidade_necessaria => (2, None),
+        Some(e) => (1, e.previsao_chegada),
+        None => (0, None),
+    }
+}
+
+/// A ordem do cabeçalho das peças a comprar: Peça (sem acento), OS, Qtd e Situação.
+fn ordenar_pecas(
+    linhas: &mut Vec<&ItemAguardandoEstoque>,
+    produtos: &[ItemProdutoComSaldo],
+    ordenacao: Ordenacao,
+) {
+    let Some((coluna, direcao)) = ordenacao.atual() else {
+        return;
+    };
+    let nome = |p: &ItemAguardandoEstoque| {
+        cardeal_kernel::texto::sem_acentos(&nome_do_produto(produtos, p.produto)).to_lowercase()
+    };
+    let mut com_chave: Vec<(String, &ItemAguardandoEstoque)> = linhas
+        .drain(..)
+        .map(|p| (if coluna == 0 { nome(p) } else { String::new() }, p))
+        .collect();
+    com_chave.sort_by(|(na, a), (nb, b)| {
+        let ordem = match coluna {
+            0 => na.cmp(nb),
+            1 => a.numero.cmp(&b.numero),
+            2 => a.quantidade_necessaria.cmp(&b.quantidade_necessaria),
+            3 => {
+                let ((ea, pa), (eb, pb)) = (etapa(a), etapa(b));
+                ea.cmp(&eb).then(match (pa, pb) {
+                    (Some(x), Some(y)) => x.cmp(&y),
+                    (Some(_), None) => std::cmp::Ordering::Less,
+                    (None, Some(_)) => std::cmp::Ordering::Greater,
+                    (None, None) => std::cmp::Ordering::Equal,
+                })
+            }
+            _ => std::cmp::Ordering::Equal,
+        };
+        match direcao {
+            Direcao::Ascendente => ordem,
+            Direcao::Descendente => ordem.reverse(),
+        }
+    });
+    linhas.extend(com_chave.into_iter().map(|(_, p)| p));
+}
+
 pub(super) fn aba_compras(ui: &mut egui::Ui, estado: &mut EstadoTelaOs) {
     let pecas = estado.pecas_a_comprar.clone();
     let a_encomendar = pecas.iter().filter(|p| p.encomenda.is_none()).count();
@@ -409,7 +459,7 @@ pub(super) fn aba_compras(ui: &mut egui::Ui, estado: &mut EstadoTelaOs) {
         })
         .mostrar(ui);
     let termo = estado.busca_compras.trim().to_owned();
-    let linhas: Vec<&ItemAguardandoEstoque> = pecas
+    let mut linhas: Vec<&ItemAguardandoEstoque> = pecas
         .iter()
         .filter(|p| estado.estrutura_compras.contem(p.produto))
         .filter(|p| {
@@ -427,16 +477,20 @@ pub(super) fn aba_compras(ui: &mut egui::Ui, estado: &mut EstadoTelaOs) {
                 )
         })
         .collect();
+    ordenar_pecas(&mut linhas, &estado.produtos, estado.ordenacao_compras);
     let colunas = vec![
+        // Peça e OS (número · aparelho · cliente) dividem a sobra: com a OS fixa, a tela grande
+        // deixava a peça com espaço de sobra e cortava o cliente.
         ColunaGrade::nova("Peça"),
-        ColunaGrade::nova("OS").largura(240.0),
+        ColunaGrade::nova("OS"),
         ColunaGrade::nova("Qtd").largura(60.0).numero(),
         ColunaGrade::nova("Situação").largura(260.0),
         ColunaGrade::nova("Ações").largura(200.0),
     ];
     let mut acao: Option<(bool, usize)> = None;
-    Grade::nova(colunas)
+    let resposta = Grade::nova(colunas)
         .com_acoes()
+        .ordenacao(estado.ordenacao_compras.atual())
         .vazio("Nenhuma peça para essa busca.")
         .mostrar(ui, linhas.len(), |i, row| {
             let p = linhas[i];
@@ -447,12 +501,13 @@ pub(super) fn aba_compras(ui: &mut egui::Ui, estado: &mut EstadoTelaOs) {
                 )));
             });
             row.col(|ui| {
-                ui.add(Rotulo::interface(format!(
+                let os = format!(
                     "#{} · {} · {}",
                     p.numero,
                     p.equipamento,
                     nome_cliente(&estado.clientes, p.cliente)
-                )));
+                );
+                ui.add(Rotulo::interface(os.clone())).on_hover_text(os);
             });
             row.col(|ui| {
                 ui.add(Rotulo::interface(p.quantidade_necessaria.to_string()));
@@ -490,7 +545,9 @@ pub(super) fn aba_compras(ui: &mut egui::Ui, estado: &mut EstadoTelaOs) {
                     return;
                 }
                 ui.horizontal(|ui| {
-                    if ui.add(Botao::primario("Chegou").pequeno()).clicked() {
+                    // Secundário: um botão violeta em cada linha deixava a grade colorida e
+                    // nenhum se destacava.
+                    if ui.add(Botao::secundario("Chegou").pequeno()).clicked() {
                         acao = Some((true, i));
                     }
                     let rotulo = if p.encomenda.is_some() {
@@ -504,6 +561,7 @@ pub(super) fn aba_compras(ui: &mut egui::Ui, estado: &mut EstadoTelaOs) {
                 });
             });
         });
+    let _ = estado.ordenacao_compras.clicar(&resposta);
     if let Some((chegou, i)) = acao {
         let p = linhas[i];
         let rotulo = format!(
@@ -528,5 +586,55 @@ pub(super) fn aba_compras(ui: &mut egui::Ui, estado: &mut EstadoTelaOs) {
                 false,
             )))
         };
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+    use cardeal_kernel::{Data, Quantidade};
+
+    fn peca(numero: u64, falta: i64, encomenda: Option<Option<i32>>) -> ItemAguardandoEstoque {
+        ItemAguardandoEstoque {
+            ordem_servico: Id::novo(),
+            numero,
+            item_peca: Id::novo(),
+            produto: Id::novo(),
+            quantidade_necessaria: Quantidade::unidades(falta),
+            saldo_disponivel: Quantidade::unidades(0),
+            equipamento: String::new(),
+            cliente: Id::novo(),
+            encomenda: encomenda.map(|previsao| mod_os::Encomenda {
+                fornecedor: "Peças Cell".into(),
+                custo_previsto: None,
+                previsao_chegada: previsao.map(Data::de_dias),
+                encomendada_em: Data::de_dias(0),
+                pedido: None,
+            }),
+            reservado: Quantidade::unidades(0),
+        }
+    }
+
+    #[test]
+    fn situacao_ordena_pelo_trabalho_que_falta() {
+        let pecas = [
+            peca(1, 1, Some(None)),
+            peca(2, 1, Some(Some(20))),
+            peca(3, 1, None),
+            peca(4, 1, Some(Some(10))),
+        ];
+        let mut ordenacao = Ordenacao::default();
+        let _ = ordenacao.clicar(&cardeal_ui::organisms::RespostaGrade {
+            linha_clicada: None,
+            coluna_clicada: Some(3),
+        });
+        let mut linhas: Vec<&ItemAguardandoEstoque> = pecas.iter().collect();
+        ordenar_pecas(&mut linhas, &[], ordenacao);
+        let numeros: Vec<u64> = linhas.iter().map(|p| p.numero).collect();
+        assert_eq!(
+            numeros,
+            [3, 4, 2, 1],
+            "a encomendar; a caminho pela previsão, sem previsão por último"
+        );
     }
 }
