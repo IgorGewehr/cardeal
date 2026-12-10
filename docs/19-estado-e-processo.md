@@ -5,12 +5,13 @@
 > Mantenha este arquivo curto: estado e pendências, não diário. Se ele mentir sobre o
 > repositório, é pior que não existir.
 
-## 0. Estado em 2026-12-09
+## 0. Estado em 2026-12-10
 
 **Produto:** o app se chama **Lunno** (crates, binário e pacotes seguem "Cardeal"). Foco: comércio e
 serviços de pequeno porte (MVP: fiscal forte, financeiro para leigos, módulos básicos uniformes; sem
 IA, Open Banking ou integrações). Branch de trabalho: `lunno` (uma branch só, rumo à produção;
-compartilhada com o gust-code — `git fetch` antes de enviar).
+compartilhada entre o Igor e o gust-code — `git fetch` antes de enviar). A `gustavo` está toda
+contida na `lunno` e pode ser apagada.
 
 **O que está em uso:**
 - Desktop (Windows e Linux/RPM) com o motor no processo; servidor multi-tenant numa VPS atrás do
@@ -49,25 +50,30 @@ compilações ao mesmo tempo (o rust-analyzer conta como uma).
 ## 1. Onde retomar
 
 0. **Telas nos três tamanhos** (1280/1536/1920 lógicos; skill `conferir-e-polir-tela`). Revisão de
-   2026-12-09 nas telas principais e nas novas (Fiscal, papéis, assistente, devoluções,
-   aprovações, extrato): o que cortava texto ou rolava de lado foi corrigido. Ainda abertos:
+   2026-12-09 e 2026-12-10 nas telas principais e nas novas (Fiscal, papéis, assistente, devoluções,
+   aprovações, extrato; Configurações em duas colunas de cartões, `ColunasCartoes`): o que cortava
+   texto ou rolava de lado foi corrigido. Ainda abertos:
    - Compras › Pedidos a 1280: o painel "Para resolver hoje" e os KPIs (que repetem atrasados e
      rascunhos) empurram a lista para baixo da dobra;
+   - Financeiro › A receber › Cobrança a 1280: a fila da régua, os KPIs e o gráfico de atraso vêm
+     antes, e "Quem está devendo" só aparece rolando (a fila do dia é o trabalho principal; avaliar
+     se o gráfico pode ficar ao lado dos KPIs ou recolhido);
    - a cena `vendas` da demo não tem pedido (só o estado vazio).
 1. **Motor fiscal, próxima fase: ICMS e PIS/COFINS** no mesmo formato de regras (spec
    `docs/especificacoes/2026-12-05-motor-fiscal-por-operacoes.md`), e o markup lendo o motor. A
    transferência usa `com_st = false` até o ICMS por item. Pendências do IBS/CBS no ADR-0024
    (tabela de `cClassTrib`, IS, `gTribRegular`, crédito presumido, grupo do Simples).
-2. **Uniformizar os módulos** no padrão da tela de OS (listagem, ficha, ações). Feito em
-   2026-12-09: Notas fiscais (NFC-e/NF-e e NFS-e), Orçamentos e Compras (pedidos, devoluções,
-   fornecedores) com `BarraFiltros` + `Ordenacao`; a `BarraFiltros` encolhe a busca e os filtros
-   para caber em 1280. Em 2026-12-10, as listagens de registro que faltavam passaram a ordenar
-   pelo cabeçalho e buscar sem acento: Estoque › Preços e Lote, Peças a comprar da OS, Cheques
-   (com busca e situação), Cobrança (devedores), Recorrências (ativas pelo próximo vencimento) e
-   Finanças pessoais (com situação). Ficam sem ordenação, de propósito, os relatórios (DRE,
-   balancete, DFC), a lista de usuários (poucas linhas, no cartão de Configurações) e as faturas
-   por cartão. Teste intermitente a observar: `impressora::a_porta_padrao_e_os_erros_que_se_entendem`
-   falhou uma vez numa rodada completa e passou ao repetir (porta TCP local).
+2. **Uniformizar os módulos** no padrão da tela de OS (listagem, ficha, ações).
+   - **Listagens: concluído.** Todas as de registro usam `BarraFiltros` + `Ordenacao` (busca sem
+     acento, por palavras): Notas fiscais, Orçamentos, Compras (2026-12-09); Estoque › Preços e
+     Lote, Peças a comprar da OS, Cheques, Cobrança, Recorrências e Finanças pessoais
+     (2026-12-10). Sem ordenação de propósito: relatórios (DRE, balancete, DFC), a lista de
+     usuários (poucas linhas, no cartão de Configurações), as faturas por cartão e a busca de
+     Recorrências (diálogo com poucas regras).
+   - **Fichas e ações: falta conferir.** As telas de detalhe (cliente, produto, nota, pedido…) e
+     as ações de cada módulo ainda não foram postas lado a lado com a ficha da OS.
+   - `GraficoBarrasHorizontais` aceita `tom` por linha (magnitudes sem seta ▲/▼; a Cobrança usa
+     para o atraso esquentar de cor). Visão, Custos e Finanças pessoais seguem pelo sinal.
 3. **Auditoria fiscal ponta a ponta** (contingência, DF-e automático) contra o `sefaz-api`; conferir
    o SPED gerado no PVA com dados reais; conferir com o contador as tabelas do Simples, MVAs e
    alíquotas.
@@ -76,6 +82,13 @@ compilações ao mesmo tempo (o rust-analyzer conta como uma).
    remoto virar o uso principal.
 5. **Comentários com histórico** no código ("antes/agora", datas de revisão): mover para o git
    quando tocar no arquivo.
+6. **Para observar:** o teste `impressora::testes::a_porta_padrao_e_os_erros_que_se_entendem`
+   falhou uma vez numa rodada completa do `cardeal-desktop` (2026-12-10) e passou ao repetir.
+   Depende de uma porta TCP local fechada; se voltar a falhar, é corrida com outro teste ou o
+   tempo de conexão.
+7. **Fora do repositório (Igor):** confirmar se os segredos vazados no histórico do `sefaz-api`
+   (§2) já foram trocados; enquanto não, a chave do Firebase admin e a chave AES dos certificados
+   A1 continuam valendo.
 
 ## 2. Decisão estratégica registrada: por que Rust, não C#/.NET
 

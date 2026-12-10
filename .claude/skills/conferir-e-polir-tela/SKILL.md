@@ -34,7 +34,7 @@ uma janela nativa (um aviso do sistema), leia o texto dela pela automação do W
 | Uma tela com dados | `CARDEAL_DEMO=<cena> CARDEAL_DEMO_PNG=<png> cargo run -p cardeal-desktop --features demo` |
 | A pílula "Atualizar para vX" | some `CARDEAL_DEMO_ATUALIZACAO=v0.3.0` a qualquer cena |
 | Outro tamanho de tela | some `CARDEAL_DEMO_ZOOM=<z>`, com `z = largura lógica desta máquina ÷ largura alvo` (ver "Três tamanhos") |
-| Menu aberto, busca digitada | `CARDEAL_DEMO_GESTOS="clique:x,y;texto:abc;tecla:enter;rolar:x,y,-300;mover:x,y"` (pontos lógicos; um gesto a cada 3 quadros) |
+| Menu aberto, busca digitada | `CARDEAL_DEMO_GESTOS="clique:x,y;texto:abc;tecla:enter;rolar:x,y,-300;mover:x,y"` (pontos do app — os mesmos em qualquer `CARDEAL_DEMO_ZOOM`; um gesto a cada 3 quadros; depois de `rolar`, ponha alguns `mover` antes de clicar ou capturar, porque a rolagem anima) |
 | PDV | `CARDEAL_DEMO=pdv-<venda\|busca\|pagamento-troco\|pagamento-falta\|concluida\|fechado\|cliente\|consulta-preco>` |
 
 Cenas: as de `preparar_demo` em `main.rs` e nos `preparar_demo` de `tela_os`, `tela_financeiro` e
