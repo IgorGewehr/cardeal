@@ -8,11 +8,56 @@ use super::*;
 struct LinhaRecorrencia {
     id: Id,
     descricao: String,
+    /// A descrição sem acento e em minúsculas, para ordenar.
+    chave: String,
     especie: &'static str,
     periodo: &'static str,
-    valor: String,
-    proximo: String,
+    /// `None` = valor variável.
+    valor: Option<Dinheiro>,
+    /// `None` = encerrada (ou sem próxima ocorrência no horizonte).
+    proximo: Option<Data>,
     ativa: bool,
+}
+
+/// A ordem da lista: sem clique, as ativas pelo próximo vencimento e as encerradas no fim (o
+/// que vence primeiro é o que se confere primeiro); com clique, pela coluna — Descrição,
+/// Espécie, Periodicidade, Valor (variável no fim) e Próximo vencimento (encerradas no fim).
+fn ordenar_recorrencias(linhas: &mut [LinhaRecorrencia], ordenacao: Ordenacao) {
+    use std::cmp::Ordering;
+    let sem_valor_no_fim = |a: Option<Data>, b: Option<Data>| match (a, b) {
+        (Some(a), Some(b)) => a.cmp(&b),
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (None, None) => Ordering::Equal,
+    };
+    let Some((coluna, direcao)) = ordenacao.atual() else {
+        linhas.sort_by(|a, b| {
+            b.ativa
+                .cmp(&a.ativa)
+                .then_with(|| sem_valor_no_fim(a.proximo, b.proximo))
+                .then_with(|| a.chave.cmp(&b.chave))
+        });
+        return;
+    };
+    linhas.sort_by(|a, b| {
+        let ordem = match coluna {
+            0 => a.chave.cmp(&b.chave),
+            1 => a.especie.cmp(b.especie),
+            2 => a.periodo.cmp(b.periodo),
+            3 => match (a.valor, b.valor) {
+                (Some(x), Some(y)) => x.cmp(&y),
+                (Some(_), None) => Ordering::Less,
+                (None, Some(_)) => Ordering::Greater,
+                (None, None) => Ordering::Equal,
+            },
+            4 => sem_valor_no_fim(a.proximo, b.proximo),
+            _ => Ordering::Equal,
+        };
+        match direcao {
+            Direcao::Ascendente => ordem,
+            Direcao::Descendente => ordem.reverse(),
+        }
+    });
 }
 
 /// O próximo vencimento de uma regra ativa (até um ano e pouco adiante).
@@ -32,12 +77,13 @@ pub(super) fn dialogo_recorrencias(
     estado: &mut EstadoTelaFinanceiro,
 ) {
     let hoje = Data::hoje(Fuso::BRASILIA);
-    let linhas: Vec<LinhaRecorrencia> = estado
+    let mut linhas: Vec<LinhaRecorrencia> = estado
         .recorrencias
         .iter()
         .map(|r| LinhaRecorrencia {
             id: r.id,
             descricao: r.descricao.clone(),
+            chave: cardeal_kernel::texto::sem_acentos(&r.descricao).to_lowercase(),
             especie: if matches!(r.especie, EspecieTitulo::Receber) {
                 "A receber"
             } else {
@@ -49,23 +95,18 @@ pub(super) fn dialogo_recorrencias(
                 Periodicidade::Anual => "Anual",
                 Periodicidade::Personalizada => "Personalizada",
             },
-            valor: r
-                .valor_fixo
-                .map_or_else(|| "variável".to_owned(), |v| v.formatar_com_simbolo()),
-            proximo: if r.ativa {
-                proximo_vencimento(r, hoje).map_or_else(|| "—".to_owned(), |d| d.to_string())
-            } else {
-                "encerrada".to_owned()
-            },
+            valor: r.valor_fixo,
+            proximo: proximo_vencimento(r, hoje),
             ativa: r.ativa,
         })
         .collect();
+    ordenar_recorrencias(&mut linhas, estado.ordenacao_recorrencias);
 
     let mut acao: Option<(AcaoRegistro, Id)> = None;
     let fechar = Dialogo::nova("Recorrências").largura(900.0).mostrar(
         ctx,
         estado,
-        |ui, _estado| {
+        |ui, estado| {
             ui.add(Rotulo::apoio(
                 "Regras que geram contas sozinhas: aluguel, internet, assinaturas. Cada \
                  ocorrência vira conta de verdade alguns dias antes do vencimento. Editar muda \
@@ -84,8 +125,9 @@ pub(super) fn dialogo_recorrencias(
                 ColunaGrade::nova("Próximo vencimento").largura(150.0),
                 ColunaGrade::nova("Ações").largura(AcoesRegistro::LARGURA_COLUNA),
             ];
-            Grade::nova(colunas)
+            let resposta = Grade::nova(colunas)
                 .com_acoes()
+                .ordenacao(estado.ordenacao_recorrencias.atual())
                 .mostrar(ui, linhas.len(), |i, row| {
                     let l = &linhas[i];
                     row.col(|ui| {
@@ -94,7 +136,8 @@ pub(super) fn dialogo_recorrencias(
                             r
                         } else {
                             r.cor(ui.cores().texto_fraco)
-                        });
+                        })
+                        .on_hover_text(l.descricao.clone());
                     });
                     row.col(|ui| {
                         ui.add(Rotulo::interface(l.especie));
@@ -102,14 +145,26 @@ pub(super) fn dialogo_recorrencias(
                     row.col(|ui| {
                         ui.add(Rotulo::interface(l.periodo));
                     });
-                    row.col(|ui| {
-                        ui.add(Rotulo::interface(l.valor.clone()));
+                    row.col(|ui| match l.valor {
+                        Some(v) if l.ativa => {
+                            ui.add(ValorDinheiro::novo(v));
+                        }
+                        Some(v) => {
+                            ui.add(ValorDinheiro::novo(v).esmaecido());
+                        }
+                        None => {
+                            ui.add(Rotulo::interface("variável").cor(ui.cores().texto_fraco));
+                        }
                     });
-                    row.col(|ui| {
-                        if l.ativa {
-                            ui.add(Rotulo::interface(l.proximo.clone()));
-                        } else {
-                            ui.add(Etiqueta::nova(l.proximo.clone(), Tom::Neutro));
+                    row.col(|ui| match (l.ativa, l.proximo) {
+                        (false, _) => {
+                            ui.add(Etiqueta::nova("encerrada", Tom::Neutro));
+                        }
+                        (true, Some(d)) => {
+                            ui.add(Rotulo::interface(d.to_string()));
+                        }
+                        (true, None) => {
+                            ui.add(Rotulo::interface("—").cor(ui.cores().texto_fraco));
                         }
                     });
                     row.col(|ui| {
@@ -122,6 +177,7 @@ pub(super) fn dialogo_recorrencias(
                         }
                     });
                 });
+            let _ = estado.ordenacao_recorrencias.clicar(&resposta);
         },
         |ui, estado| {
             if ui.add(Botao::primario("+ Nova recorrência")).clicked() {
@@ -643,5 +699,58 @@ pub(super) fn criar_recorrencia(
             notificar(ctx, Notificacao::sucesso("Recorrência criada"));
         }
         Err(e) => notificar(ctx, Notificacao::erro(e.mensagem)),
+    }
+}
+
+#[cfg(test)]
+mod testes_lista {
+    use super::*;
+
+    fn linha(
+        descricao: &str,
+        valor: Option<i64>,
+        proximo: Option<u8>,
+        ativa: bool,
+    ) -> LinhaRecorrencia {
+        LinhaRecorrencia {
+            id: Id::novo(),
+            descricao: descricao.to_owned(),
+            chave: cardeal_kernel::texto::sem_acentos(descricao).to_lowercase(),
+            especie: "A pagar",
+            periodo: "Mensal",
+            valor: valor.map(Dinheiro::reais),
+            proximo: proximo.map(|d| Data::de_ymd(2027, 1, d.into()).expect("data")),
+            ativa,
+        }
+    }
+
+    fn descricoes(linhas: &[LinhaRecorrencia]) -> Vec<&str> {
+        linhas.iter().map(|l| l.descricao.as_str()).collect()
+    }
+
+    #[test]
+    fn sem_clique_vem_o_que_vence_primeiro_e_as_encerradas_no_fim() {
+        let mut linhas = vec![
+            linha("Software antigo", Some(89), None, false),
+            linha("Aluguel", Some(2200), Some(10), true),
+            linha("Seguro", Some(1800), Some(1), true),
+            linha("Energia", None, Some(20), true),
+        ];
+        ordenar_recorrencias(&mut linhas, Ordenacao::default());
+        assert_eq!(
+            descricoes(&linhas),
+            ["Seguro", "Aluguel", "Energia", "Software antigo"]
+        );
+        let mut ordenacao = Ordenacao::default();
+        let _ = ordenacao.clicar(&cardeal_ui::organisms::RespostaGrade {
+            linha_clicada: None,
+            coluna_clicada: Some(3),
+        });
+        ordenar_recorrencias(&mut linhas, ordenacao);
+        assert_eq!(
+            descricoes(&linhas),
+            ["Software antigo", "Seguro", "Aluguel", "Energia"],
+            "pelo valor, o variável no fim"
+        );
     }
 }

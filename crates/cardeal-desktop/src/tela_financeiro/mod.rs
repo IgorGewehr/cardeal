@@ -460,6 +460,8 @@ pub struct EstadoTelaFinanceiro {
     cobranca_pagar: bool,
     busca_devedores: String,
     ordenacao_devedores: Ordenacao,
+    /// A ordem da lista de recorrências (pelo cabeçalho).
+    ordenacao_recorrencias: Ordenacao,
     /// A fila de hoje da régua de cobrança.
     fila_cobranca: Option<mod_financeiro::FilaDoDia>,
     /// A situação fiscal (para o aviso do certificado na Visão).
