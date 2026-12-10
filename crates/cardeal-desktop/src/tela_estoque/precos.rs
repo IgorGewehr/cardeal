@@ -34,6 +34,7 @@ pub(super) struct EstadoPrecos {
     pub(super) sugestoes: Vec<SugestaoDePreco>,
     grupo: Option<Id>,
     busca: String,
+    ordenacao: Ordenacao,
     // Diálogo "aplicar à tabela de preço".
     tabelas: Vec<TabelaPreco>,
     pub(super) tabela: Option<Id>,
@@ -169,12 +170,80 @@ impl EstadoPrecos {
         self.carregar_tabelas(motor, sessao);
     }
 
+    /// As sugestões que a lista mostra: a busca (sem acento, palavra por palavra) e a ordem do
+    /// cabeçalho. O "Aplicar à tabela de preço" leva estas mesmas.
     fn filtradas(&self) -> Vec<&SugestaoDePreco> {
-        let termo = self.busca.trim().to_lowercase();
-        self.sugestoes
-            .iter()
-            .filter(|s| termo.is_empty() || s.nome.to_lowercase().contains(&termo))
-            .collect()
+        let termo = self.busca.trim();
+        let linhas = self.sugestoes.iter().filter(|s| {
+            termo.is_empty() || cardeal_kernel::texto::casa_por_palavras(&s.nome, termo)
+        });
+        let Some((coluna, direcao)) = self.ordenacao.atual() else {
+            return linhas.collect();
+        };
+        let mut com_chave: Vec<(ChaveDeOrdem, &SugestaoDePreco)> =
+            linhas.map(|s| (ChaveDeOrdem::de(s), s)).collect();
+        com_chave.sort_by(|(a, _), (b, _)| {
+            let ordem = a.comparar(b, coluna);
+            match direcao {
+                Direcao::Ascendente => ordem,
+                Direcao::Descendente => ordem.reverse(),
+            }
+        });
+        com_chave.into_iter().map(|(_, s)| s).collect()
+    }
+}
+
+/// O que a ordem do cabeçalho compara numa sugestão, coluna a coluna (Produto, Custo, Margem,
+/// Imposto, Comissão, Preço mínimo, Preço sugerido, Situação).
+struct ChaveDeOrdem {
+    /// Sem acento e em minúsculas: "Óleo" não vai para o fim.
+    nome: String,
+    custo: Option<Dinheiro>,
+    margem: Option<Percentual>,
+    imposto: Percentual,
+    comissao: Percentual,
+    minimo: Option<Dinheiro>,
+    sugerido: Option<Dinheiro>,
+    falta_dado: bool,
+}
+
+impl ChaveDeOrdem {
+    fn de(s: &SugestaoDePreco) -> Self {
+        Self {
+            nome: cardeal_kernel::texto::sem_acentos(&s.nome).to_lowercase(),
+            custo: s.custo,
+            margem: s.margem,
+            imposto: s.imposto,
+            comissao: s.comissao,
+            minimo: s.minimo.map(|m| m.preco),
+            sugerido: s.sugerido.map(|m| m.preco),
+            falta_dado: s.problema.is_some(),
+        }
+    }
+
+    fn comparar(&self, outra: &Self, coluna: usize) -> std::cmp::Ordering {
+        match coluna {
+            0 => self.nome.cmp(&outra.nome),
+            1 => sem_valor_no_fim(self.custo, outra.custo),
+            2 => sem_valor_no_fim(self.margem, outra.margem),
+            3 => self.imposto.cmp(&outra.imposto),
+            4 => self.comissao.cmp(&outra.comissao),
+            5 => sem_valor_no_fim(self.minimo, outra.minimo),
+            6 => sem_valor_no_fim(self.sugerido, outra.sugerido),
+            // "falta dado" primeiro: é o que pede trabalho.
+            7 => outra.falta_dado.cmp(&self.falta_dado),
+            _ => std::cmp::Ordering::Equal,
+        }
+    }
+}
+
+/// Na ordem crescente, o que não tem valor ("—") vai para o fim.
+fn sem_valor_no_fim<T: Ord>(a: Option<T>, b: Option<T>) -> std::cmp::Ordering {
+    match (a, b) {
+        (Some(x), Some(y)) => x.cmp(&y),
+        (Some(_), None) => std::cmp::Ordering::Less,
+        (None, Some(_)) => std::cmp::Ordering::Greater,
+        (None, None) => std::cmp::Ordering::Equal,
     }
 }
 
@@ -395,6 +464,7 @@ fn tabela(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut Estado
     ])
     .id_salt("precos-sugeridos")
     .selecionavel(None)
+    .ordenacao(estado.prc.ordenacao.atual())
     .vazio("Nenhum produto neste recorte.")
     .mostrar(ui, linhas.len(), |i, row| {
         let s = linhas[i];
@@ -462,6 +532,7 @@ fn tabela(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut Estado
             estado.dlg = Dlg::HistoricoCompras;
         }
     }
+    let _ = estado.prc.ordenacao.clicar(&resposta);
 }
 
 fn celula(ui: &mut egui::Ui, v: Option<Dinheiro>) {
@@ -609,5 +680,46 @@ pub(super) fn aplicar_em(
             );
         }
         Err(e) => notificar(ctx, Notificacao::erro(e.mensagem)),
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    fn chave(nome: &str, custo: Option<i64>, falta_dado: bool) -> ChaveDeOrdem {
+        ChaveDeOrdem {
+            nome: cardeal_kernel::texto::sem_acentos(nome).to_lowercase(),
+            custo: custo.map(Dinheiro::centavos),
+            margem: None,
+            imposto: Percentual::default(),
+            comissao: Percentual::default(),
+            minimo: None,
+            sugerido: None,
+            falta_dado,
+        }
+    }
+
+    #[test]
+    fn a_ordem_do_cabecalho_ignora_acento_e_poe_o_sem_valor_no_fim() {
+        let mut chaves = [
+            chave("Óleo 1L", Some(900), false),
+            chave("Arroz 5kg", None, true),
+            chave("Feijão 1kg", Some(700), false),
+        ];
+        chaves.sort_by(|a, b| a.comparar(b, 0));
+        let nomes: Vec<_> = chaves.iter().map(|c| c.nome.as_str()).collect();
+        assert_eq!(nomes, ["arroz 5kg", "feijao 1kg", "oleo 1l"]);
+
+        chaves.sort_by(|a, b| a.comparar(b, 1));
+        let nomes: Vec<_> = chaves.iter().map(|c| c.nome.as_str()).collect();
+        assert_eq!(
+            nomes,
+            ["feijao 1kg", "oleo 1l", "arroz 5kg"],
+            "sem custo no fim"
+        );
+
+        chaves.sort_by(|a, b| a.comparar(b, 7));
+        assert_eq!(chaves[0].nome, "arroz 5kg", "falta dado primeiro");
     }
 }
