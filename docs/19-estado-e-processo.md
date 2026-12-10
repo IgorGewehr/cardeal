@@ -61,9 +61,13 @@ compilações ao mesmo tempo (o rust-analyzer conta como uma).
 2. **Uniformizar os módulos** no padrão da tela de OS (listagem, ficha, ações). Feito em
    2026-12-09: Notas fiscais (NFC-e/NF-e e NFS-e), Orçamentos e Compras (pedidos, devoluções,
    fornecedores) com `BarraFiltros` + `Ordenacao`; a `BarraFiltros` encolhe a busca e os filtros
-   para caber em 1280. Faltam as listagens de registro ainda sem ordenação: Estoque › Preços e
-   Lote, Finanças pessoais, Encomendas da OS, Usuários, Cheques, Cobrança e Recorrências
-   (relatórios como DRE, balancete e DFC não ordenam pelo cabeçalho).
+   para caber em 1280. Em 2026-12-10, as listagens de registro que faltavam passaram a ordenar
+   pelo cabeçalho e buscar sem acento: Estoque › Preços e Lote, Peças a comprar da OS, Cheques
+   (com busca e situação), Cobrança (devedores), Recorrências (ativas pelo próximo vencimento) e
+   Finanças pessoais (com situação). Ficam sem ordenação, de propósito, os relatórios (DRE,
+   balancete, DFC), a lista de usuários (poucas linhas, no cartão de Configurações) e as faturas
+   por cartão. Teste intermitente a observar: `impressora::a_porta_padrao_e_os_erros_que_se_entendem`
+   falhou uma vez numa rodada completa e passou ao repetir (porta TCP local).
 3. **Auditoria fiscal ponta a ponta** (contingência, DF-e automático) contra o `sefaz-api`; conferir
    o SPED gerado no PVA com dados reais; conferir com o contador as tabelas do Simples, MVAs e
    alíquotas.
