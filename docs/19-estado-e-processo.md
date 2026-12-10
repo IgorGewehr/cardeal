@@ -230,3 +230,12 @@ reinício do Docker). Falta a tabela de `cClassTrib`, IS e `gTribRegular`.
 
 Lembrete operacional: após reinício do servidor Windows o Docker Desktop **não sobe sozinho**; subir
 pela tarefa agendada (`Docker Desktop.exe` na sessão do `igorg`).
+
+## Plano padrão garantido no financeiro (2026-12-10)
+
+`financeiro.garantir_plano_padrao.v1` completa o plano e as categorias de qualquer empresa (antiga ou
+nova) sem tirar nada: liga categorias soltas à conta certa por nome, aplica a gestão financeira e
+classifica a receita de OS/venda/PDV sem categoria. Roda ao abrir o Financeiro (uma vez por sessão) e
+pelo botão da aba Plano de contas › Plano completo. Detalhes em `docs/modulos/financeiro.md`.
+Pendente: DE/PARA padrão com o plano referencial da RFB; conta a pagar de outro módulo segue sem
+categoria por adivinhação (decisão de 5/dez).

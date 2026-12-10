@@ -493,3 +493,135 @@ fn renomear_categoria_da_conta_base_nao_mexe_na_conta() {
         "Receita de vendas de mercadorias"
     );
 }
+
+/// A base de quem usa o sistema desde antes do plano padrão: categorias próprias soltas
+/// ("Serviço", "venda", "Peça"…), nenhuma ligada ao plano, e OS já faturadas sem categoria.
+#[test]
+fn garantir_padrao_liga_as_categorias_soltas_e_classifica_a_receita_que_ficou_sem() {
+    use cardeal_kernel::Dinheiro;
+    use mod_financeiro::{
+        CategoriaCriada, ConstrutorTitulo, CriarCategoria, EspecieTitulo, GarantirPlanoPadrao,
+        PadraoGarantido, RepositorioFinanceiro,
+    };
+
+    let c = cena();
+    let s = c.sessao(Id::novo(), PERMS);
+    for (nome, especie) in [
+        ("Serviço", EspecieTitulo::Receber),
+        ("venda", EspecieTitulo::Receber),
+        ("Peça", EspecieTitulo::Pagar),
+        ("Aluguel", EspecieTitulo::Pagar),
+        ("Contabilidade", EspecieTitulo::Pagar),
+        ("Digisat", EspecieTitulo::Pagar),
+    ] {
+        let _: CategoriaCriada = c.cmd(
+            &s,
+            "financeiro.criar_categoria.v1",
+            &CriarCategoria {
+                nome: nome.to_owned(),
+                especie: Some(especie),
+            },
+        );
+    }
+    let empresa = c.empresa;
+    let titulos = c
+        .arm
+        .escritor()
+        .executar(
+            ContextoEscrita::novo(empresa, Id::novo(), Id::novo(), Id::novo()),
+            move |uow| {
+                let mut ids = Vec::new();
+                for (especie, origem) in [
+                    (EspecieTitulo::Receber, "os"),
+                    (EspecieTitulo::Receber, "os"),
+                    (EspecieTitulo::Receber, "pdv"),
+                    (EspecieTitulo::Pagar, "compras"),
+                ] {
+                    let tcp = ConstrutorTitulo::novo(
+                        empresa,
+                        especie,
+                        None,
+                        Dinheiro::reais(100),
+                        hoje(),
+                    )
+                    .origem(origem, Some(Id::novo()))
+                    .parcelas(1, hoje(), 0)
+                    .construir()
+                    .map_err(|e| ErroArmazenamento::Sqlite(e.to_string()))?;
+                    RepositorioFinanceiro::novo(uow).inserir_titulo(&tcp)?;
+                    ids.push(tcp.titulo.id);
+                }
+                Ok(ids)
+            },
+        )
+        .unwrap()
+        .valor;
+    let categoria_do = |titulo: Id| -> Option<String> {
+        c.arm
+            .leitor()
+            .consultar(|con| {
+                con.query_row(
+                    "SELECT c.nome FROM financeiro_titulo t
+                     LEFT JOIN financeiro_categoria c ON c.id = t.categoria WHERE t.id = ?1",
+                    [titulo.em_bytes().as_slice()],
+                    |r| r.get::<_, Option<String>>(0),
+                )
+                .map_err(|e| ErroArmazenamento::Sqlite(e.to_string()))
+            })
+            .unwrap()
+    };
+    // Sem categoria ligada à conta de serviços, nada foi classificado na criação.
+    assert!(titulos.iter().all(|t| categoria_do(*t).is_none()));
+
+    let r: PadraoGarantido = c.cmd(
+        &s,
+        "financeiro.garantir_plano_padrao.v1",
+        &GarantirPlanoPadrao,
+    );
+    assert!(r.contas_criadas > 30, "a gestão financeira completa: {r:?}");
+    assert_eq!(r.lancamentos_classificados, 3, "{r:?}");
+    // A "Serviço" do usuário virou a receita de serviços (e não ganhou uma gêmea).
+    assert_eq!(categoria_do(titulos[0]).as_deref(), Some("Serviço"));
+    assert_eq!(categoria_do(titulos[1]).as_deref(), Some("Serviço"));
+    assert_eq!(categoria_do(titulos[2]).as_deref(), Some("venda"));
+    // A pagar de outro módulo continua sem categoria por adivinhação (decisão de 2026-12-05).
+    assert_eq!(categoria_do(titulos[3]), None);
+
+    let p = plano(&c, &s);
+    let vinculos: Vec<(Id, Id)> = c.consulta(
+        &s,
+        "financeiro.categorias_por_conta.v1",
+        &CategoriasPorConta,
+    );
+    let conta_de = |nome: &str| -> Option<String> {
+        let cat: Vec<mod_financeiro::CategoriaFinanceira> =
+            c.consulta(&s, "financeiro.categorias.v1", &mod_financeiro::Categorias);
+        let id = cat.iter().find(|x| x.nome == nome)?.id;
+        let conta = vinculos.iter().find(|(_, k)| *k == id)?.0;
+        Some(p.iter().find(|n| n.id == conta)?.nome.clone())
+    };
+    assert_eq!(conta_de("Serviço").as_deref(), Some("Receita de serviços"));
+    assert_eq!(
+        conta_de("venda").as_deref(),
+        Some("Receita de vendas de mercadorias")
+    );
+    assert_eq!(
+        conta_de("Peça").as_deref(),
+        Some("Compra de mercadorias para revenda")
+    );
+    assert_eq!(conta_de("Aluguel").as_deref(), Some("Aluguel"));
+    assert_eq!(
+        conta_de("Contabilidade").as_deref(),
+        Some("Honorários do contador")
+    );
+    // O que não é inequívoco fica para o usuário escolher.
+    assert_eq!(conta_de("Digisat"), None);
+
+    // Idempotente: rodar de novo não muda nada.
+    let de_novo: PadraoGarantido = c.cmd(
+        &s,
+        "financeiro.garantir_plano_padrao.v1",
+        &GarantirPlanoPadrao,
+    );
+    assert!(de_novo.nada(), "{de_novo:?}");
+}

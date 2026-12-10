@@ -525,6 +525,10 @@ pub struct EstadoTelaFinanceiro {
     /// Quantos títulos a geração de recorrências criou ao entrar — vira aviso no próximo
     /// quadro (o `carregar` não tem `egui::Context` para notificar).
     recorrencias_geradas: usize,
+    /// O plano padrão já foi garantido nesta sessão (roda uma vez ao abrir o financeiro).
+    padrao_garantido: bool,
+    /// O que o plano padrão fez, para avisar quem abriu o financeiro.
+    aviso_padrao: Option<String>,
     /// Receita, custo das peças e margem das OS faturadas no mês (`os.margem_das_ordens…`);
     /// `None` sem permissão de ver OS (o cartão some).
     dash_margem_os: Option<mod_os::MargemDasOrdens>,
@@ -573,6 +577,9 @@ pub fn mostrar(
     sessao: &Sessao,
     estado: &mut EstadoTelaFinanceiro,
 ) {
+    if let Some(aviso) = estado.aviso_padrao.take() {
+        notificar(ui.ctx(), Notificacao::info(aviso));
+    }
     if estado.recorrencias_geradas > 0 {
         let n = std::mem::take(&mut estado.recorrencias_geradas);
         notificar(

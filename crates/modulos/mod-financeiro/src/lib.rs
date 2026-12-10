@@ -189,11 +189,11 @@ pub use meio_pagamento::MeioPagamento;
 #[cfg(feature = "sqlite")]
 pub use modulo::ModuloFinanceiro;
 #[cfg(feature = "sqlite")]
-pub use plano::{aplicar_modelo_comum, semear_plano_gerencial};
+pub use plano::{aplicar_modelo_comum, garantir_padrao_do_plano, semear_plano_gerencial};
 pub use plano::{
     AplicarModeloDePlano, CategoriasPorConta, ContaDoPlanoCriada, CriarContaDoPlano,
-    ModeloAplicado, NoPlano, PlanoDeContas, VincularCategoriaAConta,
-    NIVEL_MAXIMO as NIVEL_MAXIMO_DO_PLANO,
+    GarantirPlanoPadrao, ModeloAplicado, NoPlano, PadraoGarantido, PlanoDeContas,
+    VincularCategoriaAConta, NIVEL_MAXIMO as NIVEL_MAXIMO_DO_PLANO,
 };
 pub use projecao::{ItemProjecaoCategoria, ProjecaoPorCategoria};
 pub use receituario::Autoria;

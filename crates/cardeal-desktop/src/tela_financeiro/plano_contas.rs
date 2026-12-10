@@ -428,6 +428,33 @@ fn modelos(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut Estad
              às contas as categorias de mesmo nome. Pode aplicar mais de um.",
         ));
         ui.add_space(Espaco::E8);
+        if ui
+            .add(Botao::primario("Completar com o plano padrão"))
+            .on_hover_text(
+                "Acrescenta o que falta do plano padrão, liga suas categorias à conta certa e \
+                 classifica as contas a receber de OS e vendas sem categoria. Não tira nada.",
+            )
+            .clicked()
+        {
+            match motor.executar::<mod_financeiro::GarantirPlanoPadrao>(
+                sessao,
+                "financeiro.garantir_plano_padrao.v1",
+                &mod_financeiro::GarantirPlanoPadrao,
+            ) {
+                Ok(r) => {
+                    estado.plano.carregar(motor, sessao);
+                    estado.carregar_categorias(motor, sessao);
+                    let texto = if r.nada() {
+                        "O plano já está completo: nada a acrescentar".to_owned()
+                    } else {
+                        super::carga::texto_do_padrao(&r)
+                    };
+                    notificar(ui.ctx(), Notificacao::sucesso(texto));
+                }
+                Err(e) => notificar(ui.ctx(), Notificacao::erro(e.mensagem)),
+            }
+        }
+        ui.add_space(Espaco::E8);
         let itens: Vec<(ModeloDePlano, &str)> = ModeloDePlano::TODOS
             .iter()
             .map(|m| (*m, m.nome()))

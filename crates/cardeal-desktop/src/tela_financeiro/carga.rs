@@ -478,24 +478,26 @@ impl EstadoTelaFinanceiro {
             Ok(v) => self.categorias = v,
             Err(e) => self.erro = Some(e.mensagem),
         }
-        // Empresa criada antes do plano gerencial de fábrica: nenhuma categoria ainda. Quem pode
-        // mexer no plano recebe a gestão financeira (o mesmo que uma empresa nova já traz).
-        if self.categorias.is_empty() && sessao.concede("financeiro.plano.editar") {
-            let r: Result<mod_financeiro::ModeloAplicado, _> = motor.executar(
+        // Uma vez por sessão, quem pode mexer no plano o recebe completo: as contas e categorias
+        // da gestão financeira que faltam, as categorias soltas ligadas à conta certa e a
+        // receita de OS, venda e PDV classificada. Idempotente; nunca tira nada do que existe.
+        if !self.padrao_garantido && sessao.concede("financeiro.plano.editar") {
+            self.padrao_garantido = true;
+            let r: Result<mod_financeiro::PadraoGarantido, _> = motor.executar(
                 sessao,
-                "financeiro.aplicar_modelo_de_plano.v1",
-                &mod_financeiro::AplicarModeloDePlano {
-                    modelo: cardeal_ledger::ModeloDePlano::GestaoFinanceira,
-                },
+                "financeiro.garantir_plano_padrao.v1",
+                &mod_financeiro::GarantirPlanoPadrao,
             );
             match r {
-                Ok(_) => {
+                Ok(r) if !r.nada() => {
+                    self.aviso_padrao = Some(texto_do_padrao(&r));
                     if let Ok(v) = motor.consultar(sessao, "financeiro.categorias.v1", &Categorias)
                     {
                         self.categorias = v;
                     }
                 }
-                Err(e) => tracing::warn!("plano gerencial não aplicado: {}", e.mensagem),
+                Ok(_) => {}
+                Err(e) => tracing::warn!("plano padrão não garantido: {}", e.mensagem),
             }
         }
     }
@@ -549,4 +551,28 @@ impl EstadoTelaFinanceiro {
             .cloned()
             .unwrap_or_else(|| "—".to_owned())
     }
+}
+
+/// A frase do que o plano padrão fez, para o aviso e o botão da aba Plano de contas.
+pub(super) fn texto_do_padrao(r: &mod_financeiro::PadraoGarantido) -> String {
+    let mut partes = Vec::new();
+    if r.contas_criadas > 0 {
+        partes.push(format!("{} conta(s) no plano", r.contas_criadas));
+    }
+    if r.categorias_criadas > 0 {
+        partes.push(format!("{} categoria(s) nova(s)", r.categorias_criadas));
+    }
+    if r.categorias_vinculadas > 0 {
+        partes.push(format!(
+            "{} categoria(s) ligada(s) à conta certa",
+            r.categorias_vinculadas
+        ));
+    }
+    if r.lancamentos_classificados > 0 {
+        partes.push(format!(
+            "{} conta(s) a receber classificada(s)",
+            r.lancamentos_classificados
+        ));
+    }
+    format!("Plano padrão completado: {}", partes.join(", "))
 }

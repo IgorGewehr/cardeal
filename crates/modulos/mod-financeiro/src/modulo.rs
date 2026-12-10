@@ -44,6 +44,7 @@ impl Modulo for ModuloFinanceiro {
     #[allow(clippy::too_many_lines)]
     fn registrar(&self, registro: &mut Registro) -> Resultado<()> {
         registro
+            .comando::<crate::GarantirPlanoPadrao>("financeiro.garantir_plano_padrao.v1")
             .comando::<LancarTituloAReceber>("financeiro.lancar_titulo_a_receber.v1")
             .comando::<LancarTituloAPagar>("financeiro.lancar_titulo_a_pagar.v1")
             .comando::<BaixarRecebimento>("financeiro.baixar_recebimento.v1")

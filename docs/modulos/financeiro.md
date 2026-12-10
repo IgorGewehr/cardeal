@@ -1302,3 +1302,24 @@ CREATE TABLE financeiro_condicao_pagamento (
     versao            INTEGER NOT NULL DEFAULT 1
 ) STRICT;
 ```
+
+## Plano padrão garantido (2026-12-10)
+
+Toda empresa tem o plano e as categorias da **gestão financeira**, mesmo a que nasceu antes dele
+e já tinha categorias próprias soltas. `financeiro.garantir_plano_padrao.v1`
+(`financeiro.plano.editar`, risco baixo; `mod_financeiro::garantir_padrao_do_plano`) é
+**idempotente e aditivo** — nunca remove nem renomeia:
+
+1. liga as categorias sem conta que têm um nome inequívoco ("Serviço", "Venda", "Peça",
+   "Contabilidade", "Luz"… — tabela `SINONIMOS`, sem acento e no singular ou plural) à conta de
+   mesmo sentido do plano, respeitando a natureza da espécie;
+2. aplica o modelo da gestão financeira (contas e categorias que faltam; não cria uma segunda
+   "Receita de serviços" se a "Serviço" do usuário já lança na conta de serviços);
+3. classifica as contas a receber de OS, venda e PDV que ficaram sem categoria (só o rótulo dos
+   relatórios: o lançamento contábil sempre saiu pelo papel da conta).
+
+O que não é inequívoco (ex.: "Digisat") fica para o usuário ou o contador. A conta a pagar de
+outro módulo **continua sem categoria por adivinhação** (decisão de 2026-12-05). O financeiro
+roda isso uma vez por sessão para quem pode editar o plano e avisa o que mudou; a aba Plano de
+contas › Plano completo tem o botão "Completar com o plano padrão". Pendente: o DE/PARA com o
+plano referencial da RFB (o contador ainda informa o código dele conta a conta).
