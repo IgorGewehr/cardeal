@@ -16,9 +16,9 @@ use cardeal_ui::molecules::{
 };
 use cardeal_ui::organisms::{
     dialogo_confirmacao, dialogo_confirmacao_primaria, notificar, AbasEmGrupos, AcaoDaBarra,
-    ArvoreHierarquia, ColunaGrade, ColunasDialogo, CondicaoPagamento, DecomposicaoDePreco, Dialogo,
-    Gaveta, Grade, Grupo, Janela, LinhaDecomposicao, Notificacao, Notificacoes, Ordenacao, Painel,
-    PainelMargem, SeletorEmArvore, SeletorPagamento,
+    ArvoreHierarquia, ColunaGrade, ColunasCartoes, ColunasDialogo, CondicaoPagamento,
+    DecomposicaoDePreco, Dialogo, Gaveta, Grade, Grupo, Janela, LinhaDecomposicao, Notificacao,
+    Notificacoes, Ordenacao, Painel, PainelMargem, SeletorEmArvore, SeletorPagamento,
 };
 use cardeal_ui::tokens::{instalar_estilo, instalar_fontes, Espaco, Rubro, Tema, TemaUi};
 use eframe::egui;
@@ -800,6 +800,29 @@ impl eframe::App for Galeria {
                             ui.add(Rotulo::interface("Venda finalizada · troco R$ 19,00"));
                         });
                 });
+
+                ui.add_space(Espaco::E24);
+                ui.add(Rotulo::titulo_secao(
+                    "Colunas de cartões (Configurações: lado a lado na tela larga, empilhados na estreita)",
+                ));
+                ColunasCartoes::nova(420.0).mostrar(
+                    ui,
+                    &mut (),
+                    |ui, ()| {
+                        Painel::novo().titulo("Dados da empresa").mostrar(ui, |ui| {
+                            ui.add(Rotulo::interface("O cartão que mais se usa vem à esquerda."));
+                        });
+                        ui.add_space(Espaco::E16);
+                        Painel::novo().titulo("Grupo de CNPJs").mostrar(ui, |ui| {
+                            ui.add(Rotulo::interface("Cada coluna desce por conta própria."));
+                        });
+                    },
+                    |ui, ()| {
+                        Painel::novo().titulo("Identidade").mostrar(ui, |ui| {
+                            ui.add(Rotulo::interface("Empilhado, este vem depois."));
+                        });
+                    },
+                );
 
                 ui.add_space(Espaco::E24);
                 ui.add(cardeal_ui::molecules::TituloComAjuda::novo(

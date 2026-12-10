@@ -7,7 +7,9 @@
 use cardeal_cliente::{EmpresaResumo, IdentidadeVisual, Motor, Sessao, UsuarioResumo};
 use cardeal_ui::atoms::{Botao, Caixa, Rotulo};
 use cardeal_ui::molecules::{dado, Abas, Campo, SeletorOpcao};
-use cardeal_ui::organisms::{dialogo_confirmacao, notificar, LayoutTela, Notificacao, Painel};
+use cardeal_ui::organisms::{
+    dialogo_confirmacao, notificar, ColunasCartoes, LayoutTela, Notificacao, Painel,
+};
 use cardeal_ui::tokens::{Espaco, Tema, TemaUi};
 use eframe::egui;
 
@@ -160,6 +162,13 @@ impl EstadoTelaSettings {
         self.carregar(motor, sessao);
     }
 
+    /// Abre direto na aba Impressão (a cena de demonstração `config-impressao`).
+    #[cfg(feature = "demo")]
+    pub fn abrir_impressao(&mut self, motor: &Motor, sessao: &Sessao) {
+        self.aba = Aba::Impressao;
+        self.carregar(motor, sessao);
+    }
+
     /// Abre direto no Registro de ações (a cena de demonstração `config-registro`).
     #[cfg(feature = "demo")]
     pub fn abrir_registro(&mut self, motor: &Motor, sessao: &Sessao) {
@@ -260,6 +269,21 @@ fn secao_empresa(
     sessao: &Sessao,
     estado: &mut EstadoTelaSettings,
 ) {
+    ColunasCartoes::nova(LARGURA_CARTAO).mostrar(
+        ui,
+        estado,
+        |ui, estado| secao_dados_da_empresa(ui, motor, sessao, estado),
+        |ui, estado| secao_identidade(ui, motor, sessao, estado),
+    );
+}
+
+/// O grupo de CNPJs e os dados cadastrais da empresa.
+fn secao_dados_da_empresa(
+    ui: &mut egui::Ui,
+    motor: &Motor,
+    sessao: &Sessao,
+    estado: &mut EstadoTelaSettings,
+) {
     let cnpj = estado
         .empresa
         .as_ref()
@@ -311,8 +335,6 @@ fn secao_empresa(
             }
         }
     });
-    ui.add_space(Espaco::E16);
-    secao_identidade(ui, motor, sessao, estado);
 }
 
 fn secao_identidade(
@@ -458,24 +480,44 @@ fn secao_impressao(
     sessao: &Sessao,
     estado: &mut EstadoTelaSettings,
 ) {
+    ColunasCartoes::nova(LARGURA_CARTAO).mostrar(
+        ui,
+        estado,
+        |ui, estado| secao_impressao_pdv(ui, motor, sessao, estado),
+        |ui, estado| {
+            if estado.impressao.is_some() {
+                let pode = sessao.concede("pdv.impressao.configurar");
+                let bobina = crate::comprovante::bobina(estado.bobina.unwrap_or_default());
+                cartao(ui, |ui| {
+                    impressora::secao(ui, pode, bobina, &mut estado.impressora_local);
+                });
+            }
+        },
+    );
+}
+
+/// A bobina, a impressão automática e o rodapé do comprovante do PDV.
+fn secao_impressao_pdv(
+    ui: &mut egui::Ui,
+    motor: &Motor,
+    sessao: &Sessao,
+    estado: &mut EstadoTelaSettings,
+) {
     cartao(ui, |ui| {
-        ui.add(Rotulo::titulo_secao("Impressão do PDV"));
-        ui.add_space(Espaco::E8);
+        // A explicação fica no "?" (e o título alinha com o do cartão da impressora, ao lado).
+        ui.add(cardeal_ui::molecules::TituloComAjuda::novo(
+            "Impressão do PDV",
+            "O cupom fiscal (DANFCE) e o comprovante de venda saem nesta bobina. O comprovante \
+             não é documento fiscal: serve de recibo para quem não emite NFC-e ou quer uma via \
+             a mais.",
+        ));
+        ui.add_space(Espaco::E12);
         if estado.impressao.is_none() {
             ui.add(Rotulo::campo(
                 "O PDV não está ativo para esta empresa (ou você não tem acesso a ele).",
             ));
             return;
         }
-        ui.add(
-            Rotulo::apoio(
-                "O cupom fiscal (DANFCE) e o comprovante de venda saem nesta bobina. O \
-                 comprovante não é documento fiscal: serve de recibo para quem não emite NFC-e \
-                 ou quer uma via a mais.",
-            )
-            .quebravel(),
-        );
-        ui.add_space(Espaco::E12);
         ui.columns(2, |c| {
             SeletorOpcao::novo("Bobina", &mut estado.bobina)
                 .opcao(mod_pdv::LarguraBobina::Mm80, "80 mm (a padrão)")
@@ -515,14 +557,6 @@ fn secao_impressao(
             }
         }
     });
-    if estado.impressao.is_some() {
-        ui.add_space(Espaco::E12);
-        let pode = sessao.concede("pdv.impressao.configurar");
-        let bobina = crate::comprovante::bobina(estado.bobina.unwrap_or_default());
-        cartao(ui, |ui| {
-            impressora::secao(ui, pode, bobina, &mut estado.impressora_local);
-        });
-    }
 }
 
 /// A cópia de segurança automática da base local ([`crate::backup_local`]).
@@ -812,10 +846,29 @@ fn secao_acesso(
     sessao: &Sessao,
     estado: &mut EstadoTelaSettings,
 ) {
-    cartao(ui, |ui| {
-        segundo_fator::secao(ui, motor, sessao, &mut estado.segundo_fator);
-    });
-    ui.add_space(Espaco::E16);
+    ColunasCartoes::nova(LARGURA_CARTAO).mostrar(
+        ui,
+        estado,
+        |ui, estado| secao_equipe(ui, motor, sessao, estado),
+        |ui, estado| {
+            cartao(ui, |ui| {
+                segundo_fator::secao(ui, motor, sessao, &mut estado.segundo_fator);
+            });
+            ui.add_space(Espaco::E16);
+            cartao(ui, |ui| {
+                usuarios::secao_minha_senha(ui, motor, sessao, &mut estado.equipe);
+            });
+        },
+    );
+}
+
+/// Quem usa o sistema, os papéis e o teto de desconto de cada papel.
+fn secao_equipe(
+    ui: &mut egui::Ui,
+    motor: &Motor,
+    sessao: &Sessao,
+    estado: &mut EstadoTelaSettings,
+) {
     let mut recarregar = false;
     cartao(ui, |ui| {
         recarregar = usuarios::secao(ui, motor, sessao, &mut estado.equipe, &estado.usuarios);
@@ -823,10 +876,6 @@ fn secao_acesso(
     if recarregar {
         estado.usuarios = motor.usuarios().unwrap_or_default();
     }
-    ui.add_space(Espaco::E16);
-    cartao(ui, |ui| {
-        usuarios::secao_minha_senha(ui, motor, sessao, &mut estado.equipe);
-    });
     ui.add_space(Espaco::E16);
     let mut papeis_mudaram = false;
     cartao(ui, |ui| {
@@ -851,6 +900,12 @@ fn secao_acesso(
     ));
 }
 
+/// A largura de um cartão de ajustes: confortável para um formulário, sem esticar o campo.
+const LARGURA_CARTAO: f32 = 680.0;
+
 fn cartao(ui: &mut egui::Ui, conteudo: impl FnOnce(&mut egui::Ui)) {
-    Painel::novo().amplo().largura(680.0).mostrar(ui, conteudo);
+    Painel::novo()
+        .amplo()
+        .largura(LARGURA_CARTAO)
+        .mostrar(ui, conteudo);
 }

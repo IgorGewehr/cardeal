@@ -51,8 +51,6 @@ compilações ao mesmo tempo (o rust-analyzer conta como uma).
 0. **Telas nos três tamanhos** (1280/1536/1920 lógicos; skill `conferir-e-polir-tela`). Revisão de
    2026-12-09 nas telas principais e nas novas (Fiscal, papéis, assistente, devoluções,
    aprovações, extrato): o que cortava texto ou rolava de lado foi corrigido. Ainda abertos:
-   - Configurações a 1920: os cartões ocupam ~40% da largura e o resto fica vazio — decisão de
-     desenho (duas colunas de cartões?), opções em captura mostradas ao usuário;
    - Compras › Pedidos a 1280: o painel "Para resolver hoje" e os KPIs (que repetem atrasados e
      rascunhos) empurram a lista para baixo da dobra;
    - a cena `vendas` da demo não tem pedido (só o estado vazio).

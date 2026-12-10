@@ -133,13 +133,16 @@ pub fn secao(
     let mut recarregar = false;
     ui.horizontal(|ui| {
         ui.add(Rotulo::titulo_secao("Usuários"));
-        if gerencia
-            && e.novo.is_none()
-            && ui
-                .add(Botao::secundario("+ Novo usuário").pequeno())
-                .clicked()
-        {
-            e.novo = Some(FormNovo::default());
+        // O botão à direita do cabeçalho, como o "+ Novo papel" do cartão de baixo.
+        if gerencia && e.novo.is_none() {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui
+                    .add(Botao::secundario("+ Novo usuário").pequeno())
+                    .clicked()
+                {
+                    e.novo = Some(FormNovo::default());
+                }
+            });
         }
     });
     ui.add_space(Espaco::E8);
@@ -246,7 +249,9 @@ pub fn secao(
             row.col(|ui| {
                 ui.horizontal(|ui| {
                     ui.add(Rotulo::interface(u.nome.clone()));
-                    if u.id == eu {
+                    // Com a coluna de ações, o "você" vai nela (a própria linha não tem
+                    // "Editar"): ao lado do nome, saía cortado em "vo".
+                    if u.id == eu && !gerencia {
                         ui.add(Etiqueta::info("você"));
                     }
                 });
@@ -276,9 +281,10 @@ pub fn secao(
             });
             if gerencia {
                 row.col(|ui| {
-                    if u.id != eu
-                        && AcoesRegistro::novo().excluir(false).mostrar(ui)
-                            == Some(AcaoRegistro::Editar)
+                    if u.id == eu {
+                        ui.add(Etiqueta::info("você"));
+                    } else if AcoesRegistro::novo().excluir(false).mostrar(ui)
+                        == Some(AcaoRegistro::Editar)
                     {
                         editar = Some(i);
                     }

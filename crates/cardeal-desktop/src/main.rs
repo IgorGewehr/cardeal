@@ -589,6 +589,11 @@ impl EstadoAutenticado {
             }
             return;
         }
+        if cena == "config-impressao" {
+            self.area = Area::Configuracoes;
+            self.settings.abrir_impressao(motor, s);
+            return;
+        }
         if cena == "config-registro" {
             self.area = Area::Configuracoes;
             self.settings.abrir_registro(motor, s);

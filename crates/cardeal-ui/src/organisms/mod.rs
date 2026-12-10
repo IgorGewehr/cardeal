@@ -6,6 +6,7 @@ mod agenda_calendario;
 mod agenda_mes;
 mod arvore_hierarquia;
 mod cartao;
+mod colunas_cartoes;
 mod colunas_dialogo;
 mod confirmacao;
 mod decomposicao_preco;
@@ -30,6 +31,7 @@ pub use agenda_calendario::{AcaoAgenda, AgendaCalendario, BlocoAgenda, ModoCalen
 pub use agenda_mes::AgendaMes;
 pub use arvore_hierarquia::{ArvoreHierarquia, NoArvore, RespostaArvore};
 pub use cartao::Cartao;
+pub use colunas_cartoes::ColunasCartoes;
 pub use colunas_dialogo::ColunasDialogo;
 pub use confirmacao::{dialogo_confirmacao, dialogo_confirmacao_primaria, RespostaConfirmacao};
 pub use decomposicao_preco::{DecomposicaoDePreco, LinhaDecomposicao};
