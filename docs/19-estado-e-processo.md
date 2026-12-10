@@ -248,3 +248,18 @@ Cuidados de atualização: cópia da base antes de abrir com versão nova do pro
 no GitHub (workflow `release`, disparo manual: instala o `.rpm` e o `.exe` de verdade, sem publicar).
 A única release publicada continua a v0.2.0 (setembro, sem instalador do Windows): **ninguém recebe
 o trabalho de dezembro até marcar a v0.3.0**. Detalhes em `docs/build/atualizacao.md` §5.
+
+## Relatórios por tela e assistente (2026-12-10)
+
+- **Central de relatórios** (`central_relatorios/`): o botão "Relatórios" do cabeçalho (ligado por área em
+  `main.rs`, desenhado pelo `LayoutTela`) abre um diálogo com 4 relatórios da área — Vendas (por produto,
+  por classe, pedidos por dia, devoluções), Estoque (posição, por classe, curva ABC, reposição), Compras e
+  devoluções (pedidos, por fornecedor, devoluções ao fornecedor, por fornecedor), OS (resultado, peças,
+  receita por produto, resumo) e Financeiro (resultado por categoria, recebimentos, pagamentos, em aberto).
+  Período pré-carregado (`PeriodoRapido`), filtro de **classe mercadológica** (`EstadoRecorte`: vale a
+  subárvore) onde há produto e de **categoria do plano de contas** no Financeiro; prévia na tela
+  (`PreviaRelatorio`, cardeal-ui) e "Gerar PDF"/"Exportar Excel" (modelo `relatorio.rs`, o mesmo do Financeiro).
+  Para criar um relatório novo: uma função `fn(&Contexto) -> Result<Relatorio, String>` e uma entrada no `catalogo()` da área.
+- Financeiro não tem classe mercadológica (o título não carrega produto): ali o corte é a categoria do plano.
+- **Assistente de configuração**: novo passo "Plano de contas" (monta o plano padrão ao chegar).
+- Cenas de captura: `relatorios-<vendas|estoque|compras|os|financeiro>[-n]`.

@@ -5,12 +5,15 @@
 
 use std::path::Path;
 
-use super::*;
+use cardeal_cliente::Motor;
+use cardeal_kernel::{Data, Dinheiro};
 use cardeal_pdf::{
     gerar_relatorio, ColunaRelatorio, IdentidadeEmpresa, LinhaRelatorio, RelatorioPdf,
     SecaoRelatorio,
 };
 use cardeal_planilha::{Aba as AbaPlanilha, Celula, Planilha};
+use cardeal_ui::atoms::Botao;
+use cardeal_ui::organisms::{notificar, Notificacao};
 
 /// O conteúdo de uma célula.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -206,6 +209,20 @@ impl Relatorio {
         planilha.gerar()
     }
 
+    /// As linhas da primeira tabela já em texto, para a prévia na tela.
+    pub(crate) fn linhas_em_texto(&self) -> Vec<cardeal_ui::organisms::LinhaPrevia> {
+        self.tabelas.first().map_or_else(Vec::new, |t| {
+            t.linhas
+                .iter()
+                .map(|l| cardeal_ui::organisms::LinhaPrevia {
+                    celulas: l.celulas.iter().map(Valor::em_texto).collect(),
+                    destaque: l.destaque,
+                    recuo: l.recuo,
+                })
+                .collect()
+        })
+    }
+
     /// "Contas a pagar - 05-11-2026.pdf": o título e o subtítulo, sem o que o Windows recusa.
     pub(crate) fn nome_de_arquivo(&self, extensao: &str) -> String {
         let bruto = format!("{} - {}", self.titulo, self.subtitulo);
@@ -221,11 +238,11 @@ impl Relatorio {
 }
 
 /// Grava os bytes no arquivo escolhido e abre.
-fn gravar_e_abrir(ui: &egui::Ui, destino: &Path, bytes: &[u8]) {
+fn gravar_e_abrir(ctx: &egui::Context, destino: &Path, bytes: &[u8]) {
     match std::fs::write(destino, bytes) {
         Ok(()) => {
             notificar(
-                ui.ctx(),
+                ctx,
                 Notificacao::sucesso(format!(
                     "Gravado: {}",
                     destino
@@ -236,7 +253,7 @@ fn gravar_e_abrir(ui: &egui::Ui, destino: &Path, bytes: &[u8]) {
             let _ = open::that(destino);
         }
         Err(e) => notificar(
-            ui.ctx(),
+            ctx,
             Notificacao::erro(format!("Não consegui gravar o arquivo: {e}")),
         ),
     }
@@ -270,11 +287,36 @@ pub(crate) fn botoes(ui: &mut egui::Ui, motor: &Motor, montar: impl FnOnce() -> 
     };
     if pdf {
         match r.pdf(motor) {
-            Ok(bytes) => gravar_e_abrir(ui, &destino, &bytes),
+            Ok(bytes) => gravar_e_abrir(ui.ctx(), &destino, &bytes),
             Err(e) => notificar(ui.ctx(), Notificacao::erro(e)),
         }
     } else {
-        gravar_e_abrir(ui, &destino, &r.xlsx());
+        gravar_e_abrir(ui.ctx(), &destino, &r.xlsx());
+    }
+}
+
+/// Pede onde gravar e grava o relatório em PDF (`pdf`) ou Excel; o arquivo abre em seguida.
+pub(crate) fn salvar(ctx: &egui::Context, motor: &Motor, r: &Relatorio, pdf: bool) {
+    let (extensao, filtro) = if pdf {
+        ("pdf", "PDF")
+    } else {
+        ("xlsx", "Planilha do Excel")
+    };
+    let Some(destino) = rfd::FileDialog::new()
+        .set_title("Onde gravar o relatório")
+        .set_file_name(r.nome_de_arquivo(extensao))
+        .add_filter(filtro, &[extensao])
+        .save_file()
+    else {
+        return;
+    };
+    if pdf {
+        match r.pdf(motor) {
+            Ok(bytes) => gravar_e_abrir(ctx, &destino, &bytes),
+            Err(e) => notificar(ctx, Notificacao::erro(e)),
+        }
+    } else {
+        gravar_e_abrir(ctx, &destino, &r.xlsx());
     }
 }
 

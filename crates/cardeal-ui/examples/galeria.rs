@@ -18,8 +18,10 @@ use cardeal_ui::organisms::{
     dialogo_confirmacao, dialogo_confirmacao_primaria, notificar, AbasEmGrupos, AcaoDaBarra,
     ArvoreHierarquia, ColunaGrade, ColunasCartoes, ColunasDialogo, CondicaoPagamento,
     DecomposicaoDePreco, Dialogo, Gaveta, Grade, Grupo, Janela, LinhaDecomposicao, Notificacao,
-    Notificacoes, Ordenacao, Painel, PainelMargem, SeletorEmArvore, SeletorPagamento,
+    Notificacoes, Ordenacao, Painel, PainelMargem, PreviaRelatorio, SeletorEmArvore,
+    SeletorPagamento,
 };
+use cardeal_ui::organisms::{ColunaPrevia, LinhaPrevia};
 use cardeal_ui::tokens::{instalar_estilo, instalar_fontes, Espaco, Rubro, Tema, TemaUi};
 use eframe::egui;
 
@@ -924,6 +926,29 @@ impl eframe::App for Galeria {
                 ui.add(Caixa::nova(&mut self.marcada, "Imprimir o cupom fiscal"));
                 let mut sempre = true;
                 ui.add(Caixa::nova(&mut sempre, "Marcada (só para ver)"));
+
+                ui.add_space(Espaco::E24);
+                ui.add(Rotulo::titulo_secao("Prévia de relatório (antes do PDF)"));
+                let colunas = [
+                    ColunaPrevia { titulo: "Classe".into(), peso: 3.0, numero: false },
+                    ColunaPrevia { titulo: "Receita".into(), peso: 1.4, numero: true },
+                    ColunaPrevia { titulo: "%".into(), peso: 0.8, numero: true },
+                ];
+                let linha = |t: &str, v: &str, p: &str, destaque: bool, recuo: u8| LinhaPrevia {
+                    celulas: vec![t.into(), v.into(), p.into()],
+                    destaque,
+                    recuo,
+                };
+                let linhas = [
+                    linha("Peças", "R$ 8.420,00", "68,2%", true, 0),
+                    linha("Telas", "R$ 5.100,00", "41,3%", false, 1),
+                    linha("Baterias", "R$ 3.320,00", "26,9%", false, 1),
+                    linha("Serviços", "R$ 3.930,00", "31,8%", true, 0),
+                    linha("Total", "R$ 12.350,00", "", true, 0),
+                ];
+                PreviaRelatorio::nova(&colunas, &linhas, "galeria-previa")
+                    .altura(220.0)
+                    .mostrar(ui);
 
                 ui.add_space(Espaco::E24);
                 ui.add(Rotulo::titulo_secao("Grade: vazia · carregando"));

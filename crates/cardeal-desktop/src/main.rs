@@ -17,6 +17,7 @@
 mod assistente;
 mod aviso_defasados;
 mod backup_local;
+mod central_relatorios;
 mod compras_fundo;
 mod comprovante;
 mod danfce;
@@ -36,6 +37,7 @@ mod pagamento;
 mod pessoa;
 mod primeiros_passos;
 mod recorte_estrutura;
+mod relatorio;
 mod sped;
 mod tela_agenda;
 mod tela_clientes;
@@ -282,6 +284,19 @@ enum Area {
 }
 
 impl Area {
+    /// A área de relatórios que o cabeçalho desta tela abre (nem toda tela tem).
+    const fn relatorios(self) -> Option<central_relatorios::AreaRelatorio> {
+        use central_relatorios::AreaRelatorio as R;
+        match self {
+            Self::Vendas => Some(R::Vendas),
+            Self::Estoque => Some(R::Estoque),
+            Self::Compras => Some(R::Compras),
+            Self::Os => Some(R::Os),
+            Self::Financeiro => Some(R::Financeiro),
+            _ => None,
+        }
+    }
+
     const fn id(self) -> &'static str {
         match self {
             Self::Pdv => "pdv",
@@ -481,6 +496,8 @@ struct EstadoAutenticado {
     empresas: Vec<cardeal_cliente::EmpresaDoGrupo>,
     /// A configuração inicial em andamento (a faixa no alto das Configurações).
     assistente: Option<assistente::EstadoAssistente>,
+    /// O diálogo de relatórios da área aberta (botão "Relatórios" do cabeçalho).
+    relatorios: Option<central_relatorios::CentralRelatorios>,
 }
 
 impl EstadoAutenticado {
@@ -575,6 +592,28 @@ impl EstadoAutenticado {
             }
             abrir_passo(self, motor, a.passo);
             self.assistente = Some(a);
+            return;
+        }
+        // `relatorios-vendas`, `relatorios-os-2`…: o diálogo de relatórios da área, no relatório n.
+        if let Some(resto) = cena.strip_prefix("relatorios-") {
+            let (nome, n) = resto
+                .rsplit_once('-')
+                .and_then(|(a, n)| n.parse::<usize>().ok().map(|n| (a, n)))
+                .unwrap_or((resto, 0));
+            let (area, rel) = match nome {
+                "vendas" => (Area::Vendas, central_relatorios::AreaRelatorio::Vendas),
+                "estoque" => (Area::Estoque, central_relatorios::AreaRelatorio::Estoque),
+                "compras" => (Area::Compras, central_relatorios::AreaRelatorio::Compras),
+                "os" => (Area::Os, central_relatorios::AreaRelatorio::Os),
+                _ => (
+                    Area::Financeiro,
+                    central_relatorios::AreaRelatorio::Financeiro,
+                ),
+            };
+            self.area = area;
+            let mut r = central_relatorios::CentralRelatorios::abrir(rel, motor, s);
+            r.escolher(n);
+            self.relatorios = Some(r);
             return;
         }
         if cena == "agenda" {
@@ -983,6 +1022,7 @@ impl App {
             agenda,
             notas: tela_notas::EstadoNotas::default(),
             assistente: None,
+            relatorios: None,
         }));
     }
 }
@@ -1458,6 +1498,12 @@ impl eframe::App for App {
                     // As NFC-e que ficaram na fila saem sozinhas, em segundo plano.
                     fiscal_fundo::vigiar(ui.ctx(), motor, &estado.sessao);
                     compras_fundo::vigiar(ui.ctx(), motor, &estado.sessao);
+                    // O botão "Relatórios" do cabeçalho existe nas áreas que têm relatórios.
+                    let area_de_relatorios = estado.area.relatorios();
+                    cardeal_ui::organisms::habilitar_relatorios(
+                        ui.ctx(),
+                        area_de_relatorios.is_some(),
+                    );
                     match estado.area {
                         Area::Fiscal => {
                             tela_notas::mostrar(ui, motor, &estado.sessao, &mut estado.notas);
@@ -1540,6 +1586,20 @@ impl eframe::App for App {
                             tela_agenda::mostrar(ui, motor, &estado.sessao, &mut estado.agenda);
                         }
                     }
+                    if cardeal_ui::organisms::pedido_de_relatorios(ui.ctx()) {
+                        if let Some(area) = area_de_relatorios {
+                            estado.relatorios = Some(central_relatorios::CentralRelatorios::abrir(
+                                area,
+                                motor,
+                                &estado.sessao,
+                            ));
+                        }
+                    }
+                    if let Some(r) = &mut estado.relatorios {
+                        if r.mostrar(ui.ctx(), motor, &estado.sessao) {
+                            estado.relatorios = None;
+                        }
+                    }
                 }
             });
 
@@ -1614,6 +1674,13 @@ impl eframe::App for App {
                     {
                         estado.area = Area::Configuracoes;
                         abrir_passo(estado, motor, passo);
+                        if passo == assistente::Passo::PlanoDeContas {
+                            if let Some(frase) =
+                                tela_financeiro::montar_plano_padrao(motor, &estado.sessao)
+                            {
+                                notificar(ctx, Notificacao::sucesso(frase));
+                            }
+                        }
                     }
                 }
                 assistente::Pedido::Sair | assistente::Pedido::PrimeirosPassos => {

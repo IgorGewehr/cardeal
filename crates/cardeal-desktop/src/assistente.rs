@@ -25,6 +25,7 @@ pub enum Passo {
     Conexao,
     Nfce,
     Nfe,
+    PlanoDeContas,
     Equipe,
     Pronto,
 }
@@ -55,6 +56,7 @@ impl Passo {
             Self::Conexao => "Teste ou produção",
             Self::Nfce => "NFC-e",
             Self::Nfe => "NF-e",
+            Self::PlanoDeContas => "Plano de contas",
             Self::Equipe => "Equipe",
             Self::Pronto => "Pronto",
         }
@@ -69,6 +71,7 @@ impl Passo {
             Self::Conexao => "Comece em teste",
             Self::Nfce => "NFC-e — o cupom do caixa",
             Self::Nfe => "NF-e — a nota para empresas e devoluções",
+            Self::PlanoDeContas => "O plano de contas já está montado",
             Self::Equipe => "Quem mais vai usar o Lunno",
             Self::Pronto => "A empresa está configurada",
         }
@@ -106,6 +109,12 @@ impl Passo {
                 "A série e o último número usado. Os CFOPs saem das operações fiscais, mais \
                  abaixo nesta mesma tela — a biblioteca padrão já vem pronta."
             }
+            Self::PlanoDeContas => {
+                "O Lunno montou agora o plano de contas padrão e as categorias (serviços, vendas, \
+                 compras, impostos, folha…): toda ordem de serviço, venda e PDV já entra no \
+                 Financeiro como receita da categoria certa, sem você cadastrar nada. Ajuste \
+                 depois em Financeiro › Plano de contas — o que você criar é respeitado."
+            }
             Self::Equipe => {
                 "Cadastre cada pessoa com o seu login e o seu papel (o caixa não vê custo, o \
                  vendedor tem teto de desconto). Pode ser depois."
@@ -121,7 +130,7 @@ impl Passo {
     #[must_use]
     pub const fn tela(self) -> Tela {
         match self {
-            Self::Empresa | Self::Pronto => Tela::Empresa,
+            Self::Empresa | Self::PlanoDeContas | Self::Pronto => Tela::Empresa,
             Self::Notas => Tela::Fiscal(None),
             Self::Certificado => Tela::Fiscal(Some(SecaoFiscal::Certificado)),
             Self::Dados => Tela::Fiscal(Some(SecaoFiscal::Dados)),
@@ -169,7 +178,7 @@ impl EstadoAssistente {
         if self.emitir != Some(false) {
             v.extend(Passo::FISCAIS);
         }
-        v.extend([Passo::Equipe, Passo::Pronto]);
+        v.extend([Passo::PlanoDeContas, Passo::Equipe, Passo::Pronto]);
         v
     }
 
@@ -275,10 +284,10 @@ mod testes {
     #[test]
     fn sem_notas_o_assistente_pula_o_fiscal_e_com_notas_passa_por_tudo() {
         let mut e = EstadoAssistente::default();
-        assert_eq!(e.sequencia().len(), 9);
+        assert_eq!(e.sequencia().len(), 10);
         assert_eq!(e.avancar(), Passo::Notas);
-        assert_eq!(e.responder_notas(false), Passo::Equipe);
-        assert_eq!(e.sequencia().len(), 4);
+        assert_eq!(e.responder_notas(false), Passo::PlanoDeContas);
+        assert_eq!(e.sequencia().len(), 5);
         assert_eq!(e.voltar(), Passo::Notas);
         assert_eq!(e.responder_notas(true), Passo::Certificado);
         assert_eq!(e.passo.tela(), Tela::Fiscal(Some(SecaoFiscal::Certificado)));
@@ -287,6 +296,7 @@ mod testes {
             Passo::Conexao,
             Passo::Nfce,
             Passo::Nfe,
+            Passo::PlanoDeContas,
             Passo::Equipe,
         ] {
             assert_eq!(e.avancar(), esperado);

@@ -12,12 +12,51 @@
 //! estado mutável pode alimentar cabeçalho, lista e detalhe sem o borrow-checker reclamar de
 //! acesso duplo.
 
-use egui::{ScrollArea, Ui};
+use egui::{Context, ScrollArea, Ui};
+
+use crate::atoms::Botao;
 
 use crate::tokens::{Espaco, TemaUi};
 
 /// Largura da janela abaixo da qual lista e detalhe se empilham em vez de ficar lado a lado.
 const LIMIAR_COLUNAS: f32 = 900.0;
+
+const ID_RELATORIOS_LIGADOS: &str = "lunno-relatorios-ligados";
+const ID_RELATORIOS_PEDIDO: &str = "lunno-relatorios-pedido";
+
+/// Liga (ou desliga) o botão **Relatórios** no cabeçalho de toda tela que usa o [`LayoutTela`]:
+/// o app decide por área se há relatórios, e a tela não precisa saber. O clique vira um pedido
+/// que o app lê com [`pedido_de_relatorios`].
+pub fn habilitar_relatorios(ctx: &Context, ligado: bool) {
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new(ID_RELATORIOS_LIGADOS), ligado));
+}
+
+/// `true` uma vez por clique no botão **Relatórios** do cabeçalho (e zera o pedido).
+#[must_use]
+pub fn pedido_de_relatorios(ctx: &Context) -> bool {
+    ctx.data_mut(|d| {
+        let id = egui::Id::new(ID_RELATORIOS_PEDIDO);
+        let pedido = d.get_temp::<bool>(id).unwrap_or(false);
+        d.insert_temp(id, false);
+        pedido
+    })
+}
+
+fn botao_relatorios(ui: &mut Ui) {
+    let ligado = ui
+        .ctx()
+        .data(|d| d.get_temp::<bool>(egui::Id::new(ID_RELATORIOS_LIGADOS)))
+        .unwrap_or(false);
+    if ligado
+        && ui
+            .add(Botao::secundario("Relatórios").pequeno())
+            .on_hover_text("Relatórios desta área, com período e classe, em PDF ou Excel")
+            .clicked()
+    {
+        ui.ctx()
+            .data_mut(|d| d.insert_temp(egui::Id::new(ID_RELATORIOS_PEDIDO), true));
+    }
+}
 
 /// O esqueleto de uma tela: cabeçalho + corpo rolável, com ou sem painel de detalhe.
 #[must_use]
@@ -50,7 +89,10 @@ impl LayoutTela {
         corpo: impl FnOnce(&mut Ui, &mut T),
     ) {
         let largura = ui.available_width();
-        cabecalho(ui, &self.titulo, |ui| acoes(ui, &mut *estado));
+        cabecalho(ui, &self.titulo, |ui| {
+            acoes(ui, &mut *estado);
+            botao_relatorios(ui);
+        });
         corpo_rolavel(ui, largura, |ui| corpo(ui, &mut *estado));
     }
 
@@ -116,6 +158,7 @@ impl LayoutTela {
                 egui::Layout::right_to_left(egui::Align::Center),
                 |ui| {
                     acoes(ui, &mut *estado);
+                    botao_relatorios(ui);
                     if let Some(c) = chave.as_mut() {
                         ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                             c(ui, &mut *estado);
@@ -139,6 +182,7 @@ impl LayoutTela {
                     egui::Layout::right_to_left(egui::Align::Center),
                     |ui| {
                         acoes(ui, &mut *estado);
+                        botao_relatorios(ui);
                         ui.add_space(Espaco::E24);
                         let filho =
                             ui.with_layout(egui::Layout::left_to_right(egui::Align::Max), |ui| {
@@ -181,7 +225,10 @@ impl LayoutTela {
         detalhe: impl FnOnce(&mut Ui, &mut T),
     ) {
         let cores = ui.cores();
-        cabecalho(ui, &self.titulo, |ui| acoes(ui, &mut *estado));
+        cabecalho(ui, &self.titulo, |ui| {
+            acoes(ui, &mut *estado);
+            botao_relatorios(ui);
+        });
 
         let largura = ui.available_width();
         if largura >= LIMIAR_COLUNAS {

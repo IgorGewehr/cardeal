@@ -554,7 +554,7 @@ impl EstadoTelaFinanceiro {
 }
 
 /// A frase do que o plano padrão fez, para o aviso e o botão da aba Plano de contas.
-pub(super) fn texto_do_padrao(r: &mod_financeiro::PadraoGarantido) -> String {
+pub(crate) fn texto_do_padrao(r: &mod_financeiro::PadraoGarantido) -> String {
     let mut partes = Vec::new();
     if r.contas_criadas > 0 {
         partes.push(format!("{} conta(s) no plano", r.contas_criadas));
@@ -575,4 +575,26 @@ pub(super) fn texto_do_padrao(r: &mod_financeiro::PadraoGarantido) -> String {
         ));
     }
     format!("Plano padrão completado: {}", partes.join(", "))
+}
+
+/// Monta o plano de contas padrão agora (o assistente de configuração chama ao chegar no
+/// passo). Devolve a frase do que fez; `None` quando a pessoa não pode editar o plano, quando
+/// nada faltava ou quando falhou (o erro vai ao log: o assistente segue).
+pub(crate) fn montar_plano_padrao(motor: &Motor, sessao: &Sessao) -> Option<String> {
+    if !sessao.concede("financeiro.plano.editar") {
+        return None;
+    }
+    let r: Result<mod_financeiro::PadraoGarantido, _> = motor.executar(
+        sessao,
+        "financeiro.garantir_plano_padrao.v1",
+        &mod_financeiro::GarantirPlanoPadrao,
+    );
+    match r {
+        Ok(r) if !r.nada() => Some(texto_do_padrao(&r)),
+        Ok(_) => None,
+        Err(e) => {
+            tracing::warn!("plano padrão não montado: {}", e.mensagem);
+            None
+        }
+    }
 }
