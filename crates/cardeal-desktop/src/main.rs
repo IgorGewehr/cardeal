@@ -1164,8 +1164,9 @@ impl eframe::App for App {
                         )
                     } else {
                         format!(
-                            "{} pertence ao sistema (instalado pelo pacote). Atualize com \
-                             `sudo dnf upgrade cardeal` ou baixe o pacote novo em {pagina}.",
+                            "{} pertence ao sistema (instalado pelo pacote). Baixe o \
+                             pacote `.rpm` novo em {pagina} e abra-o (ou rode \
+                             `sudo dnf install ./cardeal-*.rpm`).",
                             caminho.display()
                         )
                     };

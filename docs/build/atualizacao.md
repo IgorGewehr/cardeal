@@ -81,21 +81,21 @@ sai com a confirmação aberta.
 O app só oferece atualização quando a **versão do `Cargo.toml`** é menor que a da última release
 do GitHub. Por isso há um jeito único de marcar uma versão:
 
-1. `cargo xtask lancar-versao 0.3.0` — confere que a árvore está limpa e em dia com o remoto,
-   troca a versão do workspace, do `Cargo.lock` e o `Release:` do `.spec` (volta a 1). Só edita;
-   nada sai da máquina.
-2. **Ensaio** no GitHub (Actions › release › Run workflow, no ramo): constrói os dois
+1. **Ensaio** no GitHub (Actions › release › Run workflow, no ramo a lançar): constrói os dois
    instaladores e os **instala de verdade** — o `.rpm` num Fedora limpo (`cardeal-desktop
    --versao` tem que ser a versão do Cargo), o `Lunno-Instalador.exe` em silêncio no Windows
    (versão no registro, executável idêntico ao que o autoatualizador baixa, desinstalação). Não
    publica nada.
-3. `cargo xtask lancar-versao 0.3.0 --publicar` — commita, cria a tag `v0.3.0` e envia. O envio
-   da tag roda o mesmo workflow e, passando, **publica a release** (instaladores, binários
-   puros e `.sha256`). O workflow recusa tag diferente da versão do Cargo.
+2. `cargo xtask lancar-versao 0.3.0 --publicar` — com a árvore limpa e em dia com o remoto, troca
+   a versão do workspace, do `Cargo.lock` e o `Release:` do `.spec` (volta a 1), commita, cria a
+   tag `v0.3.0` e envia. O envio da tag roda o mesmo workflow e, passando, **publica a release**
+   (instaladores, binários puros e `.sha256`). O workflow recusa tag diferente da versão do
+   Cargo. Sem `--publicar` o comando só edita os arquivos (para ver o que muda; desfaça com
+   `git checkout -- .`).
 
 Quem já tem o Lunno vê a pílula "Atualizar para v0.3.0" na próxima abertura (Windows: instalação
 por usuário, troca sozinho; Linux: o `.rpm` é do sistema, então a tela manda baixar o pacote novo
-ou `sudo dnf install <o .rpm da release>`). Quem não tem baixa:
+ou `sudo dnf install ./cardeal-*.rpm`; um botão que baixa e instala o `.rpm` sozinho é pendência). Quem não tem baixa:
 
 - Windows: `https://github.com/IgorGewehr/cardeal/releases/latest/download/Lunno-Instalador.exe`
 - Linux (Fedora): o `.rpm` da mesma página, `sudo dnf install ./cardeal-*.rpm`
