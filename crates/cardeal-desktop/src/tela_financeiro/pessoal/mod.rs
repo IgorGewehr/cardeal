@@ -52,6 +52,10 @@ pub(crate) struct EstadoPessoal {
     lancamentos: Vec<LancamentoPessoal>,
     sugestoes: Sugestoes,
     busca: String,
+    /// O filtro de situação da lista (ver `lista::Situacao`).
+    situacao: lista::Situacao,
+    /// A ordem da lista (pelo cabeçalho).
+    ordenacao: cardeal_ui::organisms::Ordenacao,
     erro: Option<String>,
     carregado: bool,
     dlg: DlgPessoal,
