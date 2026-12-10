@@ -46,6 +46,8 @@ pub(super) struct EstadoCheques {
     pub(super) itens: Vec<ItemCheque>,
     /// 0 = em carteira, 1 = compensados, 2 = devolvidos, 3 = todos.
     pub(super) filtro: u8,
+    busca: String,
+    ordenacao: Ordenacao,
     pub(super) erro: Option<String>,
     pub(super) abertas: Vec<ItemTituloEmAberto>,
     pub(super) contas: Vec<ItemContaDisponivel>,
@@ -85,18 +87,89 @@ impl EstadoCheques {
             .unwrap_or_default();
         self.acao = None;
     }
+}
 
-    fn visiveis(&self) -> Vec<&ItemCheque> {
-        self.itens
-            .iter()
-            .filter(|i| match self.filtro {
-                0 => i.cheque.estado == EstadoCheque::EmCarteira,
-                1 => i.cheque.estado == EstadoCheque::Compensado,
-                2 => i.cheque.estado == EstadoCheque::Devolvido,
-                _ => true,
-            })
-            .collect()
+/// O cheque na grade, com o número na frente: na tela estreita o corte pega o banco, não o
+/// número que se confere com o papel.
+fn resumo(d: &DadosDoCheque) -> String {
+    format!(
+        "nº {} · Banco {} · Ag. {} · C/C {}",
+        d.numero, d.banco, d.agencia, d.conta
+    )
+}
+
+/// Quem a grade mostra abaixo do emitente: o cliente do título ou, sem ele, a descrição.
+fn de_quem(i: &ItemCheque, nomes: &HashMap<Id, String>) -> String {
+    i.cliente
+        .and_then(|c| nomes.get(&c).cloned())
+        .or_else(|| i.descricao.clone())
+        .unwrap_or_default()
+}
+
+/// Em que pé está o cheque, na ordem do trabalho: pode ir ao banco, voltou (cobrar),
+/// pré-datado e compensado.
+fn etapa(c: &mod_financeiro::cheque::Cheque, hoje: Data) -> u8 {
+    match c.estado {
+        EstadoCheque::EmCarteira if c.pronto_para_depositar(hoje) => 0,
+        EstadoCheque::Devolvido => 1,
+        EstadoCheque::EmCarteira => 2,
+        EstadoCheque::Compensado => 3,
     }
+}
+
+/// Os cheques que a grade mostra: a situação escolhida, a busca (emitente, cliente, banco,
+/// número, valor) e a ordem do cabeçalho (Bom para, Emitente, Cheque, Valor, Situação). Sem
+/// clique, a ordem do servidor: o "bom para" mais antigo primeiro.
+fn visiveis<'a>(
+    c: &'a EstadoCheques,
+    nomes: &HashMap<Id, String>,
+    hoje: Data,
+) -> Vec<&'a ItemCheque> {
+    let termo = c.busca.trim();
+    let mut linhas: Vec<&ItemCheque> = c
+        .itens
+        .iter()
+        .filter(|i| match c.filtro {
+            0 => i.cheque.estado == EstadoCheque::EmCarteira,
+            1 => i.cheque.estado == EstadoCheque::Compensado,
+            2 => i.cheque.estado == EstadoCheque::Devolvido,
+            _ => true,
+        })
+        .filter(|i| {
+            termo.is_empty()
+                || cardeal_kernel::texto::casa_por_palavras(
+                    &format!(
+                        "{} {} {} {}",
+                        i.cheque.dados.emitente,
+                        de_quem(i, nomes),
+                        resumo(&i.cheque.dados),
+                        i.cheque.valor.formatar_com_simbolo()
+                    ),
+                    termo,
+                )
+        })
+        .collect();
+    if let Some((coluna, direcao)) = c.ordenacao.atual() {
+        let texto = |t: &str| cardeal_kernel::texto::sem_acentos(t).to_lowercase();
+        linhas.sort_by(|a, b| {
+            let (x, y) = (&a.cheque, &b.cheque);
+            let ordem = match coluna {
+                0 => x.bom_para.cmp(&y.bom_para),
+                1 => texto(&x.dados.emitente).cmp(&texto(&y.dados.emitente)),
+                2 => resumo(&x.dados).cmp(&resumo(&y.dados)),
+                3 => x.valor.cmp(&y.valor),
+                4 => etapa(x, hoje)
+                    .cmp(&etapa(y, hoje))
+                    .then(x.bom_para.cmp(&y.bom_para)),
+                _ => std::cmp::Ordering::Equal,
+            };
+            match direcao {
+                Direcao::Ascendente => ordem,
+                Direcao::Descendente => ordem.reverse(),
+            }
+        });
+    }
+    linhas
 }
 
 fn data(texto: &str, rotulo: &str) -> Result<Data, String> {
@@ -272,27 +345,32 @@ pub(super) fn painel_cheques(
     ])
     .mostrar(ui);
     ui.add_space(Espaco::E12);
-    ui.horizontal(|ui| {
-        if ui.add(Botao::primario("+ Receber cheque")).clicked() {
-            estado.cheques.form = Some(FormCheque {
-                recebido_em: hoje.formatar(),
-                ..FormCheque::default()
-            });
-        }
-        ui.add_space(Espaco::E12);
-        if let Some(f) = Abas::nova(&[
-            (0_u8, "Em carteira"),
-            (1, "Compensados"),
-            (2, "Devolvidos"),
-            (3, "Todos"),
-        ])
-        .selecionada(estado.cheques.filtro)
-        .id_salt("cheques-filtro")
-        .mostrar(ui)
-        {
-            estado.cheques.filtro = f;
-        }
-    });
+    let mut situacao = Some(estado.cheques.filtro);
+    let mut receber = false;
+    BarraFiltros::nova(&mut estado.cheques.busca)
+        .marcador("Buscar por emitente, cliente, banco ou número")
+        .filtro(|ui| {
+            SeletorOpcao::novo("Situação do cheque", &mut situacao)
+                .sem_rotulo()
+                .opcao(0, "Em carteira")
+                .opcao(1, "Compensados")
+                .opcao(2, "Devolvidos")
+                .opcao(3, "Todos")
+                .mostrar(ui);
+        })
+        .acao(|ui| {
+            receber = ui.add(Botao::primario("+ Receber cheque")).clicked();
+        })
+        .mostrar(ui);
+    if let Some(f) = situacao {
+        estado.cheques.filtro = f;
+    }
+    if receber {
+        estado.cheques.form = Some(FormCheque {
+            recebido_em: hoje.formatar(),
+            ..FormCheque::default()
+        });
+    }
     formulario(ui, motor, sessao, estado);
     ui.add_space(Espaco::E8);
     grade(ui, hoje, estado);
@@ -403,16 +481,11 @@ fn formulario(
 }
 
 fn grade(ui: &mut egui::Ui, hoje: Data, estado: &mut EstadoTelaFinanceiro) {
-    let linhas: Vec<ItemCheque> = estado.cheques.visiveis().into_iter().cloned().collect();
-    let nomes: Vec<String> = linhas
-        .iter()
-        .map(|i| {
-            i.cliente
-                .and_then(|c| estado.nomes.get(&c).cloned())
-                .or_else(|| i.descricao.clone())
-                .unwrap_or_default()
-        })
+    let linhas: Vec<ItemCheque> = visiveis(&estado.cheques, &estado.nomes, hoje)
+        .into_iter()
+        .cloned()
         .collect();
+    let nomes: Vec<String> = linhas.iter().map(|i| de_quem(i, &estado.nomes)).collect();
     let mut abrir: Option<AcaoCheque> = None;
     let contas_padrao = estado
         .cheques
@@ -420,16 +493,19 @@ fn grade(ui: &mut egui::Ui, hoje: Data, estado: &mut EstadoTelaFinanceiro) {
         .iter()
         .find(|c| !c.e_caixa)
         .map(|c| c.conta);
-    Grade::nova(vec![
-        ColunaGrade::nova("Bom para").largura(90.0),
-        ColunaGrade::nova("Emitente").largura(220.0),
-        ColunaGrade::nova("Cheque").largura(300.0),
+    let resposta = Grade::nova(vec![
+        // O Cheque leva a sobra: com todas fixas, a soma passava da grade a 1280 e todas
+        // encolhiam ("Bom …"). O número vem na frente e o resto aparece com o mouse.
+        ColunaGrade::nova("Bom para").largura(100.0),
+        ColunaGrade::nova("Emitente").largura(200.0),
+        ColunaGrade::nova("Cheque"),
         ColunaGrade::nova("Valor").largura(110.0).numero(),
         ColunaGrade::nova("Situação").largura(170.0),
-        ColunaGrade::nova("").largura(200.0),
+        ColunaGrade::nova("").largura(180.0),
     ])
     .com_acoes()
     .id_salt("cheques")
+    .ordenacao(estado.cheques.ordenacao.atual())
     .vazio("Nenhum cheque neste recorte.")
     .mostrar(ui, linhas.len(), |i, row| {
         let item = &linhas[i];
@@ -446,7 +522,8 @@ fn grade(ui: &mut egui::Ui, hoje: Data, estado: &mut EstadoTelaFinanceiro) {
             });
         });
         row.col(|ui| {
-            ui.add(Rotulo::campo(c.dados.resumo()));
+            let texto = resumo(&c.dados);
+            ui.add(Rotulo::campo(texto.clone())).on_hover_text(texto);
         });
         row.col(|ui| {
             ui.add(ValorDinheiro::novo(c.valor).neutro());
@@ -456,8 +533,9 @@ fn grade(ui: &mut egui::Ui, hoje: Data, estado: &mut EstadoTelaFinanceiro) {
         });
         row.col(|ui| {
             ui.horizontal(|ui| {
+                // Secundário: um botão violeta por linha deixava a grade colorida.
                 if c.estado == EstadoCheque::EmCarteira
-                    && ui.add(Botao::primario("Compensou").pequeno()).clicked()
+                    && ui.add(Botao::secundario("Compensou").pequeno()).clicked()
                 {
                     abrir = Some(AcaoCheque::Compensar {
                         cheque: c.id,
@@ -477,8 +555,73 @@ fn grade(ui: &mut egui::Ui, hoje: Data, estado: &mut EstadoTelaFinanceiro) {
             });
         });
     });
+    let _ = estado.cheques.ordenacao.clicar(&resposta);
     if abrir.is_some() {
         estado.cheques.acao = abrir;
+    }
+}
+
+/// A cena `financeiro-cheques`: três cheques nas contas a receber da demonstração — um que já
+/// pode ir ao banco, um pré-datado e um que voltou.
+#[cfg(feature = "demo")]
+pub(super) fn preparar_demo(motor: &Motor, sessao: &Sessao) {
+    let abertas: Vec<ItemTituloEmAberto> = motor
+        .consultar(
+            sessao,
+            "financeiro.titulos_a_receber_em_aberto.v1",
+            &TitulosAReceberEmAberto,
+        )
+        .unwrap_or_default();
+    let hoje = Data::hoje(Fuso::BRASILIA).em_dias();
+    let cheques = [
+        (
+            "Marcos Antônio Ribeiro",
+            "001",
+            "1234",
+            "56789-0",
+            "000123",
+            0,
+        ),
+        (
+            "Comercial Bortolini LTDA",
+            "341",
+            "0442",
+            "10220-1",
+            "004512",
+            20,
+        ),
+        ("Juliana Prates", "104", "2210", "33012-7", "000877", -5),
+    ];
+    for (p, (emitente, banco, agencia, conta, numero, dias)) in abertas.iter().zip(cheques) {
+        let r: Result<ChequeRegistrado, _> = motor.executar(
+            sessao,
+            "financeiro.registrar_cheque.v1",
+            &RegistrarCheque {
+                parcela: p.parcela,
+                valor: p.valor_original - p.valor_baixado,
+                recebido_em: Data::de_dias(hoje - 10),
+                bom_para: Data::de_dias(hoje + dias),
+                dados: DadosDoCheque {
+                    banco: banco.into(),
+                    agencia: agencia.into(),
+                    conta: conta.into(),
+                    numero: numero.into(),
+                    emitente: emitente.into(),
+                    documento_emitente: None,
+                },
+            },
+        );
+        if let (Ok(r), true) = (r, dias < 0) {
+            let _: Result<ChequeFoiDevolvido, _> = motor.executar(
+                sessao,
+                "financeiro.devolver_cheque.v1",
+                &DevolverCheque {
+                    cheque: r.cheque,
+                    alinea: Some(11),
+                    observacao: "Sem fundos na primeira apresentação".into(),
+                },
+            );
+        }
     }
 }
 
@@ -558,5 +701,77 @@ fn acao(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut EstadoTe
             Ok(m) => notificar(ui.ctx(), Notificacao::sucesso(m)),
             Err(e) => notificar(ui.ctx(), Notificacao::erro(e)),
         }
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+    use mod_financeiro::cheque::Cheque;
+
+    fn item(emitente: &str, bom_para: i32, estado: EstadoCheque) -> ItemCheque {
+        ItemCheque {
+            cheque: Cheque {
+                id: Id::novo(),
+                empresa: Id::novo(),
+                parcela: Id::novo(),
+                baixa: Id::novo(),
+                dados: DadosDoCheque {
+                    banco: "001".into(),
+                    agencia: "1234".into(),
+                    conta: "5678-9".into(),
+                    numero: "000123".into(),
+                    emitente: emitente.into(),
+                    documento_emitente: None,
+                },
+                valor: Dinheiro::reais(100),
+                recebido_em: Data::de_dias(0),
+                bom_para: Data::de_dias(bom_para),
+                estado,
+                conta_deposito: None,
+                compensado_em: None,
+                lancamento_compensacao: None,
+                devolvido_em: None,
+                alinea: None,
+                motivo: None,
+            },
+            cliente: None,
+            descricao: None,
+        }
+    }
+
+    #[test]
+    fn situacao_poe_primeiro_o_que_pode_ir_ao_banco_e_a_busca_ignora_acento() {
+        let hoje = Data::de_dias(10);
+        let mut c = EstadoCheques {
+            itens: vec![
+                item("Ângela Souza", 30, EstadoCheque::EmCarteira),
+                item("Bruno Lima", 5, EstadoCheque::Devolvido),
+                item("Carla Dias", 8, EstadoCheque::EmCarteira),
+            ],
+            filtro: 3,
+            ..EstadoCheques::default()
+        };
+        let nomes = HashMap::new();
+        let emitentes = |c: &EstadoCheques| {
+            visiveis(c, &nomes, hoje)
+                .iter()
+                .map(|i| i.cheque.dados.emitente.clone())
+                .collect::<Vec<_>>()
+        };
+        let _ = c.ordenacao.clicar(&cardeal_ui::organisms::RespostaGrade {
+            linha_clicada: None,
+            coluna_clicada: Some(4),
+        });
+        assert_eq!(
+            emitentes(&c),
+            ["Carla Dias", "Bruno Lima", "Ângela Souza"],
+            "pode depositar, voltou, pré-datado"
+        );
+        c.busca = "angela".into();
+        assert_eq!(emitentes(&c), ["Ângela Souza"]);
+        c.busca.clear();
+        c.filtro = 0;
+        assert_eq!(emitentes(&c).len(), 2, "em carteira");
     }
 }

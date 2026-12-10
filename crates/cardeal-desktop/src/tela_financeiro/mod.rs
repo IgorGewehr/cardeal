@@ -886,6 +886,10 @@ impl EstadoTelaFinanceiro {
             "financeiro-custos" => self.aba = Aba::Custos,
             "financeiro-dre" => self.aba = Aba::Resultado,
             "financeiro-cobranca" => self.aba = Aba::Cobranca,
+            "financeiro-cheques" => {
+                self.aba = Aba::Cheques;
+                cheques::preparar_demo(motor, sessao);
+            }
             "financeiro-plano" => self.aba = Aba::Plano,
             "financeiro-conciliacao" => self.aba = Aba::Conciliacao,
             "financeiro-dfc" => {
