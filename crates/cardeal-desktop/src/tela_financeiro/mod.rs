@@ -458,6 +458,8 @@ pub struct EstadoTelaFinanceiro {
     /// Aba Cobrança: o aging carregado e se está olhando o a pagar.
     aging: Option<mod_financeiro::aging::Aging>,
     cobranca_pagar: bool,
+    busca_devedores: String,
+    ordenacao_devedores: Ordenacao,
     /// A fila de hoje da régua de cobrança.
     fila_cobranca: Option<mod_financeiro::FilaDoDia>,
     /// A situação fiscal (para o aviso do certificado na Visão).
