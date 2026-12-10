@@ -62,12 +62,11 @@ pub fn produto_do_lote(
 }
 
 fn casa(f: &FiltroDeLote, p: &ProdutoDoLote) -> bool {
+    // Sem acento e palavra por palavra, como as outras buscas: "acucar" acha "Açúcar Cristal".
     let contem = |campo: &str, termo: &Option<String>| {
         termo
-            .as_ref()
-            .map(|t| t.trim().to_lowercase())
-            .filter(|t| !t.is_empty())
-            .is_none_or(|t| campo.to_lowercase().contains(&t))
+            .as_deref()
+            .is_none_or(|t| cardeal_kernel::texto::casa_por_palavras(campo, t))
     };
     let centavos = p.custo / 10_000; // `Preco` tem escala 1e-6; centavo = 1e-2
     f.grupos

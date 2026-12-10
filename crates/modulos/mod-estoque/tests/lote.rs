@@ -437,6 +437,26 @@ fn lote_tambem_desativa_e_reativa_e_a_lista_filtra_por_grupo() {
         },
     );
     assert_eq!(busca.iter().map(|p| p.produto).collect::<Vec<_>>(), vec![b]);
+
+    // Sem acento e em qualquer ordem, como as outras buscas do app.
+    let acucar = c.produto("Açúcar Cristal", h);
+    for termo in ["acucar", "cristal açucar"] {
+        let achados: Vec<ProdutoParaLote> = c.consulta(
+            "estoque.produtos_para_lote.v1",
+            &ProdutosParaLote {
+                filtro: FiltroDeLote {
+                    busca: Some(termo.into()),
+                    ..FiltroDeLote::default()
+                },
+                ..ProdutosParaLote::default()
+            },
+        );
+        assert_eq!(
+            achados.iter().map(|p| p.produto).collect::<Vec<_>>(),
+            vec![acucar],
+            "{termo}"
+        );
+    }
 }
 
 fn fiscal(f: impl FnOnce(&mut CamposFiscais)) -> CamposFiscais {

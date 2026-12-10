@@ -628,6 +628,16 @@ fn radar(ui: &mut egui::Ui, estado: &mut EstadoTelaEstoque) {
     }
 }
 
+/// Na ordem crescente do cabeçalho, o que não tem valor ("—") vai para o fim.
+fn sem_valor_no_fim<T: Ord>(a: Option<T>, b: Option<T>) -> std::cmp::Ordering {
+    match (a, b) {
+        (Some(x), Some(y)) => x.cmp(&y),
+        (Some(_), None) => std::cmp::Ordering::Less,
+        (None, Some(_)) => std::cmp::Ordering::Greater,
+        (None, None) => std::cmp::Ordering::Equal,
+    }
+}
+
 /// Ordena `produtos` pela coluna clicada no cabeçalho da [`Grade`] (mesma ordem das colunas
 /// declaradas em `lista`: Produto, NCM, Disponível, Reservado, Custo médio).
 fn ordenar_produtos(produtos: &mut [ItemProdutoComSaldo], coluna: usize, direcao: Direcao) {

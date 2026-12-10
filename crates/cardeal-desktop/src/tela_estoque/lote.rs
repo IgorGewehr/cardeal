@@ -25,6 +25,7 @@ pub(super) struct EstadoLote {
     pub(super) busca: String,
     pub(super) produtos: Vec<ProdutoParaLote>,
     pub(super) marcados: HashSet<Id>,
+    ordenacao: Ordenacao,
     /// 0 = manter, 1 = definir, 2 = voltar a herdar.
     pub(super) margem_modo: u8,
     pub(super) margem: String,
@@ -212,6 +213,73 @@ impl EstadoLote {
     }
 }
 
+/// Os produtos que a grade mostra, na ordem do cabeçalho (índices em `produtos`): marcados,
+/// Produto, Grupo, NCM, Fabricante, Custo, Margem, Comissão, Fiscal, Situação. Sem clique, a
+/// ordem do servidor.
+fn visiveis(l: &EstadoLote, grupos: &[(Id, String)]) -> Vec<usize> {
+    let mut indices: Vec<usize> = (0..l.produtos.len()).collect();
+    let Some((coluna, direcao)) = l.ordenacao.atual() else {
+        return indices;
+    };
+    let p = &l.produtos;
+    let texto = |t: &str| cardeal_kernel::texto::sem_acentos(t).to_lowercase();
+    let nome_do_grupo = |g: Id| {
+        grupos
+            .iter()
+            .find(|(id, _)| *id == g)
+            .map_or("", |(_, n)| n.as_str())
+    };
+    // As chaves de texto, montadas uma vez (e não a cada comparação).
+    let textos: Vec<Option<String>> = match coluna {
+        1 => p.iter().map(|x| Some(texto(&x.nome))).collect(),
+        2 => p
+            .iter()
+            .map(|x| Some(texto(nome_do_grupo(x.grupo))))
+            .collect(),
+        4 => p
+            .iter()
+            .map(|x| x.fabricante.as_deref().map(texto))
+            .collect(),
+        _ => Vec::new(),
+    };
+    indices.sort_by(|&i, &j| {
+        let (a, b) = (&p[i], &p[j]);
+        let ordem = match coluna {
+            // Os marcados primeiro: conferir a seleção antes da prévia.
+            0 => l
+                .marcados
+                .contains(&b.produto)
+                .cmp(&l.marcados.contains(&a.produto)),
+            1 | 2 | 4 => sem_valor_no_fim(textos[i].as_ref(), textos[j].as_ref()),
+            3 => a.ncm.cmp(&b.ncm),
+            5 => sem_valor_no_fim(a.custo, b.custo),
+            6 => sem_valor_no_fim(a.margem, b.margem),
+            7 => sem_valor_no_fim(a.comissao, b.comissao),
+            // "próprio" antes de "herda"; ativos antes dos inativos.
+            8 => b
+                .tem_perfil_fiscal_proprio
+                .cmp(&a.tem_perfil_fiscal_proprio),
+            9 => b.ativo.cmp(&a.ativo),
+            _ => std::cmp::Ordering::Equal,
+        };
+        match direcao {
+            Direcao::Ascendente => ordem,
+            Direcao::Descendente => ordem.reverse(),
+        }
+    });
+    indices
+}
+
+/// A margem ou a comissão na grade: o "herda" fraco, como o do perfil fiscal ao lado.
+fn celula_percentual(ui: &mut egui::Ui, m: Option<Percentual>) {
+    let rotulo = Rotulo::interface(texto_margem(m));
+    ui.add(if m.is_some() {
+        rotulo
+    } else {
+        rotulo.cor(ui.cores().texto_fraco)
+    });
+}
+
 fn texto_margem(m: Option<Percentual>) -> String {
     m.map_or_else(|| "herda".to_owned(), |m| format!("{}%", m.formatar(1)))
 }
@@ -292,8 +360,9 @@ fn escolha(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut Estad
     ui.add_space(Espaco::E8);
 
     let nomes_grupo = estado.est.nos_para_seletor();
+    let visiveis = visiveis(&estado.lote, &nomes_grupo);
     let mut alternado: Option<usize> = None;
-    Grade::nova(vec![
+    let resposta = Grade::nova(vec![
         ColunaGrade::nova("").largura(40.0),
         ColunaGrade::nova("Produto").largura(260.0),
         ColunaGrade::nova("Grupo").largura(180.0),
@@ -306,8 +375,10 @@ fn escolha(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut Estad
         ColunaGrade::nova("Situação").largura(90.0),
     ])
     .id_salt("lote-produtos")
+    .ordenacao(estado.lote.ordenacao.atual())
     .vazio("Nenhum produto neste recorte.")
-    .mostrar(ui, estado.lote.produtos.len(), |i, row| {
+    .mostrar(ui, visiveis.len(), |k, row| {
+        let i = visiveis[k];
         let p = &estado.lote.produtos[i];
         row.col(|ui| {
             let mut marcado = estado.lote.marcados.contains(&p.produto);
@@ -339,12 +410,8 @@ fn escolha(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut Estad
                 ui.add(Rotulo::interface("—").cor(ui.cores().texto_fraco));
             }
         });
-        row.col(|ui| {
-            ui.add(Rotulo::interface(texto_margem(p.margem)));
-        });
-        row.col(|ui| {
-            ui.add(Rotulo::interface(texto_margem(p.comissao)));
-        });
+        row.col(|ui| celula_percentual(ui, p.margem));
+        row.col(|ui| celula_percentual(ui, p.comissao));
         row.col(|ui| {
             if p.tem_perfil_fiscal_proprio {
                 ui.add(Etiqueta::info("próprio"));
@@ -367,6 +434,7 @@ fn escolha(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut Estad
         }
         estado.lote.previa = None;
     }
+    let _ = estado.lote.ordenacao.clicar(&resposta);
 }
 
 fn filtros_avancados(
@@ -762,5 +830,73 @@ fn historico(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut Est
             }
             Err(e) => notificar(ui.ctx(), Notificacao::erro(e.mensagem)),
         }
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    fn produto(nome: &str, grupo: Id, custo: Option<i64>, ativo: bool) -> ProdutoParaLote {
+        ProdutoParaLote {
+            produto: Id::novo(),
+            nome: nome.into(),
+            grupo,
+            margem: None,
+            comissao: None,
+            ativo,
+            ncm: String::new(),
+            fabricante: None,
+            custo: custo.map(Dinheiro::centavos),
+            tem_perfil_fiscal_proprio: false,
+        }
+    }
+
+    #[test]
+    fn a_grade_do_lote_ordena_pelo_cabecalho() {
+        let (bebidas, alimentos) = (Id::novo(), Id::novo());
+        let grupos = vec![
+            (bebidas, "Bebidas".to_owned()),
+            (alimentos, "Alimentos".to_owned()),
+        ];
+        let mut l = EstadoLote {
+            produtos: vec![
+                produto("Óleo de soja", alimentos, Some(900), true),
+                produto("Coca 2L", bebidas, None, false),
+                produto("Arroz 5kg", alimentos, Some(2500), true),
+            ],
+            ..EstadoLote::default()
+        };
+        let nomes = |l: &EstadoLote| {
+            visiveis(l, &grupos)
+                .iter()
+                .map(|&i| l.produtos[i].nome.clone())
+                .collect::<Vec<_>>()
+        };
+        let clicar = |l: &mut EstadoLote, coluna| {
+            let _ = l.ordenacao.clicar(&cardeal_ui::organisms::RespostaGrade {
+                linha_clicada: None,
+                coluna_clicada: Some(coluna),
+            });
+        };
+        assert_eq!(nomes(&l), ["Óleo de soja", "Coca 2L", "Arroz 5kg"]);
+        clicar(&mut l, 1);
+        assert_eq!(
+            nomes(&l),
+            ["Arroz 5kg", "Coca 2L", "Óleo de soja"],
+            "o acento não joga para o fim"
+        );
+        clicar(&mut l, 5);
+        assert_eq!(
+            nomes(&l),
+            ["Óleo de soja", "Arroz 5kg", "Coca 2L"],
+            "sem custo no fim"
+        );
+        clicar(&mut l, 2);
+        assert_eq!(nomes(&l)[2], "Coca 2L", "Alimentos antes de Bebidas");
+        let coca = l.produtos[1].produto;
+        l.marcados.insert(coca);
+        clicar(&mut l, 0);
+        assert_eq!(nomes(&l)[0], "Coca 2L", "os marcados primeiro");
     }
 }

@@ -237,16 +237,6 @@ impl ChaveDeOrdem {
     }
 }
 
-/// Na ordem crescente, o que não tem valor ("—") vai para o fim.
-fn sem_valor_no_fim<T: Ord>(a: Option<T>, b: Option<T>) -> std::cmp::Ordering {
-    match (a, b) {
-        (Some(x), Some(y)) => x.cmp(&y),
-        (Some(_), None) => std::cmp::Ordering::Less,
-        (None, Some(_)) => std::cmp::Ordering::Greater,
-        (None, None) => std::cmp::Ordering::Equal,
-    }
-}
-
 pub(super) fn aba(
     ui: &mut egui::Ui,
     motor: &Motor,
