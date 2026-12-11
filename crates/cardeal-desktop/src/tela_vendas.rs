@@ -156,6 +156,27 @@ impl EstadoTelaVendas {
         if let Ok(t) = motor.consultar(sessao, "vendas.tabelas_de_preco.v1", &TabelasDePreco) {
             self.tabelas = t;
         }
+        // Toda empresa tem a "Tabela padrão": ninguém precisa criar uma para vender.
+        if self.tabelas.is_empty() && sessao.concede("vendas.tabela_preco.criar") {
+            let ontem = cardeal_kernel::Data::hoje(cardeal_kernel::Fuso::BRASILIA).mais_dias(-1);
+            let criada = motor.executar(
+                sessao,
+                "vendas.criar_tabela_preco.v1",
+                &CriarTabelaPreco {
+                    nome: "Tabela padrão".into(),
+                    tipo: TipoTabela::Venda,
+                    vigente_de: ontem,
+                    vigente_ate: None,
+                },
+            );
+            if criada.is_ok() {
+                if let Ok(t) =
+                    motor.consultar(sessao, "vendas.tabelas_de_preco.v1", &TabelasDePreco)
+                {
+                    self.tabelas = t;
+                }
+            }
+        }
         if let Ok(l) = motor.consultar(sessao, "estoque.locais.v1", &Locais) {
             self.locais = l;
         }
@@ -444,7 +465,12 @@ fn ordenar_pedidos(estado: &mut EstadoTelaVendas, coluna: usize, direcao: Direca
 /// Abre o diálogo de pedido novo com a primeira tabela e o primeiro local já escolhidos.
 fn abrir_novo(estado: &mut EstadoTelaVendas) {
     estado.novo_cliente = None;
-    estado.novo_tabela = estado.tabelas.first().map(|t| t.id);
+    estado.novo_tabela = estado
+        .tabelas
+        .iter()
+        .find(|t| t.nome == "Tabela padrão")
+        .or_else(|| estado.tabelas.first())
+        .map(|t| t.id);
     estado.novo_local = estado.locais.first().map(|l| l.id);
     estado.dlg = Dlg::Novo;
 }
@@ -481,14 +507,21 @@ fn dialogo_novo(
                 .placeholder("Buscar cliente…")
                 .mostrar(ui);
             ui.add_space(Espaco::E12);
-            ui.columns(2, |c| {
-                SeletorOpcao::novo("Tabela de preço", &mut estado.novo_tabela)
-                    .opcoes(ops_tab.clone())
-                    .mostrar(&mut c[0]);
+            if ops_tab.len() > 1 {
+                ui.columns(2, |c| {
+                    SeletorOpcao::novo("Tabela de preço", &mut estado.novo_tabela)
+                        .opcoes(ops_tab.clone())
+                        .mostrar(&mut c[0]);
+                    SeletorOpcao::novo("Local de expedição", &mut estado.novo_local)
+                        .opcoes(ops_loc.clone())
+                        .mostrar(&mut c[1]);
+                });
+            } else {
+                // Uma tabela só (a padrão): não há o que escolher.
                 SeletorOpcao::novo("Local de expedição", &mut estado.novo_local)
                     .opcoes(ops_loc.clone())
-                    .mostrar(&mut c[1]);
-            });
+                    .mostrar(ui);
+            }
             if sem_tabela {
                 ui.add_space(Espaco::E8);
                 ui.add(

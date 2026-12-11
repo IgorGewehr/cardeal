@@ -274,6 +274,7 @@ fn tratar_redimensionar_pela_borda(ctx: &egui::Context) {
 /// A área selecionada na sidebar, quando autenticado.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Area {
+    Inicio,
     Pdv,
     Vendas,
     Clientes,
@@ -302,6 +303,7 @@ impl Area {
 
     const fn id(self) -> &'static str {
         match self {
+            Self::Inicio => "inicio",
             Self::Pdv => "pdv",
             Self::Vendas => "vendas",
             Self::Clientes => "clientes",
@@ -317,6 +319,7 @@ impl Area {
 
     fn de_id(id: &str) -> Self {
         match id {
+            "inicio" => Self::Inicio,
             "pdv" => Self::Pdv,
             "vendas" => Self::Vendas,
             "clientes" => Self::Clientes,
@@ -405,6 +408,15 @@ const ITENS_PALETA: &[ItemComando] = &[
 ];
 
 const GRUPOS_SIDEBAR: &[cardeal_ui::organisms::GrupoSidebar<'static>] = &[
+    cardeal_ui::organisms::GrupoSidebar {
+        titulo: None,
+        itens: &[ItemSidebar {
+            id: "inicio",
+            icone: Icone::Pulso,
+            rotulo: "Visão geral",
+            badge: None,
+        }],
+    },
     cardeal_ui::organisms::GrupoSidebar {
         titulo: Some("Comercial"),
         itens: &[
@@ -620,6 +632,11 @@ impl EstadoAutenticado {
             self.relatorios = Some(r);
             return;
         }
+        if cena == "inicio" {
+            self.area = Area::Inicio;
+            self.financeiro.gerar_recorrencias_e_carregar(motor, s);
+            return;
+        }
         if cena == "agenda" {
             self.area = Area::Agenda;
             self.agenda.carregar(motor, s);
@@ -701,6 +718,7 @@ impl EstadoAutenticado {
     fn recarregar_area(&mut self, motor: &Motor) {
         let s = &self.sessao;
         match self.area {
+            Area::Inicio => self.financeiro.gerar_recorrencias_e_carregar(motor, s),
             Area::Pdv => self.pdv.carregar(motor, s),
             Area::Configuracoes => self.settings.carregar(motor, s),
             Area::Fiscal => self.notas.carregar(motor, s),
@@ -1002,10 +1020,16 @@ impl App {
         // Só a área inicial carrega agora; as outras carregam ao serem abertas (`MudarArea`
         // sempre recarrega). Com o motor local isso é só um login mais rápido; com o servidor
         // é a diferença entre um login instantâneo e dezenas de idas e voltas pela rede.
+        // O administrador (quem vê o resultado financeiro) abre na Visão geral; os demais, na OS.
+        let abre_no_inicio = sessao.concede("financeiro.dre.ver");
         let mut os = tela_os::EstadoTelaOs::default();
-        os.carregar(motor, &sessao);
+        if !abre_no_inicio {
+            os.carregar(motor, &sessao);
+        }
         let mut financeiro = tela_financeiro::EstadoTelaFinanceiro::default();
-        if let Some(e) = financeiro.gerar_recorrencias(motor, &sessao) {
+        if abre_no_inicio {
+            financeiro.gerar_recorrencias_e_carregar(motor, &sessao);
+        } else if let Some(e) = financeiro.gerar_recorrencias(motor, &sessao) {
             // A tela repete a geração (e mostra o erro) quando o Financeiro for aberto.
             tracing::warn!("recorrências não geradas no login: {e}");
         }
@@ -1015,7 +1039,11 @@ impl App {
         self.tela = Tela::Autenticado(Box::new(EstadoAutenticado {
             empresas,
             sessao,
-            area: Area::Os,
+            area: if abre_no_inicio {
+                Area::Inicio
+            } else {
+                Area::Os
+            },
             pdv,
             settings,
             os,
@@ -1287,9 +1315,15 @@ impl eframe::App for App {
         }
 
         if let Tela::Autenticado(estado) = &self.tela {
-            // Largura animada (`docs/12-ui-ux.md` §5: 160ms; volta a dormir ao terminar).
-            let alvo = if self.sidebar_expandida { 244.0 } else { 60.0 };
-            let largura = ctx.animate_value_with_time(egui::Id::new("sidebar-largura"), alvo, 0.16);
+            // Largura animada com easing (a do Aevo: ~260 ms, entra e sai suave; volta a dormir
+            // ao terminar).
+            let t = ctx.animate_bool_with_time_and_easing(
+                egui::Id::new("sidebar-largura"),
+                self.sidebar_expandida,
+                0.26,
+                egui::emath::easing::cubic_in_out,
+            );
+            let largura = 60.0 + (244.0 - 60.0) * t;
             let mostra_rotulos = largura > 150.0;
             egui::SidePanel::left("sidebar")
                 .resizable(false)
@@ -1354,17 +1388,15 @@ impl eframe::App for App {
                             }
                         }
                         let sel = matches!(estado.area, Area::Configuracoes);
-                        let cor = if sel {
-                            self.tema.cores().rubro
-                        } else {
-                            self.tema.cores().texto_medio
-                        };
                         let configuracoes = |ui: &mut egui::Ui| {
-                            cardeal_ui::atoms::superficie_clicavel(
+                            cardeal_ui::atoms::superficie_pilula(
                                 ui,
+                                "sidebar-configuracoes",
                                 sel,
                                 cardeal_ui::atoms::altura_navegacao(),
-                                |ui| {
+                                true,
+                                |ui, t| {
+                                    let cor = cardeal_ui::atoms::cor_de_navegacao(ui, t);
                                     cardeal_ui::atoms::desenhar_icone(ui, Icone::Config, 18.0, cor);
                                     if mostra_rotulos {
                                         ui.add_space(Espaco::E12);
@@ -1567,6 +1599,18 @@ impl eframe::App for App {
                                         estado.os.abrir_ordem(motor, &estado.sessao, ordem);
                                     }
                                 }
+                            }
+                        }
+                        Area::Inicio => {
+                            if let Some(d) = tela_financeiro::mostrar_inicio(
+                                ui,
+                                motor,
+                                &estado.sessao,
+                                &mut estado.financeiro,
+                            ) {
+                                d.preparar(&mut estado.financeiro);
+                                estado.area = Area::Financeiro;
+                                estado.recarregar_area(motor);
                             }
                         }
                         Area::Financeiro => {

@@ -32,6 +32,8 @@ pub use etiqueta::{Etiqueta, Tom};
 pub use icone::desenhar as desenhar_icone;
 pub use rotulo::Rotulo;
 pub use spinner::Spinner;
-pub use superficie::{altura_item_duplo, altura_navegacao, superficie_clicavel};
+pub use superficie::{
+    altura_item_duplo, altura_navegacao, cor_de_navegacao, superficie_clicavel, superficie_pilula,
+};
 pub use tecla::Tecla;
 pub use valor_dinheiro::ValorDinheiro;

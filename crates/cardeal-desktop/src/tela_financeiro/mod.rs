@@ -24,6 +24,7 @@ pub(crate) use crate::relatorio as exportar;
 mod fluxo;
 mod grupo;
 mod importacao;
+mod inicio;
 mod lancar;
 mod orcamento;
 mod orcamento_planilha;
@@ -68,6 +69,7 @@ use custos::*;
 use dre::*;
 use eframe::egui;
 use fluxo::*;
+pub use inicio::mostrar_inicio;
 use lancar::*;
 use mod_clientes::{ItemPessoa, Papel, PessoaCadastrada, PessoasPorPapel};
 use mod_financeiro::{

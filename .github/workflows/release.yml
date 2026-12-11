@@ -60,6 +60,9 @@ jobs:
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
       - name: cargo build --release (cardeal-desktop + cardeal-server)
+        env:
+          # A chave padrão da IA do projeto (segredo do repositório; ver `crates/cardeal-ia/build.rs`).
+          LUNNO_IA_CHAVE_PADRAO: ${{ secrets.LUNNO_IA_CHAVE_PADRAO }}
         run: cargo build --release --bin cardeal-desktop --bin cardeal-server
 
       - name: Empacota o .rpm (cargo xtask empacotar-linux)
@@ -100,6 +103,8 @@ jobs:
         run: choco install innosetup -y --no-progress
 
       - name: Compila e empacota (cargo xtask empacotar-windows)
+        env:
+          LUNNO_IA_CHAVE_PADRAO: ${{ secrets.LUNNO_IA_CHAVE_PADRAO }}
         run: cargo run -p xtask -- empacotar-windows
 
       - name: Ensaio — instala o instalador em silêncio, confere e desinstala

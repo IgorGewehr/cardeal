@@ -35,9 +35,34 @@ fn arquivo(pasta: &Path) -> PathBuf {
     pasta.join("ia.json")
 }
 
-/// Lê a configuração: a variável `LUNNO_IA_CHAVE` vale mais que o arquivo.
+/// A chave padrão do projeto, embutida no build (`build.rs`), se houve. Vale quando a máquina
+/// não tem chave própria.
+fn chave_padrao() -> Option<String> {
+    const BLOCO: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/chave_padrao.bin"));
+    let (pad, dados) = BLOCO.split_at_checked(32)?;
+    let claro: Vec<u8> = dados
+        .iter()
+        .enumerate()
+        .map(|(i, b)| b ^ pad[i % pad.len()] ^ (i as u8).wrapping_mul(31))
+        .collect();
+    String::from_utf8(claro).ok().filter(|c| !c.is_empty())
+}
+
+/// Lê a configuração: a variável `LUNNO_IA_CHAVE` vale mais que o arquivo da máquina, e este
+/// mais que a chave padrão do projeto embutida no build.
 #[must_use]
 pub fn carregar(pasta: &Path) -> Option<Config> {
+    carregar_da_maquina(pasta).or_else(|| {
+        chave_padrao().map(|chave| Config {
+            chave,
+            modelo: modelo_padrao(),
+        })
+    })
+}
+
+/// Só o que é da máquina (variável ou arquivo), sem a chave padrão.
+#[must_use]
+pub fn carregar_da_maquina(pasta: &Path) -> Option<Config> {
     if let Ok(chave) = std::env::var("LUNNO_IA_CHAVE") {
         if !chave.trim().is_empty() {
             return Some(Config {
@@ -231,11 +256,28 @@ mod testes {
     fn chave_fica_no_arquivo_da_maquina_e_some_ao_remover() {
         let d = std::env::temp_dir().join(format!("lunno-ia-{}", std::process::id()));
         std::env::remove_var("LUNNO_IA_CHAVE");
-        assert!(carregar(&d).is_none());
+        assert!(carregar_da_maquina(&d).is_none());
         salvar(&d, "  sk-teste  ").unwrap();
         assert_eq!(carregar(&d).unwrap().chave, "sk-teste");
         remover(&d);
-        assert!(carregar(&d).is_none());
+        assert!(carregar_da_maquina(&d).is_none());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// A chave padrão do build sai igual à que entrou, e sem ela o app fica sem IA.
+    #[test]
+    fn chave_padrao_do_build_volta_igual_e_a_da_maquina_vale_mais() {
+        let d = std::env::temp_dir().join(format!("lunno-ia-padrao-{}", std::process::id()));
+        std::env::remove_var("LUNNO_IA_CHAVE");
+        assert_eq!(
+            chave_padrao().as_deref(),
+            option_env!("LUNNO_IA_CHAVE_PADRAO")
+                .map(str::trim)
+                .filter(|c| !c.is_empty())
+        );
+        assert_eq!(carregar(&d).map(|c| c.chave), chave_padrao());
+        salvar(&d, "sk-da-maquina").unwrap();
+        assert_eq!(carregar(&d).unwrap().chave, "sk-da-maquina");
         let _ = std::fs::remove_dir_all(&d);
     }
 }

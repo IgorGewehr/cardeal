@@ -61,6 +61,11 @@ pub fn pedido_de_consultor(ctx: &Context) -> bool {
     })
 }
 
+/// Pede a abertura do Consultor (o mesmo que o botão do cabeçalho), de dentro de uma tela.
+pub fn pedir_consultor(ctx: &Context) {
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new(ID_CONSULTOR_PEDIDO), true));
+}
+
 fn botao_consultor(ui: &mut Ui) {
     let ligado = ui
         .ctx()

@@ -44,7 +44,7 @@ pub use grafico::{GraficoBarras, GraficoBarrasHorizontais, ItemBarraHorizontal, 
 pub use janela::{AcaoDaBarra, Janela};
 pub use layout_tela::{
     colunas_com_pesos, habilitar_consultor, habilitar_relatorios, pedido_de_consultor,
-    pedido_de_relatorios, LayoutTela,
+    pedido_de_relatorios, pedir_consultor, LayoutTela,
 };
 pub use notificacoes::{notificar, Notificacao, Notificacoes, Tom};
 pub use painel::Painel;
