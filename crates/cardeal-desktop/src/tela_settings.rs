@@ -277,7 +277,7 @@ fn secao_empresa(
     );
 }
 
-/// O grupo de CNPJs e os dados cadastrais da empresa.
+/// Os dados cadastrais da empresa e, depois, o grupo de CNPJs.
 fn secao_dados_da_empresa(
     ui: &mut egui::Ui,
     motor: &Motor,
@@ -289,14 +289,6 @@ fn secao_dados_da_empresa(
         .as_ref()
         .map_or_else(String::new, |e| e.cnpj.clone());
 
-    let mut pedido = None;
-    cartao(ui, |ui| {
-        pedido = grupo::secao(ui, sessao, &mut estado.cnpjs);
-    });
-    if pedido.is_some() {
-        estado.pedido_cnpj = pedido;
-    }
-    ui.add_space(Espaco::E16);
     cartao(ui, |ui| {
         ui.add(Rotulo::titulo_secao("Dados da empresa"));
         ui.add_space(Espaco::E12);
@@ -335,6 +327,15 @@ fn secao_dados_da_empresa(
             }
         }
     });
+    // Os dados da empresa vêm primeiro (é o que se preenche); o grupo de CNPJs é raro.
+    ui.add_space(Espaco::E16);
+    let mut pedido = None;
+    cartao(ui, |ui| {
+        pedido = grupo::secao(ui, sessao, &mut estado.cnpjs);
+    });
+    if pedido.is_some() {
+        estado.pedido_cnpj = pedido;
+    }
 }
 
 fn secao_identidade(

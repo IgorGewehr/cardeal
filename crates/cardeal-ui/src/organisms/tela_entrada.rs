@@ -51,35 +51,51 @@ impl<'a> TelaEntrada<'a> {
             total
         };
 
-        // Centrado na vertical pela altura medida no quadro anterior (o egui só sabe a altura
+        // O formulário rola quando a janela é baixa (laptop com zoom de 150%, janela pequena):
+        // cortar o que passa do rodapé deixava campos e botões inalcançáveis. Quando cabe, fica
+        // centrado na vertical pela altura medida no quadro anterior (o egui só sabe a altura
         // depois de desenhar).
         let id_altura = ui.id().with("tela_entrada_altura");
         let altura_antes = ui.data(|d| d.get_temp::<f32>(id_altura)).unwrap_or(0.0);
         let largura = LARGURA_FORMULARIO.min(area_formulario.width() - Espaco::E32 * 2.0);
-        let topo = (area_formulario.center().y - altura_antes / 2.0)
-            .max(area_formulario.top() + Espaco::E48);
-        let caixa = Rect::from_min_size(
-            egui::pos2(area_formulario.center().x - largura / 2.0, topo),
-            egui::vec2(largura.max(1.0), (area_formulario.bottom() - topo).max(1.0)),
-        );
         let mut filho = ui.new_child(
             UiBuilder::new()
-                .max_rect(caixa)
+                .max_rect(area_formulario)
                 .layout(egui::Layout::top_down(egui::Align::Min)),
         );
-        filho.set_width(caixa.width());
-        if !com_painel {
-            self.nome_e_marca(&mut filho, None);
-            filho.add_space(Espaco::E24);
-        }
-        let r = corpo(&mut filho);
-        let altura = filho.min_rect().height();
+        // Barra sólida: quem não vê que há mais embaixo não rola.
+        filho.spacing_mut().scroll = egui::style::ScrollStyle::solid();
+        let r = egui::ScrollArea::vertical()
+            .id_salt("tela_entrada_rolagem")
+            .auto_shrink([false, false])
+            .show(&mut filho, |ui| {
+                let folga = ((area_formulario.height() - altura_antes) / 2.0).max(Espaco::E32);
+                ui.add_space(folga);
+                let margem = ((ui.available_width() - largura) / 2.0).max(0.0);
+                ui.horizontal_top(|ui| {
+                    ui.add_space(margem);
+                    ui.vertical(|ui| {
+                        ui.set_width(largura.max(1.0));
+                        if !com_painel {
+                            self.nome_e_marca(ui, None);
+                            ui.add_space(Espaco::E24);
+                        }
+                        let r = corpo(ui);
+                        ui.add_space(Espaco::E32);
+                        r
+                    })
+                    .inner
+                })
+                .inner
+            });
+        let altura =
+            r.content_size.y - ((area_formulario.height() - altura_antes) / 2.0).max(Espaco::E32);
         if (altura - altura_antes).abs() > 0.5 {
             ui.data_mut(|d| d.insert_temp(id_altura, altura));
             ui.ctx().request_repaint();
         }
         ui.allocate_rect(total, egui::Sense::hover());
-        r
+        r.inner
     }
 
     /// O painel noturno: fundo `R900`, a lua crescente em `R800` saindo pelo canto, o nome em
@@ -127,5 +143,73 @@ impl<'a> TelaEntrada<'a> {
                 None => nome,
             });
         });
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    /// Um quadro numa janela de 700×`alto` com um formulário de 900 de altura; devolve onde
+    /// está (em y) o marcador do fim do formulário.
+    fn quadro(ctx: &egui::Context, alto: f32, eventos: Vec<egui::Event>) -> f32 {
+        let mut fim = 0.0_f32;
+        let entrada = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(700.0, alto))),
+            events: eventos,
+            ..Default::default()
+        };
+        let _ = ctx.run(entrada, |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                TelaEntrada::nova("Teste").mostrar(ui, |ui| {
+                    ui.allocate_space(egui::vec2(10.0, 900.0));
+                    fim = ui.add(egui::Label::new("fim do formulário")).rect.top();
+                });
+            });
+        });
+        fim
+    }
+
+    #[test]
+    fn formulario_mais_alto_que_a_janela_rola_com_a_roda_do_mouse() {
+        let ctx = egui::Context::default();
+        crate::tokens::instalar_fontes(&ctx);
+        let mut antes = 0.0;
+        for _ in 0..4 {
+            antes = quadro(&ctx, 300.0, vec![]);
+        }
+        assert!(
+            antes > 300.0,
+            "o fim do formulário está abaixo da janela: {antes}"
+        );
+
+        let roda = vec![
+            egui::Event::PointerMoved(Pos2::new(500.0, 150.0)),
+            egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: egui::vec2(0.0, -400.0),
+                modifiers: egui::Modifiers::NONE,
+            },
+        ];
+        quadro(&ctx, 300.0, roda);
+        let mut depois = 0.0;
+        for _ in 0..30 {
+            depois = quadro(&ctx, 300.0, vec![]);
+        }
+        assert!(
+            depois < antes - 100.0,
+            "a roda tem que subir o conteúdo: antes {antes}, depois {depois}"
+        );
+    }
+
+    #[test]
+    fn formulario_baixo_fica_inteiro_na_janela() {
+        let ctx = egui::Context::default();
+        crate::tokens::instalar_fontes(&ctx);
+        let mut fim = 0.0;
+        for _ in 0..4 {
+            fim = quadro(&ctx, 1400.0, vec![]);
+        }
+        assert!(fim < 1400.0, "cabe sem rolar: {fim}");
     }
 }

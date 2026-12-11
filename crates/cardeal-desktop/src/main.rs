@@ -173,7 +173,7 @@ fn main() -> eframe::Result<()> {
             // `packaging/linux/cardeal-desktop.desktop` (ver docs/build/empacotamento.md).
             .with_app_id("cardeal-desktop")
             .with_inner_size([1200.0, 800.0])
-            .with_min_inner_size([920.0, 600.0])
+            .with_min_inner_size([800.0, 480.0])
             .with_icon(icone_janela())
             // Sem decoração nativa: `barra_titulo` desenha a própria barra (arrastar,
             // minimizar/maximizar/fechar) e a janela ganha cantos arredondados de verdade —
@@ -749,6 +749,7 @@ enum Tela {
         admin_nome: String,
         admin_login: String,
         admin_senha: String,
+        admin_senha2: String,
         erro: Option<String>,
     },
     Login(Box<login::EstadoLogin>),
@@ -931,6 +932,19 @@ impl App {
             .com_recursos(cardeal_distribuicao::recursos_simulados());
             let sessao = demo_app::semear(&motor);
             let cena = demo.cena.clone();
+            if cena == "primeiro-acesso" {
+                self.motor = Some(motor);
+                self.tela = Tela::PrimeiroAcesso {
+                    razao_social: String::new(),
+                    cnpj: String::new(),
+                    admin_nome: String::new(),
+                    admin_login: String::new(),
+                    admin_senha: String::new(),
+                    admin_senha2: String::new(),
+                    erro: None,
+                };
+                return;
+            }
             if cena.starts_with("login") {
                 self.motor = Some(motor);
                 self.tela = Tela::Login(Box::new(if cena == "login-servidor" {
@@ -980,6 +994,7 @@ impl App {
                         admin_nome: String::new(),
                         admin_login: String::new(),
                         admin_senha: String::new(),
+                        admin_senha2: String::new(),
                         erro: None,
                     }
                 } else {
@@ -1066,6 +1081,34 @@ impl App {
     }
 }
 
+/// Na primeira vez em que o monitor é conhecido, encolhe a janela se ela não cabe nele (notebook
+/// de 1366×768, ou Windows com zoom de 125–150%): a janela é sem decoração nativa, e um rodapé
+/// fora da tela não tem como ser alcançado. Só encolhe — nunca aumenta nem mexe se já cabe.
+fn ajustar_janela_ao_monitor(ctx: &egui::Context) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static FEITO: AtomicBool = AtomicBool::new(false);
+    if FEITO.load(Ordering::Relaxed) {
+        return;
+    }
+    let (monitor, janela) = ctx.input(|i| {
+        let v = i.viewport();
+        (v.monitor_size, v.inner_rect.map(|r| r.size()))
+    });
+    let (Some(monitor), Some(janela)) = (monitor, janela) else {
+        return;
+    };
+    FEITO.store(true, Ordering::Relaxed);
+    // Sobra para a barra de tarefas (Windows) e para a moldura.
+    let max = egui::vec2(monitor.x * 0.94, monitor.y * 0.86);
+    if janela.x > max.x || janela.y > max.y {
+        let alvo = egui::vec2(
+            janela.x.min(max.x).max(800.0),
+            janela.y.min(max.y).max(480.0),
+        );
+        ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(alvo));
+    }
+}
+
 impl eframe::App for App {
     /// A demo (base temporária) não deixa rastro na memória do egui que o eframe grava em
     /// `%APPDATA%\cardeal-desktop\data\app.ron`: o zoom de uma captura (`CARDEAL_DEMO_ZOOM`)
@@ -1087,6 +1130,7 @@ impl eframe::App for App {
     }
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        ajustar_janela_ao_monitor(ctx);
         if self.motor.is_none() && !matches!(self.tela, Tela::FalhaAoAbrir(_)) {
             self.carregar();
         }
@@ -1480,42 +1524,69 @@ impl eframe::App for App {
                     admin_nome,
                     admin_login,
                     admin_senha,
+                    admin_senha2,
                     erro,
                 } => {
-                    ui.add_space(Espaco::E48);
-                    Cartao::novo().largura(440.0).mostrar(ui, |ui| {
-                        ui.vertical_centered(|ui| {
-                            ui.add(
-                                egui::Image::from_bytes("bytes://lunno-logo.png", LOGO_PNG)
-                                    .max_height(56.0)
-                                    .fit_to_original_size(1.0),
-                            );
-                            ui.add_space(Espaco::E8);
+                    let marca = egui::ImageSource::Bytes {
+                        uri: "bytes://lunno-logo.png".into(),
+                        bytes: LOGO_PNG.into(),
+                    };
+                    cardeal_ui::organisms::TelaEntrada::nova("Lunno")
+                        .marca(marca)
+                        .mostrar(ui, |ui| {
                             ui.add(Rotulo::titulo_tela("Bem-vindo ao Lunno"));
                             ui.add_space(Espaco::E4);
-                            ui.add(Rotulo::apoio(
-                                "Primeiro acesso — cadastre sua empresa e o administrador.",
-                            ));
-                        });
-                        ui.add_space(Espaco::E24);
-                        ui.add(Campo::novo("Razão social", razao_social));
-                        ui.add_space(Espaco::E12);
-                        ui.add(Campo::novo("CNPJ", cnpj).marcador("00.000.000/0000-00"));
-                        ui.add_space(Espaco::E12);
-                        ui.add(Campo::novo("Seu nome", admin_nome));
-                        ui.add_space(Espaco::E12);
-                        ui.add(Campo::novo("Login", admin_login));
-                        ui.add_space(Espaco::E12);
-                        ui.add(
-                            Campo::novo("Senha (mínimo 8 caracteres)", admin_senha)
-                                .senha(true)
-                                .erro(erro.clone()),
-                        );
-                        ui.add_space(Espaco::E16);
-                        if ui
-                            .add(Botao::primario("Criar administrador").preenche_largura())
-                            .clicked()
-                        {
+                            ui.add(
+                                Rotulo::apoio(
+                                    "Vamos preparar o sistema para a sua empresa. Leva um minuto — \
+                                     o resto você completa depois, em Configurações.",
+                                )
+                                .quebravel(),
+                            );
+                            ui.add_space(Espaco::E24);
+
+                            ui.add(Rotulo::titulo_secao("Sua empresa"));
+                            ui.add_space(Espaco::E8);
+                            ui.add(
+                                Campo::novo("Razão social", razao_social)
+                                    .marcador("Ex.: Minha Loja LTDA"),
+                            );
+                            ui.add_space(Espaco::E12);
+                            ui.add(Campo::novo("CNPJ", cnpj).marcador("00.000.000/0000-00"));
+                            ui.add_space(Espaco::E24);
+
+                            ui.add(Rotulo::titulo_secao("Seu acesso de administrador"));
+                            ui.add_space(Espaco::E8);
+                            ui.add(Campo::novo("Seu nome", admin_nome));
+                            ui.add_space(Espaco::E12);
+                            ui.add(Campo::novo("Login", admin_login).marcador("Ex.: maria"));
+                            ui.add_space(Espaco::E12);
+                            ui.add(
+                                Campo::novo("Senha (mínimo 8 caracteres)", admin_senha).senha(true),
+                            );
+                            ui.add_space(Espaco::E12);
+                            ui.add(Campo::novo("Repita a senha", admin_senha2).senha(true));
+
+                            if let Some(e) = erro.as_ref() {
+                                ui.add_space(Espaco::E12);
+                                ui.add(cardeal_ui::molecules::MensagemErro::nova(e.clone()));
+                            }
+                            ui.add_space(Espaco::E16);
+                            let enter = ui.input(|i| i.key_pressed(egui::Key::Enter));
+                            let clicou = ui
+                                .add(
+                                    Botao::primario("Criar e continuar")
+                                        .atalho("Enter")
+                                        .preenche_largura(),
+                                )
+                                .clicked();
+                            if !(clicou || enter) {
+                                return;
+                            }
+                            if admin_senha != admin_senha2 {
+                                *erro = Some("As duas senhas não são iguais.".into());
+                                return;
+                            }
                             if let Some(motor) = &self.motor {
                                 match motor.configurar_inicial(
                                     razao_social,
@@ -1528,8 +1599,7 @@ impl eframe::App for App {
                                     Err(e) => *erro = Some(e.mensagem),
                                 }
                             }
-                        }
-                    });
+                        });
                 }
                 Tela::Login(estado) => {
                     if let Some(entrada) = login::mostrar(ui, self.motor.as_ref(), estado) {

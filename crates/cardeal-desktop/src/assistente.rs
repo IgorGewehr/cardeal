@@ -228,18 +228,18 @@ impl EstadoAssistente {
     }
 }
 
-/// A faixa do assistente, no alto das Configurações.
+/// A faixa do assistente, no alto das Configurações. Compacta de propósito: a faixa divide a
+/// tela com o formulário do passo, e numa janela baixa (notebook com zoom) cada linha que ela
+/// toma é uma linha a menos do formulário. Nos passos comuns os botões ficam na linha do título.
 pub fn faixa(ui: &mut egui::Ui, e: &mut EstadoAssistente) -> Option<Pedido> {
     let seq = e.sequencia();
     let i = e.indice();
+    let comum = !matches!(e.passo, Passo::Notas | Passo::Produtos | Passo::Pronto);
     let mut pedido = None;
     Painel::novo().amplo().mostrar(ui, |ui| {
         ui.horizontal(|ui| {
-            ui.add(Rotulo::apoio(format!(
-                "Configuração inicial · passo {} de {}",
-                i + 1,
-                seq.len()
-            )));
+            ui.add(Rotulo::titulo_secao(e.passo.titulo()));
+            ui.add(Rotulo::apoio(format!("· passo {} de {}", i + 1, seq.len())));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui
                     .add(Botao::fantasma("Sair do assistente").pequeno())
@@ -247,15 +247,28 @@ pub fn faixa(ui: &mut egui::Ui, e: &mut EstadoAssistente) -> Option<Pedido> {
                 {
                     pedido = Some(Pedido::Sair);
                 }
+                if comum {
+                    // Da direita para a esquerda: o primeiro desenhado fica mais à direita.
+                    if ui.add(Botao::primario("Continuar")).clicked() {
+                        pedido = Some(Pedido::Ir(e.avancar()));
+                    }
+                    if i + 2 < seq.len() && ui.add(Botao::secundario("Pular")).clicked() {
+                        pedido = Some(Pedido::Ir(e.avancar()));
+                    }
+                    if i > 0 && ui.add(Botao::fantasma("Voltar")).clicked() {
+                        pedido = Some(Pedido::Ir(e.voltar()));
+                    }
+                }
             });
         });
         ui.add_space(Espaco::E8);
         let nomes: Vec<&str> = seq.iter().map(|p| p.nome()).collect();
         ui.add(IndicadorPassos::novo(&nomes, i));
-        ui.add_space(Espaco::E12);
-        ui.add(Rotulo::titulo_secao(e.passo.titulo()));
-        ui.add_space(Espaco::E4);
+        ui.add_space(Espaco::E8);
         ui.add(Rotulo::apoio(e.passo.explicacao()).quebravel());
+        if comum {
+            return;
+        }
         ui.add_space(Espaco::E12);
         ui.horizontal(|ui| {
             match e.passo {
@@ -282,20 +295,12 @@ pub fn faixa(ui: &mut egui::Ui, e: &mut EstadoAssistente) -> Option<Pedido> {
                         pedido = Some(Pedido::Ir(e.avancar()));
                     }
                 }
-                Passo::Pronto => {
+                _ => {
                     if ui.add(Botao::primario("Ver os primeiros passos")).clicked() {
                         pedido = Some(Pedido::PrimeirosPassos);
                     }
                     if ui.add(Botao::secundario("Concluir")).clicked() {
                         pedido = Some(Pedido::Sair);
-                    }
-                }
-                _ => {
-                    if ui.add(Botao::primario("Continuar")).clicked() {
-                        pedido = Some(Pedido::Ir(e.avancar()));
-                    }
-                    if i + 2 < seq.len() && ui.add(Botao::secundario("Pular")).clicked() {
-                        pedido = Some(Pedido::Ir(e.avancar()));
                     }
                 }
             }
@@ -304,7 +309,7 @@ pub fn faixa(ui: &mut egui::Ui, e: &mut EstadoAssistente) -> Option<Pedido> {
             }
         });
     });
-    ui.add_space(Espaco::E16);
+    ui.add_space(Espaco::E12);
     pedido
 }
 

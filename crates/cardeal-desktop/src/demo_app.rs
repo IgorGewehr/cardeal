@@ -183,7 +183,16 @@ impl Captura {
     pub fn quadro(&mut self, ctx: &egui::Context) {
         if !self.maximizou {
             self.maximizou = true;
-            ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true));
+            // `CARDEAL_DEMO_TAMANHO=1024x576`: uma janela baixa (notebook com zoom) em vez da tela
+            // cheia, para conferir o que cabe e o que rola.
+            let tamanho = std::env::var("CARDEAL_DEMO_TAMANHO").ok().and_then(|t| {
+                let (l, a) = t.split_once('x')?;
+                Some(egui::vec2(l.parse().ok()?, a.parse().ok()?))
+            });
+            match tamanho {
+                Some(t) => ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(t)),
+                None => ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true)),
+            }
             // `CARDEAL_DEMO_ZOOM=0.6`: cabe mais tela na captura (para conferir o pé das telas).
             if let Some(z) = std::env::var("CARDEAL_DEMO_ZOOM")
                 .ok()
