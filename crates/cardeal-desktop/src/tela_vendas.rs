@@ -23,7 +23,7 @@ use cardeal_ui::organisms::{
     notificar, ColunaGrade, Dialogo, Direcao, FaixaKpi, Grade, LayoutTela, Notificacao, Ordenacao,
     Painel, PainelMargem,
 };
-use cardeal_ui::tokens::{Espaco, TemaUi};
+use cardeal_ui::tokens::Espaco;
 use eframe::egui;
 use mod_clientes::{ItemPessoa, Papel, PessoasPorPapel};
 use mod_estoque::{ItemLocal, ItemProdutoComSaldo, Locais, ProdutosComSaldo};
@@ -118,6 +118,8 @@ pub struct EstadoTelaVendas {
     novo_local: Option<Id>,
     item_produto: Option<Id>,
     item_qtd: String,
+    /// Os itens da venda que está sendo montada na janela "Nova venda".
+    novo_itens: Vec<LinhaNova>,
     tab_nome: String,
     tab_sel: Option<Id>,
     regra_produto: Option<Id>,
@@ -270,7 +272,7 @@ pub fn mostrar(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut E
         |ui, estado| {
             if estado.aba == AbaVendas::Pedidos
                 && ui
-                    .add(Botao::primario("+ Novo pedido").tecla(ATALHO_NOVO))
+                    .add(Botao::primario("+ Nova venda").tecla(ATALHO_NOVO))
                     .clicked()
             {
                 abrir_novo(estado);
@@ -472,9 +474,23 @@ fn abrir_novo(estado: &mut EstadoTelaVendas) {
         .or_else(|| estado.tabelas.first())
         .map(|t| t.id);
     estado.novo_local = estado.locais.first().map(|l| l.id);
+    estado.novo_itens.clear();
+    estado.item_produto = None;
     estado.dlg = Dlg::Novo;
 }
 
+/// Uma linha da venda que ainda não foi criada: produto, quantidade e desconto digitados.
+#[derive(Debug, Clone)]
+struct LinhaNova {
+    produto: Id,
+    quantidade: String,
+    desconto: String,
+}
+
+/// A venda numa janela só (como no Aevo): cliente é opcional ("consumidor final"), os itens
+/// entram ao escolher o produto, tabela e local seguem o padrão e só aparecem se há mais de
+/// um. Dois caminhos: salvar como rascunho ou já faturar à vista.
+#[allow(clippy::too_many_lines)]
 fn dialogo_novo(
     ctx: &egui::Context,
     motor: &Motor,
@@ -486,6 +502,11 @@ fn dialogo_novo(
         .iter()
         .map(|c| (c.pessoa, c.nome.clone()))
         .collect();
+    let ops_prod: Vec<(Id, String)> = estado
+        .produtos
+        .iter()
+        .map(|p| (p.produto, p.nome.clone()))
+        .collect();
     let ops_tab: Vec<(Id, String)> = estado
         .tabelas
         .iter()
@@ -496,99 +517,233 @@ fn dialogo_novo(
         .iter()
         .map(|l| (l.id, l.nome.clone()))
         .collect();
-    let sem_tabela = estado.tabelas.is_empty();
+    let mut faturar: Option<bool> = None;
 
-    let fechar = Dialogo::nova("Novo pedido").largura(620.0).mostrar(
+    let fechar = Dialogo::nova("Nova venda").largura(680.0).mostrar(
         ctx,
         estado,
         |ui, estado| {
-            SeletorOpcao::novo("Cliente", &mut estado.novo_cliente)
-                .opcoes(ops_cli.clone())
-                .placeholder("Buscar cliente…")
-                .mostrar(ui);
-            ui.add_space(Espaco::E12);
-            if ops_tab.len() > 1 {
-                ui.columns(2, |c| {
-                    SeletorOpcao::novo("Tabela de preço", &mut estado.novo_tabela)
-                        .opcoes(ops_tab.clone())
-                        .mostrar(&mut c[0]);
-                    SeletorOpcao::novo("Local de expedição", &mut estado.novo_local)
-                        .opcoes(ops_loc.clone())
-                        .mostrar(&mut c[1]);
-                });
-            } else {
-                // Uma tabela só (a padrão): não há o que escolher.
-                SeletorOpcao::novo("Local de expedição", &mut estado.novo_local)
-                    .opcoes(ops_loc.clone())
+            ui.horizontal(|ui| {
+                SeletorOpcao::novo("Cliente (opcional)", &mut estado.novo_cliente)
+                    .opcoes(ops_cli.clone())
+                    .placeholder("Consumidor final — ou busque um cliente…")
                     .mostrar(ui);
+                if estado.novo_cliente.is_some()
+                    && ui
+                        .add(Botao::fantasma("Consumidor final").pequeno())
+                        .clicked()
+                {
+                    estado.novo_cliente = None;
+                }
+            });
+            ui.add_space(Espaco::E12);
+
+            ui.add(Rotulo::titulo_secao("Itens"));
+            ui.add_space(Espaco::E4);
+            // Escolher o produto já o põe na venda (a quantidade ajusta-se na linha).
+            SeletorOpcao::novo("Adicionar produto", &mut estado.item_produto)
+                .opcoes(ops_prod.clone())
+                .placeholder("Buscar produto pelo nome ou código…")
+                .mostrar(ui);
+            if let Some(prod) = estado.item_produto.take() {
+                if let Some(l) = estado.novo_itens.iter_mut().find(|l| l.produto == prod) {
+                    let q: i64 = l.quantidade.trim().parse().unwrap_or(1);
+                    l.quantidade = (q + 1).to_string();
+                } else {
+                    estado.novo_itens.push(LinhaNova {
+                        produto: prod,
+                        quantidade: "1".to_owned(),
+                        desconto: String::new(),
+                    });
+                }
             }
-            if sem_tabela {
-                ui.add_space(Espaco::E8);
-                ui.add(
-                    Rotulo::interface(
-                        "Nenhuma tabela de preço — crie uma em \"Tabelas de preço\" antes.",
-                    )
-                    .quebravel()
-                    .cor(ui.cores().atencao),
-                );
+            ui.add_space(Espaco::E8);
+            if estado.novo_itens.is_empty() {
+                ui.add(Rotulo::apoio(
+                    "Nenhum item ainda. Escolha um produto acima — o preço vem da tabela.",
+                ));
+            }
+            let mut tirar: Option<usize> = None;
+            for i in 0..estado.novo_itens.len() {
+                let nome = estado.nome_produto(estado.novo_itens[i].produto);
+                Painel::novo().plano().compacto().mostrar(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.add(Rotulo::interface(nome).quebravel());
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui.add(Botao::fantasma("Tirar").pequeno()).clicked() {
+                                tirar = Some(i);
+                            }
+                        });
+                    });
+                    let l = &mut estado.novo_itens[i];
+                    ui.columns(2, |c| {
+                        c[0].add(Campo::novo("Quantidade", &mut l.quantidade).marcador("1"));
+                        c[1].add(Campo::novo("Desconto %", &mut l.desconto).marcador("0"));
+                    });
+                });
+                ui.add_space(Espaco::E4);
+            }
+            if let Some(i) = tirar {
+                estado.novo_itens.remove(i);
+            }
+
+            if ops_tab.len() > 1 || ops_loc.len() > 1 {
+                ui.add_space(Espaco::E12);
+                ui.columns(2, |c| {
+                    if ops_tab.len() > 1 {
+                        SeletorOpcao::novo("Tabela de preço", &mut estado.novo_tabela)
+                            .opcoes(ops_tab.clone())
+                            .mostrar(&mut c[0]);
+                    }
+                    if ops_loc.len() > 1 {
+                        SeletorOpcao::novo("Sair de qual local", &mut estado.novo_local)
+                            .opcoes(ops_loc.clone())
+                            .mostrar(&mut c[1]);
+                    }
+                });
             }
         },
         |ui, estado| {
-            let pronto = estado.novo_cliente.is_some()
-                && estado.novo_tabela.is_some()
-                && estado.novo_local.is_some();
+            let tem_item = !estado.novo_itens.is_empty();
             if ui
-                .add(Botao::primario("Criar rascunho").habilitado(pronto))
+                .add(Botao::primario("Criar e faturar à vista").habilitado(tem_item))
                 .clicked()
-                && pronto
+                && tem_item
             {
-                criar_pedido(ui.ctx(), motor, sessao, estado);
+                faturar = Some(true);
             }
-            if ui.add(Botao::secundario("Cancelar")).clicked() {
+            if ui.add(Botao::secundario("Salvar rascunho")).clicked() {
+                faturar = Some(false);
+            }
+            if ui.add(Botao::fantasma("Cancelar")).clicked() {
                 estado.dlg = Dlg::Fechado;
             }
         },
     );
-    if fechar {
+    if let Some(a_vista) = faturar {
+        criar_venda(ctx, motor, sessao, estado, a_vista);
+    } else if fechar {
         estado.dlg = Dlg::Fechado;
     }
 }
 
-fn criar_pedido(
+/// Cria o pedido com os itens digitados e, se pedido, confirma e fatura à vista — tudo pelos
+/// comandos de sempre, na ordem do domínio. Se algo no meio falhar, o pedido que já existe
+/// abre na ficha para o usuário ver o que faltou (nada se perde).
+fn criar_venda(
     ctx: &egui::Context,
     motor: &Motor,
     sessao: &Sessao,
     estado: &mut EstadoTelaVendas,
+    a_vista: bool,
 ) {
-    let (Some(cliente), Some(tabela), Some(local)) =
-        (estado.novo_cliente, estado.novo_tabela, estado.novo_local)
-    else {
+    let Some(tabela) = estado.novo_tabela else {
+        notificar(
+            ctx,
+            Notificacao::erro("Não há tabela de preço. Crie uma na aba \"Tabelas de preço\"."),
+        );
         return;
     };
-    match motor.executar(
+    // Valida tudo o que se digitou antes de gravar qualquer coisa.
+    let mut itens = Vec::new();
+    for l in &estado.novo_itens {
+        let nome = estado.nome_produto(l.produto);
+        let qtd = if l.quantidade.trim().is_empty() {
+            "1"
+        } else {
+            l.quantidade.trim()
+        };
+        let Ok(quantidade) = qtd.parse() else {
+            notificar(
+                ctx,
+                Notificacao::aviso(format!("Quantidade inválida em {nome}.")),
+            );
+            return;
+        };
+        let desc = if l.desconto.trim().is_empty() {
+            Ok(Percentual::ZERO)
+        } else {
+            l.desconto.trim().parse::<Percentual>()
+        };
+        let Ok(desconto_percentual) = desc else {
+            notificar(
+                ctx,
+                Notificacao::aviso(format!("Desconto inválido em {nome}.")),
+            );
+            return;
+        };
+        itens.push((l.produto, quantidade, desconto_percentual));
+    }
+    let r: PedidoCriado = match motor.executar(
         sessao,
         "vendas.criar_pedido.v1",
         &CriarPedido {
-            cliente,
+            // Sem cliente cadastrado é venda de balcão: o pedido não exige a pessoa.
+            cliente: estado.novo_cliente.unwrap_or(Id::NULO),
             vendedor: sessao.usuario(),
-            // Não há entidade de condição de pagamento no domínio ainda; o campo é só
-            // armazenado. `Id::NULO` mantém o pedido válido.
             condicao_pagamento: Id::NULO,
             tabela_preco: tabela,
-            local_expedicao: local,
+            local_expedicao: estado.novo_local.unwrap_or(Id::NULO),
         },
     ) {
-        Ok(r) => {
-            let r: PedidoCriado = r;
-            estado.carregar(motor, sessao);
-            if let Some(i) = estado.pedidos.iter().position(|p| p.pedido == r.pedido) {
-                estado.abrir_pedido(motor, sessao, i);
-            } else {
-                estado.dlg = Dlg::Fechado;
-            }
-            notificar(ctx, Notificacao::sucesso("Pedido criado"));
+        Ok(r) => r,
+        Err(e) => {
+            notificar(ctx, Notificacao::erro(e.mensagem));
+            return;
         }
-        Err(e) => notificar(ctx, Notificacao::erro(e.mensagem)),
+    };
+    let mut aviso: Option<String> = None;
+    for (produto, quantidade, desconto_percentual) in itens {
+        if let Err(e) = motor.executar(
+            sessao,
+            "vendas.adicionar_item_pedido.v1",
+            &AdicionarItemPedido {
+                pedido: r.pedido,
+                produto,
+                variacao: None,
+                quantidade,
+                desconto_percentual,
+            },
+        ) {
+            aviso = Some(format!("{}: {}", estado.nome_produto(produto), e.mensagem));
+            break;
+        }
+    }
+    if a_vista && aviso.is_none() {
+        let passo = motor
+            .executar(
+                sessao,
+                "vendas.confirmar_pedido.v1",
+                &ConfirmarPedido { pedido: r.pedido },
+            )
+            .and_then(|_| {
+                motor.executar(
+                    sessao,
+                    "vendas.faturar_pedido.v1",
+                    &FaturarPedido {
+                        pedido: r.pedido,
+                        a_vista: true,
+                    },
+                )
+            });
+        if let Err(e) = passo {
+            aviso = Some(e.mensagem);
+        }
+    }
+    estado.novo_itens.clear();
+    estado.carregar(motor, sessao);
+    if let Some(i) = estado.pedidos.iter().position(|p| p.pedido == r.pedido) {
+        estado.abrir_pedido(motor, sessao, i);
+    } else {
+        estado.dlg = Dlg::Fechado;
+    }
+    match aviso {
+        Some(m) => notificar(
+            ctx,
+            Notificacao::aviso(format!("Pedido salvo como rascunho, mas parou aqui — {m}")),
+        ),
+        None if a_vista => notificar(ctx, Notificacao::sucesso("Venda faturada à vista")),
+        None => notificar(ctx, Notificacao::sucesso("Rascunho salvo")),
     }
 }
 
@@ -752,6 +907,36 @@ fn acoes(
                         &ConfirmarPedido { pedido: p.pedido },
                         "Pedido confirmado",
                     );
+                }
+                if ui
+                    .add(Botao::secundario("Confirmar e faturar à vista").habilitado(tem_item))
+                    .clicked()
+                    && tem_item
+                {
+                    let r = motor
+                        .executar(
+                            sessao,
+                            "vendas.confirmar_pedido.v1",
+                            &ConfirmarPedido { pedido: p.pedido },
+                        )
+                        .and_then(|_| {
+                            motor.executar(
+                                sessao,
+                                "vendas.faturar_pedido.v1",
+                                &FaturarPedido {
+                                    pedido: p.pedido,
+                                    a_vista: true,
+                                },
+                            )
+                        });
+                    match r {
+                        Ok(_) => {
+                            estado.dlg = Dlg::Fechado;
+                            estado.carregar(motor, sessao);
+                            notificar(ui.ctx(), Notificacao::sucesso("Venda faturada à vista"));
+                        }
+                        Err(e) => notificar(ui.ctx(), Notificacao::erro(e.mensagem)),
+                    }
                 }
                 if ui.add(Botao::destrutivo("Cancelar pedido")).clicked() {
                     estado.confirmar_cancelar = Some(p.pedido);
@@ -1010,6 +1195,22 @@ fn aplicar<C: cardeal_modkit::Comando + serde::Serialize>(
     }
 }
 
+impl EstadoTelaVendas {
+    /// A janela "Nova venda" já com dois produtos, para a captura da demonstração.
+    #[cfg(feature = "demo")]
+    pub(crate) fn preparar_demo_nova(&mut self, motor: &Motor, sessao: &Sessao) {
+        self.carregar(motor, sessao);
+        abrir_novo(self);
+        for p in self.produtos.iter().take(2) {
+            self.novo_itens.push(LinhaNova {
+                produto: p.produto,
+                quantidade: "2".to_owned(),
+                desconto: String::new(),
+            });
+        }
+    }
+}
+
 /// O pedido de exemplo dos testes e da demonstração (`CARDEAL_DEMO=vendas-nfe`).
 #[cfg(any(test, feature = "demo"))]
 pub(crate) mod exemplo {
@@ -1260,6 +1461,53 @@ mod testes {
         estado.busca = "ninguem".into();
         desenhar(m, s, &mut estado);
         assert!(matches!(estado.dlg, Dlg::Fechado));
+    }
+
+    #[test]
+    fn venda_de_balcao_sem_cliente_nasce_e_fatura_a_vista_numa_janela_so() {
+        let t = motor_de_teste();
+        let (m, s) = (&t.motor, &t.sessao);
+        let (_pedido, produto) = pedido_com_item(m, s);
+
+        let mut estado = EstadoTelaVendas::default();
+        estado.carregar(m, s);
+        abrir_novo(&mut estado);
+        // Sem cliente: é consumidor final.
+        assert!(estado.novo_cliente.is_none());
+        estado.novo_itens.push(LinhaNova {
+            produto,
+            quantidade: "3".to_owned(),
+            desconto: String::new(),
+        });
+        criar_venda(&egui::Context::default(), m, s, &mut estado, true);
+
+        let nova = estado
+            .pedidos
+            .iter()
+            .find(|p| p.cliente == Id::NULO)
+            .expect("o pedido sem cliente existe");
+        assert_eq!(nova.estado, EstadoPedido::Faturado);
+        assert_eq!(nova.total, Dinheiro::reais(300));
+        assert!(estado.novo_itens.is_empty());
+    }
+
+    #[test]
+    fn venda_com_quantidade_invalida_nao_grava_nada() {
+        let t = motor_de_teste();
+        let (m, s) = (&t.motor, &t.sessao);
+        let (_pedido, produto) = pedido_com_item(m, s);
+        let mut estado = EstadoTelaVendas::default();
+        estado.carregar(m, s);
+        let antes = estado.pedidos.len();
+        abrir_novo(&mut estado);
+        estado.novo_itens.push(LinhaNova {
+            produto,
+            quantidade: "abc".to_owned(),
+            desconto: String::new(),
+        });
+        criar_venda(&egui::Context::default(), m, s, &mut estado, false);
+        estado.carregar(m, s);
+        assert_eq!(estado.pedidos.len(), antes);
     }
 
     #[test]
