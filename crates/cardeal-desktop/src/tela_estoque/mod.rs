@@ -11,6 +11,7 @@ mod analise;
 mod dicionario;
 mod duplicar;
 mod estrutura;
+mod estrutura_criar;
 mod estrutura_edicao;
 mod estrutura_importacao;
 mod estrutura_modelos;

@@ -102,8 +102,8 @@ pub use devolucao::{
 #[cfg(feature = "sqlite")]
 pub use devolucao::{DevolucaoNaLista, DevolucoesDoPeriodo, EmitirNfeDaDevolucao};
 pub use dfe::{
-    EstadoNaSefaz, HoraDeBuscarNaSefaz, ImportarDeNovoDaSefaz, NotaNaSefaz, NotasNaSefaz,
-    SituacaoDaBusca, TAREFA_BUSCAR_NA_SEFAZ,
+    EstadoNaSefaz, HoraDeBuscarNaSefaz, ImportarDeNovoDaSefaz, NotaNaSefaz, NotasDeVoltaAFila,
+    NotasNaSefaz, SituacaoDaBusca, TentarDeNovoNotasDaSefaz, TAREFA_BUSCAR_NA_SEFAZ,
 };
 pub use erros::ErroCompras;
 pub use manifestacao::{

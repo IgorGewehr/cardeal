@@ -8,7 +8,7 @@ use std::collections::HashSet;
 use super::*;
 use cardeal_kernel::Percentual;
 use cardeal_ui::organisms::{ArvoreHierarquia, EstadoSeletorArvore, NoArvore, Painel};
-use mod_estoque::hierarquia::{nome_do_nivel, Arvore, NoGrupo, NIVEL_MAXIMO};
+use mod_estoque::hierarquia::{nome_do_nivel, Arvore, NoGrupo};
 use mod_estoque::{
     ArvoreGruposProduto, DefinirComissaoDoGrupo, DefinirMargemDoGrupo, DefinirPerfilFiscalDoGrupo,
     MoverGrupoProduto, NoArvoreGrupo, RenomearGrupoProduto,
@@ -35,8 +35,7 @@ pub(super) struct EstadoEstrutura {
     monofasico: Option<u8>,
     /// Destino do "Mover para": `Some(Id::NULO)` = raiz.
     mover_para: Option<Id>,
-    novo_codigo: String,
-    novo_nome: String,
+    pub(super) criar: super::estrutura_criar::EstadoCriar,
     fisc: super::fiscal::FormFiscal,
     /// A busca/recolhidos de cada `SeletorEmArvore` da tela de estoque.
     pub(super) imp: super::estrutura_importacao::EstadoImportacao,
@@ -202,9 +201,8 @@ pub(super) fn aba(
     estado: &mut EstadoTelaEstoque,
 ) {
     ui.add(Rotulo::apoio(
-        "Organize o catálogo em até quatro níveis. A margem desejada e o perfil fiscal valem \
-         para tudo que está abaixo, até alguém definir um valor mais próximo. Para usar só \
-         Grupo e Subgrupo, simplesmente não crie os níveis de baixo.",
+        "Digite o nome e tecle Enter para criar; clique num grupo para criar o que fica dentro \
+         dele. Margem e imposto valem para tudo que está abaixo.",
     ));
     ui.add_space(Espaco::E8);
     ui.horizontal(|ui| {
@@ -218,11 +216,14 @@ pub(super) fn aba(
     });
     ui.add_space(Espaco::E12);
     ui.columns(2, |c| {
+        super::estrutura_criar::barra(&mut c[0], motor, sessao, estado);
+        c[0].add_space(Espaco::E8);
         super::estrutura_edicao::barra(&mut c[0], motor, sessao, estado);
         arvore(&mut c[0], motor, sessao, estado);
         detalhe(&mut c[1], motor, sessao, estado);
     });
     super::estrutura_edicao::dialogo_exclusao(ui.ctx(), motor, sessao, estado);
+    super::estrutura_criar::dialogos(ui.ctx(), motor, sessao, estado);
 }
 
 fn arvore(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut EstadoTelaEstoque) {
@@ -245,8 +246,8 @@ fn arvore(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut Estado
     if nos.is_empty() {
         EstadoVazio::novo(
             Icone::Estoque,
-            "Nenhum grupo ainda. Use um modelo pronto (acima) ou crie o primeiro ao lado — por \
-             exemplo \"Bebidas\" ou \"Peças\".",
+            "Nenhum grupo ainda. Digite o primeiro nome acima — por exemplo \"Bebidas\" —, \
+             cole uma lista ou use um modelo pronto.",
         )
         .mostrar(ui);
         return;
@@ -289,12 +290,12 @@ fn detalhe(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut Estad
         .and_then(|s| estado.est.no(s).cloned());
     let Some(no) = selecionado else {
         Painel::novo().plano().mostrar(ui, |ui| {
-            ui.add(cardeal_ui::molecules::TituloComAjuda::novo(
-                "Novo grupo",
-                "Escolha um grupo na árvore para editar, ou crie um de primeiro nível aqui.",
+            ui.add(Rotulo::titulo_secao("Ajustes do grupo"));
+            ui.add_space(Espaco::E4);
+            ui.add(Rotulo::apoio(
+                "Clique num grupo da árvore para definir a margem, a comissão e o imposto dele, \
+                 renomear, mover ou excluir. Para criar, use a barra \"Adicionar\" ao lado.",
             ));
-            ui.add_space(Espaco::E8);
-            formulario_novo(ui, motor, sessao, estado, None);
         });
         return;
     };
@@ -322,20 +323,6 @@ fn detalhe(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut Estad
         bloco_mover(ui, motor, sessao, estado, &no);
         ui.add(Divisor::novo());
         super::estrutura_edicao::bloco_excluir(ui, estado, &no);
-        ui.add(Divisor::novo());
-        if no.nivel < NIVEL_MAXIMO {
-            ui.add(Rotulo::titulo_secao(format!(
-                "Novo {} dentro de {}",
-                nome_do_nivel(no.nivel + 1).to_lowercase(),
-                no.nome
-            )));
-            ui.add_space(Espaco::E8);
-            formulario_novo(ui, motor, sessao, estado, Some(no.id));
-        } else {
-            ui.add(Rotulo::apoio(
-                "Este é o último nível: não dá para criar nada abaixo.",
-            ));
-        }
         ui.add_space(Espaco::E8);
         if ui.add(Botao::fantasma("Desmarcar")).clicked() {
             estado.est.selecionado = None;
@@ -628,41 +615,4 @@ fn bloco_mover(
         aplicar(ui.ctx(), motor, sessao, estado, r, "Grupo movido");
     }
     ui.add_space(Espaco::E12);
-}
-
-fn formulario_novo(
-    ui: &mut egui::Ui,
-    motor: &Motor,
-    sessao: &Sessao,
-    estado: &mut EstadoTelaEstoque,
-    pai: Option<Id>,
-) {
-    ui.columns(2, |c| {
-        c[0].add(Campo::novo("Código", &mut estado.est.novo_codigo).marcador("BEB"));
-        c[1].add(Campo::novo("Nome", &mut estado.est.novo_nome));
-    });
-    ui.add_space(Espaco::E8);
-    if ui.add(Botao::primario("Criar")).clicked() {
-        match motor.executar(
-            sessao,
-            "estoque.criar_grupo_produto.v1",
-            &CriarGrupoProduto {
-                codigo: estado.est.novo_codigo.clone(),
-                nome: estado.est.novo_nome.clone(),
-                pai,
-            },
-        ) {
-            Ok(g) => {
-                estado.est.novo_codigo.clear();
-                estado.est.novo_nome.clear();
-                if let Some(p) = pai {
-                    estado.est.recolhidos.remove(&p);
-                }
-                estado.carregar(motor, sessao);
-                estado.est.selecionar(g.grupo_produto);
-                notificar(ui.ctx(), Notificacao::sucesso("Grupo criado"));
-            }
-            Err(e) => notificar(ui.ctx(), Notificacao::erro(e.mensagem)),
-        }
-    }
 }

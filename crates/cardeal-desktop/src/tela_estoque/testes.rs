@@ -1842,3 +1842,91 @@ fn excluir_grupo_exige_destino_para_produtos_e_nao_deixa_orfaos() {
         .expect("consulta");
     assert_eq!(p.expect("existe").grupo_produto, outro);
 }
+
+#[test]
+fn adicionar_varios_grupos_por_recuo_e_duplicar_grupo_com_subgrupos() {
+    use mod_estoque::{AdicionarGrupos, DuplicarGrupo, GruposCriados};
+    let t = motor_de_teste();
+    let r: GruposCriados = t
+        .motor
+        .executar(
+            &t.sessao,
+            "estoque.adicionar_grupos.v1",
+            &AdicionarGrupos {
+                pai: None,
+                texto: "BEBIDAS\n  Refrigerantes\n    Lata\n  Sucos\nPADARIA".into(),
+            },
+        )
+        .expect("adicionar");
+    assert_eq!((r.criados, r.ja_existiam), (5, 0));
+    let nos = |t: &crate::testes_comum::MotorDeTeste| -> Vec<mod_estoque::NoArvoreGrupo> {
+        t.motor
+            .consultar(
+                &t.sessao,
+                "estoque.arvore_grupos_produto.v1",
+                &mod_estoque::ArvoreGruposProduto,
+            )
+            .expect("árvore")
+    };
+    let bebidas = nos(&t)
+        .into_iter()
+        .find(|n| n.nome == "BEBIDAS")
+        .expect("bebidas");
+    // Digitar o mesmo de novo não duplica; um filho novo entra dentro do grupo escolhido.
+    let r2: GruposCriados = t
+        .motor
+        .executar(
+            &t.sessao,
+            "estoque.adicionar_grupos.v1",
+            &AdicionarGrupos {
+                pai: Some(bebidas.id),
+                texto: "Sucos\nÁguas".into(),
+            },
+        )
+        .expect("adicionar dentro");
+    assert_eq!(r2.criados, 1); // "Sucos" já estava lá
+    let r3: GruposCriados = t
+        .motor
+        .executar(
+            &t.sessao,
+            "estoque.duplicar_grupo.v1",
+            &DuplicarGrupo {
+                origem: bebidas.id,
+                nome: "BEBIDAS 2".into(),
+            },
+        )
+        .expect("duplicar");
+    // BEBIDAS 2 + Refrigerantes + Lata + Sucos + Águas.
+    assert_eq!(r3.criados, 5);
+    let todos = nos(&t);
+    let copia = todos.iter().find(|n| n.nome == "BEBIDAS 2").expect("cópia");
+    assert_eq!(copia.pai, None);
+    assert!(todos
+        .iter()
+        .any(|n| n.nome == "Lata" && n.nivel == 3 && n.pai != Some(bebidas.id)));
+    // O mesmo nome no mesmo lugar é recusado.
+    assert!(t
+        .motor
+        .executar(
+            &t.sessao,
+            "estoque.duplicar_grupo.v1",
+            &DuplicarGrupo {
+                origem: bebidas.id,
+                nome: "BEBIDAS 2".into(),
+            },
+        )
+        .is_err());
+    // Quatro níveis é o teto: um quinto recuo é recusado com mensagem clara.
+    let e = t
+        .motor
+        .executar(
+            &t.sessao,
+            "estoque.adicionar_grupos.v1",
+            &AdicionarGrupos {
+                pai: None,
+                texto: "A\n B\n  C\n   D\n    E".into(),
+            },
+        )
+        .expect_err("5 níveis");
+    assert!(e.mensagem.contains("níveis"), "{}", e.mensagem);
+}

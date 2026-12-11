@@ -57,6 +57,8 @@ impl Modulo for ModuloEstoque {
             )
             .comando::<crate::ExcluirGrupoProduto>("estoque.excluir_grupo_produto.v1")
             .comando::<crate::DuplicarProduto>("estoque.duplicar_produto.v1")
+            .comando::<crate::AdicionarGrupos>("estoque.adicionar_grupos.v1")
+            .comando::<crate::DuplicarGrupo>("estoque.duplicar_grupo.v1")
             .comando::<CriarGrupoProduto>("estoque.criar_grupo_produto.v1")
             .comando::<RenomearGrupoProduto>("estoque.renomear_grupo_produto.v1")
             .comando::<crate::ImportarEstrutura>("estoque.importar_estrutura.v1")

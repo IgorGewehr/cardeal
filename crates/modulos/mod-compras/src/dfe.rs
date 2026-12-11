@@ -173,8 +173,60 @@ impl Comando for ImportarDeNovoDaSefaz {
     }
 }
 
+/// "Tentar de novo": devolve à fila as notas que esperam a SEFAZ ou que falharam — zera as
+/// tentativas de ciência e a espera — e libera a próxima busca para já. Quem busca em seguida é
+/// o app (a mesma busca de sempre). Sem `chave`, vale para todas.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct TentarDeNovoNotasDaSefaz {
+    /// Uma nota só; `None` = todas as que esperam ou falharam.
+    pub chave: Option<String>,
+}
+
+/// Quantas notas voltaram à fila.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct NotasDeVoltaAFila {
+    /// A contagem.
+    pub notas: u32,
+}
+
+impl Comando for TentarDeNovoNotasDaSefaz {
+    type Saida = NotasDeVoltaAFila;
+    const PERMISSAO: &'static str = "compras.entrada.importar";
+
+    #[cfg(feature = "sqlite")]
+    fn executar(self, ctx: &Ctx, uow: &mut UnidadeDeTrabalho) -> Resultado<NotasDeVoltaAFila> {
+        sqlite::tentar_de_novo(ctx, uow, self.chave.as_deref())
+    }
+}
+
 #[cfg(feature = "sqlite")]
 pub(crate) mod sqlite {
+    /// Ver [`super::TentarDeNovoNotasDaSefaz`].
+    pub(crate) fn tentar_de_novo(
+        ctx: &Ctx,
+        uow: &mut UnidadeDeTrabalho,
+        chave: Option<&str>,
+    ) -> Resultado<super::NotasDeVoltaAFila> {
+        let e = ctx.organizacao.em_bytes();
+        let c = uow.conexao();
+        let n = c
+            .execute(
+                "UPDATE compras_dfe_nota SET tentativas = 0, proxima_tentativa = 0
+                 WHERE empresa = ?1 AND estado IN ('Aguardando','Erro')
+                   AND (?2 IS NULL OR chave = ?2)",
+                params![e.as_slice(), chave],
+            )
+            .map_err(falha)?;
+        c.execute(
+            "UPDATE compras_dfe_estado SET proxima_consulta = 0 WHERE empresa = ?1",
+            params![e.as_slice()],
+        )
+        .map_err(falha)?;
+        Ok(super::NotasDeVoltaAFila {
+            notas: u32::try_from(n).unwrap_or(u32::MAX),
+        })
+    }
+
     use std::fmt::Write as _;
 
     use cardeal_fiscal::{

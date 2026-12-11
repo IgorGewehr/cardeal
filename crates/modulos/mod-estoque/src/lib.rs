@@ -133,6 +133,7 @@ pub use comandos::{
     registrar_saida_de_lote_comum, registrar_saida_por_transferencia_comum,
     retirar_entradas_da_origem,
 };
+pub use comandos::{AdicionarGrupos, DuplicarGrupo, GruposCriados};
 pub use comandos::{
     AjustarSaldo, AparelhoOrigemRegistrado, CriarGrupoProduto, CriarLocal, CriarProduto,
     CriarUnidade, DadosEntrada, DadosNovoLote, DadosSaida, DefinirAtivoProduto, DefinirPontoPedido,

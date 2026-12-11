@@ -930,6 +930,8 @@ fn notas_na_sefaz(
     let pode_importar = sessao.concede("compras.entrada.importar");
     let pode_manifestar = sessao.concede("compras.nota.manifestar");
     let mut de_novo: Option<String> = None;
+    // `Some(None)` = todas; `Some(Some(chave))` = só essa.
+    let mut retomar: Option<Option<String>> = None;
     let mut desconhecer: Option<String> = None;
     SecaoExpansivel::nova("Notas que chegaram pela SEFAZ")
         .aberta_por_padrao(pedem_atencao > 0)
@@ -952,6 +954,18 @@ fn notas_na_sefaz(
             }
             if s.notas.is_empty() {
                 return;
+            }
+            if pedem_atencao > 0 && pode_importar {
+                ui.add_space(Espaco::E8);
+                ui.horizontal(|ui| {
+                    let rotulo = format!("Tentar de novo ({pedem_atencao})");
+                    if ui.add(Botao::primario(rotulo)).clicked() {
+                        retomar = Some(None);
+                    }
+                    ui.add(Rotulo::apoio(
+                        "Busca agora na SEFAZ, sem esperar, e refaz as que falharam.",
+                    ));
+                });
             }
             ui.add_space(Espaco::E8);
             Grade::nova(vec![
@@ -992,7 +1006,21 @@ fn notas_na_sefaz(
                     ui.add(etiqueta);
                 });
                 row.col(|ui| {
-                    ui.add(Rotulo::campo(n.motivo.clone().unwrap_or_default()).quebravel());
+                    // O texto cru da SEFAZ é longo: a linha mostra o começo e o resto aparece ao
+                    // passar o mouse.
+                    let motivo = n.motivo.clone().unwrap_or_default();
+                    let curto: String = if motivo.chars().count() > 70 {
+                        format!(
+                            "{}…",
+                            motivo.chars().take(70).collect::<String>().trim_end()
+                        )
+                    } else {
+                        motivo.clone()
+                    };
+                    let r = ui.add(Rotulo::campo(curto));
+                    if motivo.chars().count() > 70 {
+                        r.on_hover_text(motivo);
+                    }
                 });
                 row.col(|ui| {
                     ui.horizontal(|ui| {
@@ -1004,6 +1032,14 @@ fn notas_na_sefaz(
                         {
                             de_novo = Some(n.chave.clone());
                         }
+                        if n.estado == EstadoNaSefaz::Aguardando
+                            && pode_importar
+                            && ui
+                                .add(Botao::secundario("Tentar de novo").pequeno())
+                                .clicked()
+                        {
+                            retomar = Some(Some(n.chave.clone()));
+                        }
                         if matches!(n.estado, EstadoNaSefaz::Aguardando | EstadoNaSefaz::Erro)
                             && pode_manifestar
                             && ui.add(Botao::fantasma("Não reconheço").pequeno()).clicked()
@@ -1014,6 +1050,24 @@ fn notas_na_sefaz(
                 });
             });
         });
+    if let Some(chave) = retomar {
+        let r: Result<mod_compras::NotasDeVoltaAFila, _> = motor.executar(
+            sessao,
+            "compras.tentar_de_novo_notas_da_sefaz.v1",
+            &mod_compras::TentarDeNovoNotasDaSefaz { chave },
+        );
+        match r {
+            Ok(_) => {
+                crate::compras_fundo::disparar(ui.ctx(), motor, sessao);
+                notificar(
+                    ui.ctx(),
+                    Notificacao::sucesso("Buscando na SEFAZ — as notas chegam sozinhas na lista"),
+                );
+                estado.carregar(motor, sessao);
+            }
+            Err(e) => notificar(ui.ctx(), Notificacao::erro(e.mensagem)),
+        }
+    }
     if let Some(chave) = desconhecer {
         estado.desconhecer = Some(chave);
     }

@@ -233,6 +233,13 @@ impl ResolvedorDeCaminhos {
         pai
     }
 
+    /// Quantos grupos novos já estão planejados.
+    #[cfg(feature = "sqlite")]
+    #[cfg(feature = "sqlite")]
+    pub(crate) fn quantos_novos(&self) -> usize {
+        self.nos.len()
+    }
+
     /// Os grupos a criar (pais antes dos filhos) e quantos existentes foram usados.
     pub(crate) fn concluir(self) -> (Vec<NoNovo>, u32) {
         (

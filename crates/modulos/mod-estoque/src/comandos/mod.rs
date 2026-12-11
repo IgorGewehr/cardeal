@@ -9,6 +9,7 @@
 //! versão: cadastro (grupo/unidade/produto/local) e entrada/saída simples — sem
 //! grade/lote/validade/inventário/transferência (ver `src/lib.rs`).
 
+mod adicionar_grupos;
 mod ajustar_saldo;
 mod aplicar_alteracao_em_lote;
 mod criar_grupo_produto;
@@ -43,6 +44,7 @@ mod registrar_saida;
 mod renomear_grupo_produto;
 mod transferir_entre_locais;
 
+pub use adicionar_grupos::{AdicionarGrupos, DuplicarGrupo, GruposCriados};
 pub use ajustar_saldo::{AjustarSaldo, SaldoAjustado};
 pub use aplicar_alteracao_em_lote::{AlteracaoAplicada, AplicarAlteracaoEmLote};
 pub use criar_grupo_produto::{CriarGrupoProduto, GrupoProdutoCriado};
