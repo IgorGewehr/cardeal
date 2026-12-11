@@ -171,7 +171,7 @@ pub fn mostrar_inicio(
             let cores = ui.cores();
             let hoje = Data::hoje(Fuso::BRASILIA);
             ui.add(Rotulo::apoio(
-                "O que importa agora, sem planilha — com a opinião do Consultor no fim.",
+                "O que importa agora, sem planilha — a opinião do Consultor vem primeiro.",
             ));
             ui.add_space(Espaco::E12);
 
@@ -201,6 +201,60 @@ pub fn mostrar_inicio(
                 |m| (m.receita, m.custo, m.rotulo),
             );
             let saldo_mes = entrou - saiu;
+
+            // ⓪ O Consultor, no topo: a frase do sistema e, sob demanda, a leitura da IA no próprio cartão.
+            let frase = frase_do_consultor(&Fatos {
+                entrou: estado.dash_recebido_mes,
+                saiu: estado.dash_pago_mes,
+                receber_aberto: estado.dash_receber,
+                vence_pagar: (np, vp),
+                vence_receber: (nr, vr),
+                score: estado.saude.as_ref().map(|s| s.score),
+            });
+            let pode_ia = sessao.concede("financeiro.receber.ver");
+            let mut ler_com_ia = false;
+            Painel::novo().realce(Tom::Info).mostrar(ui, |ui| {
+                ui.add(Rotulo::sobrelinha("Consultor"));
+                ui.add(Rotulo::campo(frase.texto.clone()).quebravel());
+                ui.add_space(Espaco::E8);
+                if let Some(c) = &mut estado.leitura_ia {
+                    if !c.mostrar_leitura(ui) {
+                        ui.add(Rotulo::apoio(
+                            "A IA está desligada nesta instalação (sem chave).",
+                        ));
+                    }
+                    ui.add_space(Espaco::E8);
+                }
+                ui.horizontal(|ui| {
+                    if let Some((rotulo, d)) = frase.atalho {
+                        if ui.add(Botao::secundario(rotulo)).clicked() {
+                            destino = Some(d);
+                        }
+                    }
+                    if pode_ia {
+                        let rotulo = if estado.leitura_ia.is_some() {
+                            "Reler com IA"
+                        } else {
+                            "Ler o mês com IA"
+                        };
+                        if ui.add(Botao::primario(rotulo)).clicked() {
+                            ler_com_ia = true;
+                        }
+                        if ui.add(Botao::fantasma("Perguntar…")).clicked() {
+                            pedir_consultor(ui.ctx());
+                        }
+                    }
+                });
+            });
+            if ler_com_ia {
+                estado.leitura_ia = Some(crate::consultor::Consultor::abrir(
+                    ui.ctx(),
+                    motor,
+                    sessao,
+                    crate::diretorio_de_dados(),
+                ));
+            }
+            ui.add_space(Espaco::E16);
 
             // ① "Você pode tirar até" e o resultado do mês.
             let hero = |ui: &mut egui::Ui| {
@@ -387,59 +441,6 @@ pub fn mostrar_inicio(
                     GraficoBarras::novo(&eixo, &series).altura(170.0).mostrar(ui);
                 });
             ui.add_space(Espaco::E16);
-
-            // ⑤ O Consultor: a frase do sistema e, sob demanda, a leitura da IA no próprio cartão.
-            let frase = frase_do_consultor(&Fatos {
-                entrou: estado.dash_recebido_mes,
-                saiu: estado.dash_pago_mes,
-                receber_aberto: estado.dash_receber,
-                vence_pagar: (np, vp),
-                vence_receber: (nr, vr),
-                score: estado.saude.as_ref().map(|s| s.score),
-            });
-            let pode_ia = sessao.concede("financeiro.receber.ver");
-            let mut ler_com_ia = false;
-            Painel::novo().realce(Tom::Info).mostrar(ui, |ui| {
-                ui.add(Rotulo::sobrelinha("Consultor"));
-                ui.add(Rotulo::campo(frase.texto.clone()).quebravel());
-                ui.add_space(Espaco::E8);
-                if let Some(c) = &mut estado.leitura_ia {
-                    if !c.mostrar_leitura(ui) {
-                        ui.add(Rotulo::apoio(
-                            "A IA está desligada nesta instalação (sem chave).",
-                        ));
-                    }
-                    ui.add_space(Espaco::E8);
-                }
-                ui.horizontal(|ui| {
-                    if let Some((rotulo, d)) = frase.atalho {
-                        if ui.add(Botao::secundario(rotulo)).clicked() {
-                            destino = Some(d);
-                        }
-                    }
-                    if pode_ia {
-                        let rotulo = if estado.leitura_ia.is_some() {
-                            "Reler com IA"
-                        } else {
-                            "Ler o mês com IA"
-                        };
-                        if ui.add(Botao::primario(rotulo)).clicked() {
-                            ler_com_ia = true;
-                        }
-                        if ui.add(Botao::fantasma("Perguntar…")).clicked() {
-                            pedir_consultor(ui.ctx());
-                        }
-                    }
-                });
-            });
-            if ler_com_ia {
-                estado.leitura_ia = Some(crate::consultor::Consultor::abrir(
-                    ui.ctx(),
-                    motor,
-                    sessao,
-                    crate::diretorio_de_dados(),
-                ));
-            }
         },
     );
     destino
