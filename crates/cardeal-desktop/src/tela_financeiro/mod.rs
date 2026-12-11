@@ -511,6 +511,12 @@ pub struct EstadoTelaFinanceiro {
     contas: Vec<ItemContaResultado>,
     contas_receber: bool,
     // Dashboard ("Visão geral").
+    /// A leitura do Consultor dentro da Visão geral (aberta por clique; nunca sozinha).
+    leitura_ia: Option<crate::consultor::Consultor>,
+    /// Quantos meses para trás a Visão geral mostra no "Resultado do mês" (0 = o atual).
+    inicio_mes_atras: usize,
+    /// As contas do disponível já foram lidas para a Visão geral.
+    inicio_contas_lidas: bool,
     dash_receber: Dinheiro,
     dash_pagar: Dinheiro,
     dash_venc_receber: (usize, Dinheiro),

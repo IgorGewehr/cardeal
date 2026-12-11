@@ -48,6 +48,42 @@ impl Consultor {
         c
     }
 
+    /// A leitura dentro de um cartão (sem diálogo): spinner enquanto pensa, o erro, ou o resumo
+    /// com os pontos. `true` se há chave (senão não há o que mostrar aqui).
+    pub fn mostrar_leitura(&mut self, ui: &mut egui::Ui) -> bool {
+        if let Some(r) = self.retorno.lock().ok().and_then(|mut g| g.take()) {
+            self.pensando = false;
+            match r {
+                Ok(l) => self.leitura = Some(l),
+                Err(e) => self.erro = Some(e),
+            }
+        }
+        if self.config.is_none() {
+            return false;
+        }
+        if self.pensando {
+            ui.ctx().request_repaint();
+            ui.horizontal(|ui| {
+                ui.add(Spinner::novo());
+                ui.add(Rotulo::apoio("Lendo o mês e pensando…"));
+            });
+        }
+        if let Some(m) = &self.erro {
+            ui.add(Etiqueta::nova("Não foi possível", Tom::Negativo));
+            ui.add(Rotulo::campo(m.clone()).quebravel());
+        }
+        if let Some(l) = &self.leitura {
+            ui.add(Rotulo::campo(l.resumo.clone()).quebravel());
+            ui.add_space(Espaco::E8);
+            for p in &l.pontos {
+                ui.add(Rotulo::sobrelinha(p.titulo.clone()));
+                ui.add(Rotulo::campo(p.acao.clone()).quebravel());
+                ui.add_space(Espaco::E4);
+            }
+        }
+        true
+    }
+
     fn perguntar(
         &mut self,
         ctx: &egui::Context,

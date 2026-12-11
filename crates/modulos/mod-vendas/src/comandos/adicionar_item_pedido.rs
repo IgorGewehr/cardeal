@@ -27,9 +27,11 @@ use serde::{Deserialize, Serialize};
 #[cfg(feature = "sqlite")]
 use crate::comandos::{carregar_pedido, limite_desconto};
 #[cfg(feature = "sqlite")]
+use crate::erros::ErroVendas;
+#[cfg(feature = "sqlite")]
 use crate::pedido::ItemVenda;
 #[cfg(feature = "sqlite")]
-use crate::preco::preco_vigente;
+use crate::preco::{preco_vigente, TipoTabela};
 #[cfg(feature = "sqlite")]
 use crate::repositorio::RepositorioVendas;
 
@@ -77,15 +79,23 @@ impl Comando for AdicionarItemPedido {
         let regras = RepositorioVendas::novo(uow).regras_da_tabela(tabela.id)?;
 
         // 2. Validar (domínio puro): resolve o preço vigente, congela no item.
-        let preco_unitario = preco_vigente(
+        let preco_unitario = match preco_vigente(
             &tabela,
             &regras,
             self.produto,
             produto.grupo_produto,
             self.quantidade,
             pedido.data,
-        )
-        .map_err(|e| Erro::de_dominio(&e))?;
+        ) {
+            Ok(p) => p,
+            // Sem regra na tabela: vale o preço sugerido pelo markup (custo + margem + imposto),
+            // e a tabela passa a tê-lo — ela se preenche sozinha, ninguém precisa montá-la antes
+            // de vender. Sem custo/margem para calcular, o erro diz o que fazer.
+            Err(ErroVendas::PrecoNaoEncontrado) if tabela.tipo == TipoTabela::Venda => {
+                preco_do_markup(uow, ctx, &tabela, self.produto)?
+            }
+            Err(e) => return Err(Erro::de_dominio(&e)),
+        };
         let item = ItemVenda::novo(
             self.produto,
             self.variacao,
@@ -110,4 +120,48 @@ impl Comando for AdicionarItemPedido {
             total_pedido: pedido.total,
         })
     }
+}
+
+/// O preço sugerido do produto pelo markup, gravado como a regra permanente dele na tabela.
+#[cfg(feature = "sqlite")]
+fn preco_do_markup(
+    uow: &mut UnidadeDeTrabalho,
+    ctx: &Ctx,
+    tabela: &crate::preco::TabelaPreco,
+    produto: Id,
+) -> Resultado<Preco> {
+    let sem_preco = |motivo: String| {
+        Erro::novo(
+            cardeal_kernel::CodigoErro::NAO_ENCONTRADO,
+            format!(
+                "Este produto ainda não tem preço ({motivo}). Informe o custo e a margem dele em \
+                 Estoque, ou defina o preço em Vendas › Tabelas de preço."
+            ),
+        )
+    };
+    let sugestoes = mod_estoque::sugerir_precos(uow.conexao(), ctx, None, Some(&[produto]))?;
+    let calculo = sugestoes
+        .iter()
+        .find(|s| s.produto == produto)
+        .and_then(|s| s.sugerido)
+        .ok_or_else(|| {
+            let motivo = sugestoes
+                .iter()
+                .find(|s| s.produto == produto)
+                .and_then(|s| s.problema.clone())
+                .unwrap_or_else(|| "sem custo ou margem".to_owned());
+            sem_preco(motivo)
+        })?;
+    let preco = Preco::centavos(calculo.preco.em_centavos());
+    RepositorioVendas::novo(uow).inserir_regra_preco(&crate::preco::RegraPreco {
+        id: Id::novo(),
+        empresa: ctx.empresa,
+        tabela_preco: tabela.id,
+        alvo: crate::preco::AlvoRegra::Produto(produto),
+        quantidade_minima: None,
+        preco,
+        periodo_de: None,
+        periodo_ate: None,
+    })?;
+    Ok(preco)
 }

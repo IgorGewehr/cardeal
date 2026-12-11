@@ -113,13 +113,55 @@ pub(super) fn frase_do_consultor(f: &Fatos) -> Frase {
     }
 }
 
+/// O que dá para tirar sem faltar para o que já tem dono: o saldo do caixa e dos bancos menos o
+/// que vence em até 15 dias (e o que já venceu). Devolve `(compromissos, livre)`.
+pub(super) fn disponivel(
+    saldo: Dinheiro,
+    a_pagar: &[(Data, Dinheiro)],
+    hoje: Data,
+) -> (Dinheiro, Dinheiro) {
+    let limite = hoje.mais_dias(15);
+    let compromissos = a_pagar
+        .iter()
+        .filter(|(v, _)| *v <= limite)
+        .fold(Dinheiro::ZERO, |a, (_, x)| a + *x);
+    (compromissos, saldo - compromissos)
+}
+
+/// O caixa previsto em hoje, +7, +14, +21 e +30 dias: o saldo mais o que vence a receber, menos
+/// o que vence a pagar, acumulado até cada marco (o atrasado entra já no primeiro).
+pub(super) fn projecao_de_30_dias(
+    saldo: Dinheiro,
+    receber: &[(Data, Dinheiro)],
+    pagar: &[(Data, Dinheiro)],
+    hoje: Data,
+) -> [Dinheiro; 5] {
+    let ate = |dias: i32| {
+        let limite = hoje.mais_dias(dias);
+        let r = receber
+            .iter()
+            .filter(|(v, _)| *v <= limite)
+            .fold(Dinheiro::ZERO, |a, (_, x)| a + *x);
+        let p = pagar
+            .iter()
+            .filter(|(v, _)| *v <= limite)
+            .fold(Dinheiro::ZERO, |a, (_, x)| a + *x);
+        saldo + r - p
+    };
+    [ate(0), ate(7), ate(14), ate(21), ate(30)]
+}
+
 /// Desenha a Visão geral. Devolve o atalho clicado, se algum foi.
+#[allow(clippy::too_many_lines)]
 pub fn mostrar_inicio(
     ui: &mut egui::Ui,
-    _motor: &Motor,
+    motor: &Motor,
     sessao: &Sessao,
     estado: &mut EstadoTelaFinanceiro,
 ) -> Option<Destino> {
+    if !std::mem::replace(&mut estado.inicio_contas_lidas, true) {
+        estado.carregar_fluxo(motor, sessao);
+    }
     let mut destino = None;
     LayoutTela::nova("Visão geral").mostrar(
         ui,
@@ -127,25 +169,92 @@ pub fn mostrar_inicio(
         |_, _| {},
         |ui, estado| {
             let cores = ui.cores();
+            let hoje = Data::hoje(Fuso::BRASILIA);
             ui.add(Rotulo::apoio(
                 "O que importa agora, sem planilha — com a opinião do Consultor no fim.",
             ));
             ui.add_space(Espaco::E12);
 
-            let entrou = estado.dash_recebido_mes;
-            let saiu = estado.dash_pago_mes;
-            let saldo = entrou - saiu;
-            let lado_a_lado = ui.available_width() >= 760.0;
-            let resultado = |ui: &mut egui::Ui| {
+            // Os números.
+            let a_receber: Vec<(Data, Dinheiro)> = estado
+                .abertos_receber
+                .iter()
+                .map(|p| (p.vencimento, p.saldo()))
+                .collect();
+            let a_pagar: Vec<(Data, Dinheiro)> = estado
+                .abertos_pagar
+                .iter()
+                .map(|p| (p.vencimento, p.saldo()))
+                .collect();
+            let saldo_hoje = estado
+                .contas_disp
+                .iter()
+                .fold(Dinheiro::ZERO, |a, c| a + c.saldo);
+            let (compromissos, livre) = disponivel(saldo_hoje, &a_pagar, hoje);
+            let (np, vp) = estado.dash_venc_pagar;
+            let (nr, vr) = estado.dash_venc_receber;
+            let n = estado.serie.len();
+            let atras = estado.inicio_mes_atras.min(n.saturating_sub(1));
+            let mes = estado.serie.get(n.saturating_sub(1 + atras)).cloned();
+            let (entrou, saiu, rotulo_mes) = mes.map_or(
+                (Dinheiro::ZERO, Dinheiro::ZERO, String::new()),
+                |m| (m.receita, m.custo, m.rotulo),
+            );
+            let saldo_mes = entrou - saiu;
+
+            // ① "Você pode tirar até" e o resultado do mês.
+            let hero = |ui: &mut egui::Ui| {
                 Painel::novo()
-                    .realce(if saldo.e_negativo() {
+                    .realce(if livre.e_negativo() {
                         Tom::Negativo
                     } else {
                         Tom::Positivo
                     })
                     .mostrar(ui, |ui| {
-                        ui.add(Rotulo::sobrelinha("Resultado do mês"));
-                        ui.add(ValorDinheiro::novo(saldo).por_sinal().destaque());
+                        ui.add(Rotulo::sobrelinha("Você pode tirar até"));
+                        ui.add(ValorDinheiro::novo(livre).por_sinal().destaque());
+                        ui.add_space(Espaco::E4);
+                        ui.add(Rotulo::apoio(format!(
+                            "No caixa e nos bancos hoje {} · já tem dono (contas dos próximos 15 dias) {}",
+                            real(saldo_hoje),
+                            real(compromissos)
+                        )));
+                    });
+            };
+            let mut mudar_mes: Option<bool> = None;
+            let resultado = |ui: &mut egui::Ui, mudar: &mut Option<bool>| {
+                Painel::novo()
+                    .realce(if saldo_mes.e_negativo() {
+                        Tom::Negativo
+                    } else {
+                        Tom::Positivo
+                    })
+                    .mostrar(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.add(Rotulo::sobrelinha(format!("Resultado — {rotulo_mes}")));
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    if ui
+                                        .add(Botao::fantasma("›").pequeno().habilitado(atras > 0))
+                                        .clicked()
+                                    {
+                                        *mudar = Some(false);
+                                    }
+                                    if ui
+                                        .add(
+                                            Botao::fantasma("‹")
+                                                .pequeno()
+                                                .habilitado(atras + 1 < n.min(12)),
+                                        )
+                                        .clicked()
+                                    {
+                                        *mudar = Some(true);
+                                    }
+                                },
+                            );
+                        });
+                        ui.add(ValorDinheiro::novo(saldo_mes).por_sinal().destaque());
                         ui.add_space(Espaco::E4);
                         ui.add(Rotulo::apoio(format!(
                             "Entrou {} · saiu {}",
@@ -154,90 +263,52 @@ pub fn mostrar_inicio(
                         )));
                     });
             };
-            let saude = |ui: &mut egui::Ui| {
-                Painel::novo().mostrar(ui, |ui| {
-                    ui.add(Rotulo::sobrelinha("Saúde financeira"));
-                    match &estado.saude {
-                        Some(s) => {
-                            ui.horizontal(|ui| {
-                                ui.add(Rotulo::novo(
-                                    cardeal_ui::tokens::Papel::ValorDestaque,
-                                    format!("{}", s.score),
-                                ));
-                                ui.add(Rotulo::apoio(" de 100"));
-                                ui.add_space(Espaco::E8);
-                                let (txt, tom) = match s.semaforo {
-                                    Semaforo::Verde => ("saudável", Tom::Positivo),
-                                    Semaforo::Amarelo => ("atenção", Tom::Atencao),
-                                    Semaforo::Vermelho => ("em risco", Tom::Negativo),
-                                };
-                                ui.add(Etiqueta::nova(txt, tom));
-                            });
-                            if let Some(p) = s.puxando_para_baixo().first() {
-                                ui.add(Rotulo::apoio(format!("Puxa para baixo: {}", p.nome)));
-                            }
-                        }
-                        None => {
-                            ui.add(Rotulo::apoio("Sem dados ainda."));
-                        }
-                    }
-                });
-            };
-            if lado_a_lado {
+            if ui.available_width() >= 760.0 {
                 ui.columns(2, |c| {
-                    resultado(&mut c[0]);
-                    saude(&mut c[1]);
+                    hero(&mut c[0]);
+                    resultado(&mut c[1], &mut mudar_mes);
                 });
             } else {
-                resultado(ui);
+                hero(ui);
                 ui.add_space(Espaco::E12);
-                saude(ui);
+                resultado(ui, &mut mudar_mes);
+            }
+            match mudar_mes {
+                Some(true) => estado.inicio_mes_atras += 1,
+                Some(false) => estado.inicio_mes_atras = estado.inicio_mes_atras.saturating_sub(1),
+                None => {}
             }
             ui.add_space(Espaco::E16);
 
-            // O único gráfico: entrou × saiu, seis meses.
+            // ② O caixa nos próximos 30 dias — o único gráfico grande.
             Painel::novo()
                 .plano()
-                .titulo("Entrou × saiu — últimos 6 meses")
+                .titulo("O caixa nos próximos 30 dias")
                 .mostrar(ui, |ui| {
-                    let n = estado.serie.len();
-                    let meses = &estado.serie[n.saturating_sub(6)..];
-                    if meses.iter().all(|m| m.receita.e_zero() && m.custo.e_zero()) {
+                    let pontos = projecao_de_30_dias(saldo_hoje, &a_receber, &a_pagar, hoje);
+                    let eixo: Vec<String> = ["hoje", "em 7 dias", "em 14 dias", "em 21 dias", "em 30 dias"]
+                        .iter()
+                        .map(|t| (*t).to_owned())
+                        .collect();
+                    let serie = [SerieBarras {
+                        rotulo: "Caixa previsto".to_owned(),
+                        cor: cores.rubro,
+                        valores: pontos.iter().map(|p| reais_para_grafico(*p)).collect(),
+                    }];
+                    GraficoBarras::novo(&eixo, &serie).altura(190.0).mostrar(ui);
+                    if pontos.iter().any(|p| p.e_negativo()) {
                         ui.add(Rotulo::apoio(
-                            "O gráfico aparece conforme você recebe e paga títulos.",
+                            "Barra abaixo de zero: nesse dia as contas passam do que há em caixa.",
                         ));
-                        return;
                     }
-                    let eixo: Vec<String> = meses.iter().map(|m| m.rotulo.clone()).collect();
-                    let series = [
-                        SerieBarras {
-                            rotulo: "Entrou".to_owned(),
-                            cor: cores.positivo,
-                            valores: meses
-                                .iter()
-                                .map(|m| reais_para_grafico(m.receita))
-                                .collect(),
-                        },
-                        SerieBarras {
-                            rotulo: "Saiu".to_owned(),
-                            cor: cores.negativo,
-                            valores: meses.iter().map(|m| reais_para_grafico(m.custo)).collect(),
-                        },
-                    ];
-                    GraficoBarras::novo(&eixo, &series)
-                        .altura(210.0)
-                        .mostrar(ui);
                 });
             ui.add_space(Espaco::E16);
 
-            // Próximos 7 dias.
-            let (np, vp) = estado.dash_venc_pagar;
-            let (nr, vr) = estado.dash_venc_receber;
+            // ③ Próximos 7 dias e a saúde.
             let cartao_dias = |ui: &mut egui::Ui,
                                titulo: &str,
                                n: usize,
                                v: Dinheiro,
-                               tom: Tom,
                                ir: Destino|
              -> Option<Destino> {
                 let mut d = None;
@@ -253,60 +324,122 @@ pub fn mostrar_inicio(
                     if ui.add(Botao::fantasma("Ver").pequeno()).clicked() {
                         d = Some(ir);
                     }
-                    let _ = tom;
                 });
                 d
             };
             ui.add(Rotulo::sobrelinha("Próximos 7 dias"));
             ui.add_space(Espaco::E4);
-            ui.columns(2, |c| {
-                destino = destino.or(cartao_dias(
-                    &mut c[0],
-                    "A pagar",
-                    np,
-                    vp,
-                    Tom::Negativo,
-                    Destino::Pagar,
-                ));
-                destino = destino.or(cartao_dias(
-                    &mut c[1],
-                    "A receber",
-                    nr,
-                    vr,
-                    Tom::Positivo,
-                    Destino::Receber,
-                ));
+            ui.columns(3, |c| {
+                destino = destino.or(cartao_dias(&mut c[0], "A pagar", np, vp, Destino::Pagar));
+                destino =
+                    destino.or(cartao_dias(&mut c[1], "A receber", nr, vr, Destino::Receber));
+                Painel::novo().plano().compacto().mostrar(&mut c[2], |ui| {
+                    ui.add(Rotulo::sobrelinha("Saúde financeira"));
+                    match &estado.saude {
+                        Some(s) => {
+                            ui.horizontal(|ui| {
+                                ui.add(Rotulo::novo(
+                                    cardeal_ui::tokens::Papel::ValorDestaque,
+                                    format!("{}", s.score),
+                                ));
+                                ui.add(Rotulo::apoio(" de 100"));
+                            });
+                            let (txt, tom) = match s.semaforo {
+                                Semaforo::Verde => ("saudável", Tom::Positivo),
+                                Semaforo::Amarelo => ("atenção", Tom::Atencao),
+                                Semaforo::Vermelho => ("em risco", Tom::Negativo),
+                            };
+                            ui.add(Etiqueta::nova(txt, tom));
+                        }
+                        None => {
+                            ui.add(Rotulo::apoio("Sem dados ainda."));
+                        }
+                    }
+                });
             });
             ui.add_space(Espaco::E16);
 
-            // O Consultor.
+            // ④ Entrou × saiu, seis meses (pequeno).
+            Painel::novo()
+                .plano()
+                .titulo("Entrou × saiu — últimos 6 meses")
+                .mostrar(ui, |ui| {
+                    let meses = &estado.serie[n.saturating_sub(6)..];
+                    if meses.iter().all(|m| m.receita.e_zero() && m.custo.e_zero()) {
+                        ui.add(Rotulo::apoio(
+                            "O gráfico aparece conforme você recebe e paga títulos.",
+                        ));
+                        return;
+                    }
+                    let eixo: Vec<String> = meses.iter().map(|m| m.rotulo.clone()).collect();
+                    let series = [
+                        SerieBarras {
+                            rotulo: "Entrou".to_owned(),
+                            cor: cores.positivo,
+                            valores: meses.iter().map(|m| reais_para_grafico(m.receita)).collect(),
+                        },
+                        SerieBarras {
+                            rotulo: "Saiu".to_owned(),
+                            cor: cores.negativo,
+                            valores: meses.iter().map(|m| reais_para_grafico(m.custo)).collect(),
+                        },
+                    ];
+                    GraficoBarras::novo(&eixo, &series).altura(170.0).mostrar(ui);
+                });
+            ui.add_space(Espaco::E16);
+
+            // ⑤ O Consultor: a frase do sistema e, sob demanda, a leitura da IA no próprio cartão.
             let frase = frase_do_consultor(&Fatos {
-                entrou,
-                saiu,
+                entrou: estado.dash_recebido_mes,
+                saiu: estado.dash_pago_mes,
                 receber_aberto: estado.dash_receber,
                 vence_pagar: (np, vp),
                 vence_receber: (nr, vr),
                 score: estado.saude.as_ref().map(|s| s.score),
             });
+            let pode_ia = sessao.concede("financeiro.receber.ver");
+            let mut ler_com_ia = false;
             Painel::novo().realce(Tom::Info).mostrar(ui, |ui| {
                 ui.add(Rotulo::sobrelinha("Consultor"));
                 ui.add(Rotulo::campo(frase.texto.clone()).quebravel());
                 ui.add_space(Espaco::E8);
+                if let Some(c) = &mut estado.leitura_ia {
+                    if !c.mostrar_leitura(ui) {
+                        ui.add(Rotulo::apoio(
+                            "A IA está desligada nesta instalação (sem chave).",
+                        ));
+                    }
+                    ui.add_space(Espaco::E8);
+                }
                 ui.horizontal(|ui| {
                     if let Some((rotulo, d)) = frase.atalho {
                         if ui.add(Botao::secundario(rotulo)).clicked() {
                             destino = Some(d);
                         }
                     }
-                    if sessao.concede("financeiro.receber.ver")
-                        && ui
-                            .add(Botao::primario("Pedir uma leitura completa"))
-                            .clicked()
-                    {
-                        pedir_consultor(ui.ctx());
+                    if pode_ia {
+                        let rotulo = if estado.leitura_ia.is_some() {
+                            "Reler com IA"
+                        } else {
+                            "Ler o mês com IA"
+                        };
+                        if ui.add(Botao::primario(rotulo)).clicked() {
+                            ler_com_ia = true;
+                        }
+                        if ui.add(Botao::fantasma("Perguntar…")).clicked() {
+                            pedir_consultor(ui.ctx());
+                        }
                     }
                 });
             });
+            if ler_com_ia {
+                estado.leitura_ia = Some(crate::consultor::Consultor::abrir(
+                    ui.ctx(),
+                    motor,
+                    sessao,
+                    crate::diretorio_de_dados(),
+                ));
+            }
         },
     );
     destino
@@ -315,6 +448,34 @@ pub fn mostrar_inicio(
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn disponivel_desconta_o_que_vence_em_15_dias_e_o_atrasado() {
+        let hoje = Data::hoje(Fuso::BRASILIA);
+        let pagar = [
+            (hoje.mais_dias(-3), Dinheiro::centavos(10_000)), // atrasado
+            (hoje.mais_dias(15), Dinheiro::centavos(20_000)), // no limite
+            (hoje.mais_dias(16), Dinheiro::centavos(50_000)), // fora
+        ];
+        let (dono, livre) = disponivel(Dinheiro::centavos(100_000), &pagar, hoje);
+        assert_eq!(dono, Dinheiro::centavos(30_000));
+        assert_eq!(livre, Dinheiro::centavos(70_000));
+    }
+
+    #[test]
+    fn projecao_acumula_por_marco_e_pode_ficar_negativa() {
+        let hoje = Data::hoje(Fuso::BRASILIA);
+        let receber = [(hoje.mais_dias(10), Dinheiro::centavos(5_000))];
+        let pagar = [
+            (hoje.mais_dias(5), Dinheiro::centavos(30_000)),
+            (hoje.mais_dias(25), Dinheiro::centavos(1_000)),
+        ];
+        let p = projecao_de_30_dias(Dinheiro::centavos(20_000), &receber, &pagar, hoje);
+        assert_eq!(p[0], Dinheiro::centavos(20_000));
+        assert_eq!(p[1], Dinheiro::centavos(-10_000)); // pagou no dia 5
+        assert_eq!(p[2], Dinheiro::centavos(-5_000)); // recebeu no 10
+        assert_eq!(p[4], Dinheiro::centavos(-6_000)); // e o do dia 25
+    }
 
     fn reais(v: i64) -> Dinheiro {
         Dinheiro::centavos(v * 100)
