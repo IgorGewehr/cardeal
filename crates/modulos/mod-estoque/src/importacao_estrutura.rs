@@ -128,7 +128,7 @@ pub(crate) use cardeal_kernel::planilha::ler_linhas;
 fn e_cabecalho(celulas: &[String]) -> bool {
     celulas.first().is_some_and(|c| {
         let k = chave_busca(c);
-        k == "grupo" || k == "nivel 1"
+        k == "grupo" || k == "departamento" || k == "nivel 1"
     })
 }
 

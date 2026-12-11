@@ -16,12 +16,33 @@ pub const NIVEL_MAXIMO: u8 = 4;
 pub const NOMES_NIVEL: [&str; NIVEL_MAXIMO as usize] =
     ["Grupo", "Subgrupo", "Categoria", "Subcategoria"];
 
+/// Os nomes que a empresa da sessão dá aos níveis (`None` = os de [`NOMES_NIVEL`]). É um
+/// ajuste de **rótulo** do app aberto — o desktop o carrega da empresa ao abrir o estoque —,
+/// nunca de regra: o servidor, que atende muitas empresas, não o define.
+static NOMES_DA_EMPRESA: std::sync::RwLock<Option<[String; NIVEL_MAXIMO as usize]>> =
+    std::sync::RwLock::new(None);
+
+/// Passa a mostrar `nomes` (ou os padrões, com `None`) como nome dos níveis.
+pub fn definir_nomes_dos_niveis(nomes: Option<[String; NIVEL_MAXIMO as usize]>) {
+    *NOMES_DA_EMPRESA
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = nomes;
+}
+
 /// O nome do nível (`1..=4`); fora disso, "Nível N".
 #[must_use]
 pub fn nome_do_nivel(nivel: u8) -> String {
-    NOMES_NIVEL
-        .get(usize::from(nivel).wrapping_sub(1))
-        .map_or_else(|| format!("Nível {nivel}"), |n| (*n).to_owned())
+    let i = usize::from(nivel).wrapping_sub(1);
+    let da_empresa = NOMES_DA_EMPRESA
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .as_ref()
+        .and_then(|n| n.get(i).cloned());
+    da_empresa.unwrap_or_else(|| {
+        NOMES_NIVEL
+            .get(i)
+            .map_or_else(|| format!("Nível {nivel}"), |n| (*n).to_owned())
+    })
 }
 
 /// Um nó da árvore: o grupo e o pai.

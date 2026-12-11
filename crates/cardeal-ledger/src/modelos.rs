@@ -193,6 +193,7 @@ const ASSISTENCIA: &[ContaDeModelo] = &[
 /// serviu de base ao DFC gerencial). As agrupadoras vêm antes das filhas.
 const GESTAO: &[ContaDeModelo] = &[
     receita("4.24", "Venda de produção", PapelConta::ReceitaVendas),
+    receita("4.25", "Receita de fretes", PapelConta::ReceitaVendas),
     grupo(
         "4.30",
         "Rendimentos e juros recebidos",

@@ -27,7 +27,9 @@ mod definir_perfil_fiscal_do_grupo;
 mod definir_ponto_pedido;
 mod desfazer_alteracao_em_lote;
 mod dicionario;
+mod duplicar_produto;
 mod editar_detalhes_tecnicos_produto;
+mod excluir_grupo_produto;
 mod importar_estrutura;
 mod importar_produtos;
 mod inventario;
@@ -65,7 +67,11 @@ pub use desfazer_alteracao_em_lote::{AlteracaoDesfeita, DesfazerAlteracaoEmLote}
 #[cfg(feature = "sqlite")]
 pub use dicionario::criar_produto_de_compra_comum;
 pub use dicionario::{DefinirTermoDoDicionario, ProdutoDeCompraCriado, RemoverTermoDoDicionario};
+pub use duplicar_produto::DuplicarProduto;
 pub use editar_detalhes_tecnicos_produto::EditarDetalhesTecnicosProduto;
+pub use excluir_grupo_produto::{ExcluirGrupoProduto, GrupoExcluido};
+#[cfg(feature = "sqlite")]
+pub(crate) use importar_estrutura::criar_grupos_planejados;
 pub use importar_estrutura::{EstruturaImportada, ImportarEstrutura};
 pub use importar_produtos::{ImportarProdutos, ProdutosImportados};
 pub use inventario::{

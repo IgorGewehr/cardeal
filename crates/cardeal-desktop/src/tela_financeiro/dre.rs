@@ -296,7 +296,7 @@ fn tabela_fluxo(
         TipoLinhaDre::Resultado,
     ));
     linhas.push((
-        "Caixa no fim do mês".to_owned(),
+        "Saldo final de disponibilidades (caixa + bancos)".to_owned(),
         saldo_final,
         TipoLinhaDre::Resultado,
     ));

@@ -42,7 +42,43 @@ pub fn pedido_de_relatorios(ctx: &Context) -> bool {
     })
 }
 
+const ID_CONSULTOR_LIGADO: &str = "lunno-consultor-ligado";
+const ID_CONSULTOR_PEDIDO: &str = "lunno-consultor-pedido";
+
+/// Liga (ou desliga) o botão **Consultor** (IA) no cabeçalho das telas.
+pub fn habilitar_consultor(ctx: &Context, ligado: bool) {
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new(ID_CONSULTOR_LIGADO), ligado));
+}
+
+/// `true` uma vez por clique no botão **Consultor** do cabeçalho (e zera o pedido).
+#[must_use]
+pub fn pedido_de_consultor(ctx: &Context) -> bool {
+    ctx.data_mut(|d| {
+        let id = egui::Id::new(ID_CONSULTOR_PEDIDO);
+        let pedido = d.get_temp::<bool>(id).unwrap_or(false);
+        d.insert_temp(id, false);
+        pedido
+    })
+}
+
+fn botao_consultor(ui: &mut Ui) {
+    let ligado = ui
+        .ctx()
+        .data(|d| d.get_temp::<bool>(egui::Id::new(ID_CONSULTOR_LIGADO)))
+        .unwrap_or(false);
+    if ligado
+        && ui
+            .add(Botao::secundario("Consultor").pequeno())
+            .on_hover_text("Uma leitura do seu mês em português simples, com o que fazer primeiro")
+            .clicked()
+    {
+        ui.ctx()
+            .data_mut(|d| d.insert_temp(egui::Id::new(ID_CONSULTOR_PEDIDO), true));
+    }
+}
+
 fn botao_relatorios(ui: &mut Ui) {
+    botao_consultor(ui);
     let ligado = ui
         .ctx()
         .data(|d| d.get_temp::<bool>(egui::Id::new(ID_RELATORIOS_LIGADOS)))

@@ -20,6 +20,7 @@ members = [
     "crates/cardeal-tributos",
     "crates/cardeal-regras-fiscais",
     "crates/cardeal-analytics",
+    "crates/cardeal-ia",
     "crates/cardeal-testkit",
     "crates/modulos/mod-empresa",
     "crates/modulos/mod-fiscal",
@@ -52,6 +53,7 @@ repository   = "https://github.com/cardeal-erp/cardeal"
 [workspace.dependencies]
 # --- crates internos ---------------------------------------------------------
 cardeal-kernel    = { path = "crates/cardeal-kernel" }
+cardeal-ia        = { path = "crates/cardeal-ia" }
 cardeal-ledger    = { path = "crates/cardeal-ledger" }
 cardeal-storage   = { path = "crates/cardeal-storage" }
 cardeal-modkit    = { path = "crates/cardeal-modkit" }

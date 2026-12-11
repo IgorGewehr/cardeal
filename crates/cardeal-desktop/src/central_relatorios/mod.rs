@@ -452,6 +452,75 @@ where
         .map_err(|e| e.mensagem)
 }
 
+/// Os relatórios que alimentam o consultor de IA: cada um já cruza a estrutura mercadológica ou o
+/// plano de contas. Texto compacto (no máximo 12 linhas por tabela), do mês corrente.
+const PARA_A_IA: [&str; 5] = [
+    "fin-categoria",
+    "fin-abertos",
+    "vendas-por-classe",
+    "estoque-por-classe",
+    "estoque-reposicao",
+];
+
+/// Resume, em texto, os relatórios que a pessoa pode ver — a base de leitura do consultor.
+pub(crate) fn resumo_para_a_ia(motor: &Motor, sessao: &Sessao) -> String {
+    let hoje = Data::hoje(Fuso::BRASILIA);
+    let periodo = PeriodoRapido::EsteMes.resolver(hoje, None);
+    let mut recorte = EstadoRecorte::default();
+    recorte.carregar(motor, sessao);
+    let produtos = motor
+        .consultar(
+            sessao,
+            "estoque.produtos_para_lote.v1",
+            &ProdutosParaLote::default(),
+        )
+        .unwrap_or_default()
+        .into_iter()
+        .map(|p| (p.produto, p))
+        .collect();
+    let ctx = Contexto {
+        motor,
+        sessao,
+        periodo,
+        hoje,
+        recorte: &recorte,
+        categoria: None,
+        produtos,
+    };
+    let mut saida = String::new();
+    for area in [
+        AreaRelatorio::Financeiro,
+        AreaRelatorio::Vendas,
+        AreaRelatorio::Estoque,
+    ] {
+        for def in catalogo(area, sessao) {
+            if !PARA_A_IA.contains(&def.id) {
+                continue;
+            }
+            let Ok(rel) = (def.montar)(&ctx) else {
+                continue;
+            };
+            let Some(t) = rel.tabelas.first() else {
+                continue;
+            };
+            saida.push_str(&format!("\n## {} ({})\n", rel.titulo, rel.subtitulo));
+            saida.push_str(
+                &t.colunas
+                    .iter()
+                    .map(|c| c.titulo.as_str())
+                    .collect::<Vec<_>>()
+                    .join(" | "),
+            );
+            saida.push('\n');
+            for l in rel.linhas_em_texto().into_iter().take(12) {
+                saida.push_str(&l.celulas.join(" | "));
+                saida.push('\n');
+            }
+        }
+    }
+    saida
+}
+
 #[cfg(test)]
 mod testes {
     use super::*;

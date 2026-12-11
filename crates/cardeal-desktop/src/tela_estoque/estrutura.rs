@@ -17,9 +17,15 @@ use mod_estoque::{
 /// O estado da aba.
 #[derive(Default)]
 pub(super) struct EstadoEstrutura {
+    pub(super) modelos: super::estrutura_modelos::EstadoModelos,
     pub(super) nos: Vec<NoArvoreGrupo>,
-    recolhidos: HashSet<Id>,
-    selecionado: Option<Id>,
+    pub(super) recolhidos: HashSet<Id>,
+    pub(super) marcados: HashSet<Id>,
+    pub(super) lote_para: Option<Id>,
+    pub(super) lote_margem: String,
+    pub(super) lote_comissao: String,
+    pub(super) exclusao: Option<super::estrutura_edicao::Exclusao>,
+    pub(super) selecionado: Option<Id>,
     codigo: String,
     nome: String,
     margem: String,
@@ -68,14 +74,16 @@ impl EstadoEstrutura {
         if self.selecionado.is_some_and(|s| self.no(s).is_none()) {
             self.selecionado = None;
         }
+        let existentes: HashSet<Id> = self.nos.iter().map(|n| n.id).collect();
+        self.marcados.retain(|id| existentes.contains(id));
         self.preencher_formulario();
     }
 
-    fn no(&self, id: Id) -> Option<&NoArvoreGrupo> {
+    pub(super) fn no(&self, id: Id) -> Option<&NoArvoreGrupo> {
         self.nos.iter().find(|n| n.id == id)
     }
 
-    fn arvore(&self) -> Arvore {
+    pub(super) fn arvore(&self) -> Arvore {
         Arvore::de_nos(
             &self
                 .nos
@@ -199,18 +207,25 @@ pub(super) fn aba(
          Grupo e Subgrupo, simplesmente não crie os níveis de baixo.",
     ));
     ui.add_space(Espaco::E8);
-    if ui.add(Botao::secundario("Importar planilha…")).clicked() {
-        estado.est.imp.limpar();
-        estado.dlg = Dlg::ImportarEstrutura;
-    }
+    ui.horizontal(|ui| {
+        if ui.add(Botao::primario("Usar um modelo…")).clicked() {
+            super::estrutura_modelos::abrir(motor, sessao, estado);
+        }
+        if ui.add(Botao::secundario("Importar planilha…")).clicked() {
+            estado.est.imp.limpar();
+            estado.dlg = Dlg::ImportarEstrutura;
+        }
+    });
     ui.add_space(Espaco::E12);
     ui.columns(2, |c| {
-        arvore(&mut c[0], estado);
+        super::estrutura_edicao::barra(&mut c[0], motor, sessao, estado);
+        arvore(&mut c[0], motor, sessao, estado);
         detalhe(&mut c[1], motor, sessao, estado);
     });
+    super::estrutura_edicao::dialogo_exclusao(ui.ctx(), motor, sessao, estado);
 }
 
-fn arvore(ui: &mut egui::Ui, estado: &mut EstadoTelaEstoque) {
+fn arvore(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut EstadoTelaEstoque) {
     let e = &mut estado.est;
     let nos: Vec<NoArvore> = e
         .nos
@@ -230,7 +245,8 @@ fn arvore(ui: &mut egui::Ui, estado: &mut EstadoTelaEstoque) {
     if nos.is_empty() {
         EstadoVazio::novo(
             Icone::Estoque,
-            "Nenhum grupo ainda. Crie o primeiro ao lado — por exemplo \"Bebidas\" ou \"Peças\".",
+            "Nenhum grupo ainda. Use um modelo pronto (acima) ou crie o primeiro ao lado — por \
+             exemplo \"Bebidas\" ou \"Peças\".",
         )
         .mostrar(ui);
         return;
@@ -238,6 +254,8 @@ fn arvore(ui: &mut egui::Ui, estado: &mut EstadoTelaEstoque) {
     let por_id: Vec<NoArvoreGrupo> = e.nos.clone();
     let resposta = ArvoreHierarquia::nova(&nos, &mut e.recolhidos)
         .selecionado(e.selecionado)
+        .arrastavel(true)
+        .marcaveis(&mut e.marcados)
         .mostrar(ui, |ui, no| {
             let Some(g) = por_id.iter().find(|g| g.id == no.id) else {
                 return;
@@ -258,6 +276,9 @@ fn arvore(ui: &mut egui::Ui, estado: &mut EstadoTelaEstoque) {
         });
     if let Some(id) = resposta.clicado {
         e.selecionar(id);
+    }
+    if let Some((origem, destino)) = resposta.soltou {
+        super::estrutura_edicao::soltar(ui.ctx(), motor, sessao, estado, origem, destino);
     }
 }
 
@@ -299,6 +320,8 @@ fn detalhe(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut Estad
         bloco_fiscal(ui, motor, sessao, estado, &no);
         ui.add(Divisor::novo());
         bloco_mover(ui, motor, sessao, estado, &no);
+        ui.add(Divisor::novo());
+        super::estrutura_edicao::bloco_excluir(ui, estado, &no);
         ui.add(Divisor::novo());
         if no.nivel < NIVEL_MAXIMO {
             ui.add(Rotulo::titulo_secao(format!(

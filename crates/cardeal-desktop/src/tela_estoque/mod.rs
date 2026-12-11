@@ -9,8 +9,12 @@
 mod a_conferir;
 mod analise;
 mod dicionario;
+mod duplicar;
 mod estrutura;
+mod estrutura_edicao;
 mod estrutura_importacao;
+mod estrutura_modelos;
+pub(crate) use estrutura_modelos::carregar_nomes_dos_niveis;
 mod filiais;
 mod fiscal;
 mod inventario;
@@ -81,8 +85,12 @@ enum Dlg {
     AplicarPrecos,
     /// O histórico das últimas compras de um produto da aba Preços.
     HistoricoCompras,
+    /// Duplicar o cadastro de um produto (pede o nome novo).
+    Duplicar,
     /// Importar a estrutura mercadológica de uma planilha CSV (aba Estrutura).
     ImportarEstrutura,
+    /// Montar a estrutura a partir de um modelo pronto (aba Estrutura).
+    ModeloDeEstrutura,
     /// Importar produtos de uma planilha CSV ("Importar produtos…" no topo da tela).
     ImportarProdutos,
     /// O dicionário DE/PARA de nomes de produto.
@@ -96,6 +104,7 @@ pub struct EstadoTelaEstoque {
     produtos: Vec<ItemProdutoComSaldo>,
     grupos: Vec<ItemGrupoProduto>,
     est: estrutura::EstadoEstrutura,
+    dup: duplicar::EstadoDuplicar,
     imp_produtos: produtos_importacao::EstadoImportacaoProdutos,
     prc: precos::EstadoPrecos,
     lote: lote::EstadoLote,
@@ -182,6 +191,7 @@ impl EstadoTelaEstoque {
                 &mod_estoque::LotesComValidade { dias: Some(7) },
             )
             .map_or(0, |l| l.len());
+        estrutura_modelos::carregar_nomes_dos_niveis(motor, sessao);
         self.est.carregar(motor, sessao);
         if self.aba == AbaEstoque::Precos {
             self.prc.carregar(motor, sessao);
@@ -361,6 +371,8 @@ pub fn mostrar(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut E
         Dlg::ImportarEstrutura => {
             estrutura_importacao::dialogo(ui.ctx(), motor, sessao, estado);
         }
+        Dlg::ModeloDeEstrutura => estrutura_modelos::dialogo(ui.ctx(), motor, sessao, estado),
+        Dlg::Duplicar => duplicar::dialogo(ui.ctx(), motor, sessao, estado),
         Dlg::ImportarProdutos => {
             produtos_importacao::dialogo(ui.ctx(), motor, sessao, estado);
         }
@@ -752,6 +764,11 @@ fn dialogo_ver(
             if ui.add(Botao::primario("Editar")).clicked() {
                 abrir_editar(motor, sessao, estado, i);
                 estado.movimentos.clear();
+            }
+            if sessao.concede("estoque.produto.criar")
+                && ui.add(Botao::secundario("Duplicar cadastro")).clicked()
+            {
+                duplicar::abrir(estado, i);
             }
             if ui.add(Botao::secundario("Fechar")).clicked() {
                 estado.dlg = Dlg::Fechado;

@@ -42,7 +42,10 @@ pub use gaveta::Gaveta;
 pub use grade::{ColunaGrade, Direcao, Grade, LinhaGrade, Ordenacao, RespostaGrade};
 pub use grafico::{GraficoBarras, GraficoBarrasHorizontais, ItemBarraHorizontal, SerieBarras};
 pub use janela::{AcaoDaBarra, Janela};
-pub use layout_tela::{colunas_com_pesos, habilitar_relatorios, pedido_de_relatorios, LayoutTela};
+pub use layout_tela::{
+    colunas_com_pesos, habilitar_consultor, habilitar_relatorios, pedido_de_consultor,
+    pedido_de_relatorios, LayoutTela,
+};
 pub use notificacoes::{notificar, Notificacao, Notificacoes, Tom};
 pub use painel::Painel;
 pub use painel_margem::PainelMargem;

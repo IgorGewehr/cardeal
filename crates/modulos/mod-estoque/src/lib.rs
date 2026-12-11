@@ -84,6 +84,7 @@ mod listagem;
 mod manifesto;
 #[cfg(feature = "sqlite")]
 pub mod migracoes;
+pub mod modelos_estrutura;
 #[cfg(feature = "sqlite")]
 mod modulo;
 pub mod padronizacao;
@@ -156,6 +157,7 @@ pub use comandos::{
     RenomearGrupoProduto,
 };
 pub use comandos::{DefinirTermoDoDicionario, ProdutoDeCompraCriado, RemoverTermoDoDicionario};
+pub use comandos::{DuplicarProduto, ExcluirGrupoProduto, GrupoExcluido};
 pub use comandos::{EstruturaImportada, ImportarEstrutura, ImportarProdutos, ProdutosImportados};
 pub use comandos::{MotivoPerda, PerdaRegistrada, RegistrarPerda};
 pub use comandos::{TransferenciaFeita, TransferirEntreLocais};
@@ -202,6 +204,9 @@ pub use erros::ErroEstoque;
 pub use inventario::{AjusteInventario, ContagemItem, EstadoInventario, Inventario};
 pub use listagem::ListarProdutos;
 pub use manifesto::{manifesto, MANIFESTO};
+pub use modelos_estrutura::{
+    AplicarModeloDeEstrutura, ModelosDeEstrutura, NomesDosNiveis, ResumoDeModelo,
+};
 #[cfg(feature = "sqlite")]
 pub use modulo::ModuloEstoque;
 pub use parametros_preco::{CustoDeReferencia, ParametrosPreco};

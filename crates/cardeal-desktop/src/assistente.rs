@@ -26,6 +26,7 @@ pub enum Passo {
     Nfce,
     Nfe,
     PlanoDeContas,
+    Produtos,
     Equipe,
     Pronto,
 }
@@ -57,6 +58,7 @@ impl Passo {
             Self::Nfce => "NFC-e",
             Self::Nfe => "NF-e",
             Self::PlanoDeContas => "Plano de contas",
+            Self::Produtos => "Produtos",
             Self::Equipe => "Equipe",
             Self::Pronto => "Pronto",
         }
@@ -72,6 +74,7 @@ impl Passo {
             Self::Nfce => "NFC-e — o cupom do caixa",
             Self::Nfe => "NF-e — a nota para empresas e devoluções",
             Self::PlanoDeContas => "O plano de contas já está montado",
+            Self::Produtos => "Como você organiza o que vende?",
             Self::Equipe => "Quem mais vai usar o Lunno",
             Self::Pronto => "A empresa está configurada",
         }
@@ -115,6 +118,12 @@ impl Passo {
                  Financeiro como receita da categoria certa, sem você cadastrar nada. Ajuste \
                  depois em Financeiro › Plano de contas — o que você criar é respeitado."
             }
+            Self::Produtos => {
+                "Escolha o modelo mais parecido com o seu negócio e o Lunno monta a estrutura de \
+                 produtos (departamentos, categorias e subcategorias). Cada nível pode ter margem \
+                 e imposto próprios — é daí que saem os relatórios por categoria e o preço \
+                 sugerido. Você ajusta depois em Estoque › Estrutura."
+            }
             Self::Equipe => {
                 "Cadastre cada pessoa com o seu login e o seu papel (o caixa não vê custo, o \
                  vendedor tem teto de desconto). Pode ser depois."
@@ -130,7 +139,7 @@ impl Passo {
     #[must_use]
     pub const fn tela(self) -> Tela {
         match self {
-            Self::Empresa | Self::PlanoDeContas | Self::Pronto => Tela::Empresa,
+            Self::Empresa | Self::PlanoDeContas | Self::Produtos | Self::Pronto => Tela::Empresa,
             Self::Notas => Tela::Fiscal(None),
             Self::Certificado => Tela::Fiscal(Some(SecaoFiscal::Certificado)),
             Self::Dados => Tela::Fiscal(Some(SecaoFiscal::Dados)),
@@ -151,6 +160,8 @@ pub enum Pedido {
     Sair,
     /// Fechar e mostrar os Primeiros passos.
     PrimeirosPassos,
+    /// Montar a estrutura de produtos de um modelo (`mod_estoque::modelos_estrutura`) e seguir.
+    Modelo(&'static str),
 }
 
 /// O estado do assistente.
@@ -178,7 +189,12 @@ impl EstadoAssistente {
         if self.emitir != Some(false) {
             v.extend(Passo::FISCAIS);
         }
-        v.extend([Passo::PlanoDeContas, Passo::Equipe, Passo::Pronto]);
+        v.extend([
+            Passo::PlanoDeContas,
+            Passo::Produtos,
+            Passo::Equipe,
+            Passo::Pronto,
+        ]);
         v
     }
 
@@ -251,6 +267,21 @@ pub fn faixa(ui: &mut egui::Ui, e: &mut EstadoAssistente) -> Option<Pedido> {
                         pedido = Some(Pedido::Ir(e.responder_notas(false)));
                     }
                 }
+                Passo::Produtos => {
+                    for (i, m) in mod_estoque::modelos_estrutura::MODELOS.iter().enumerate() {
+                        let b = if i == 0 {
+                            Botao::primario(m.nome)
+                        } else {
+                            Botao::secundario(m.nome)
+                        };
+                        if ui.add(b).clicked() {
+                            pedido = Some(Pedido::Modelo(m.id));
+                        }
+                    }
+                    if ui.add(Botao::fantasma("Deixar para depois")).clicked() {
+                        pedido = Some(Pedido::Ir(e.avancar()));
+                    }
+                }
                 Passo::Pronto => {
                     if ui.add(Botao::primario("Ver os primeiros passos")).clicked() {
                         pedido = Some(Pedido::PrimeirosPassos);
@@ -284,10 +315,10 @@ mod testes {
     #[test]
     fn sem_notas_o_assistente_pula_o_fiscal_e_com_notas_passa_por_tudo() {
         let mut e = EstadoAssistente::default();
-        assert_eq!(e.sequencia().len(), 10);
+        assert_eq!(e.sequencia().len(), 11);
         assert_eq!(e.avancar(), Passo::Notas);
         assert_eq!(e.responder_notas(false), Passo::PlanoDeContas);
-        assert_eq!(e.sequencia().len(), 5);
+        assert_eq!(e.sequencia().len(), 6);
         assert_eq!(e.voltar(), Passo::Notas);
         assert_eq!(e.responder_notas(true), Passo::Certificado);
         assert_eq!(e.passo.tela(), Tela::Fiscal(Some(SecaoFiscal::Certificado)));
@@ -297,6 +328,7 @@ mod testes {
             Passo::Nfce,
             Passo::Nfe,
             Passo::PlanoDeContas,
+            Passo::Produtos,
             Passo::Equipe,
         ] {
             assert_eq!(e.avancar(), esperado);

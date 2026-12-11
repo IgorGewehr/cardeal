@@ -46,6 +46,7 @@ impl Modulo for ModuloEstoque {
         migracoes::conjunto()
     }
 
+    #[allow(clippy::too_many_lines)]
     fn registrar(&self, registro: &mut Registro) -> Resultado<()> {
         registro
             .comando::<crate::a_conferir::ConfirmarTributacaoAConferir>(
@@ -54,9 +55,14 @@ impl Modulo for ModuloEstoque {
             .comando::<crate::a_conferir::DesfazerTributacaoAConferir>(
                 "estoque.desfazer_tributacao_a_conferir.v1",
             )
+            .comando::<crate::ExcluirGrupoProduto>("estoque.excluir_grupo_produto.v1")
+            .comando::<crate::DuplicarProduto>("estoque.duplicar_produto.v1")
             .comando::<CriarGrupoProduto>("estoque.criar_grupo_produto.v1")
             .comando::<RenomearGrupoProduto>("estoque.renomear_grupo_produto.v1")
             .comando::<crate::ImportarEstrutura>("estoque.importar_estrutura.v1")
+            .comando::<crate::AplicarModeloDeEstrutura>("estoque.aplicar_modelo_de_estrutura.v1")
+            .consulta::<crate::ModelosDeEstrutura>("estoque.modelos_de_estrutura.v1")
+            .consulta::<crate::NomesDosNiveis>("estoque.nomes_dos_niveis.v1")
             .comando::<crate::ImportarProdutos>("estoque.importar_produtos.v1")
             .comando::<crate::CriarInventario>("estoque.criar_inventario.v1")
             .comando::<crate::IniciarContagem>("estoque.iniciar_contagem.v1")

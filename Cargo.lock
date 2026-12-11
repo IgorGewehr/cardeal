@@ -842,6 +842,7 @@ dependencies = [
  "cardeal-cliente",
  "cardeal-distribuicao",
  "cardeal-fiscal",
+ "cardeal-ia",
  "cardeal-kernel",
  "cardeal-ledger",
  "cardeal-modkit",
@@ -929,6 +930,15 @@ dependencies = [
  "tokio",
  "tracing",
  "zeroize",
+]
+
+[[package]]
+name = "cardeal-ia"
+version = "0.3.0"
+dependencies = [
+ "reqwest",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

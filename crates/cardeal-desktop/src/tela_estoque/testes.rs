@@ -1640,3 +1640,205 @@ fn seletor_de_tributacao_preenche_os_campos_do_regime() {
     assert!(f.aliquota_icms.is_empty(), "o Simples não pede alíquota");
     assert_eq!(f.opcao(true), O::Monofasico);
 }
+
+#[test]
+fn duplicar_cadastro_copia_tudo_menos_codigo_de_barras_e_estoque() {
+    let t = motor_de_teste();
+    let g = grupo(&t.motor, &t.sessao, "BEB", None);
+    let un: UnidadeCriada = t
+        .motor
+        .executar(
+            &t.sessao,
+            "estoque.criar_unidade.v1",
+            &CriarUnidade {
+                sigla: "UN".into(),
+                nome: "Un".into(),
+                fracionavel: false,
+            },
+        )
+        .expect("unidade");
+    let original: ProdutoCriado = t
+        .motor
+        .executar(
+            &t.sessao,
+            "estoque.criar_produto.v1",
+            &CriarProduto {
+                grupo_produto: g,
+                nome: "Refrigerante Cola 2Lt".into(),
+                ncm: "22021000".into(),
+                unidade_padrao: un.unidade,
+                codigo_barras: Some("7891000100103".into()),
+                detalhes_tecnicos: None,
+            },
+        )
+        .expect("produto");
+    t.motor
+        .executar(
+            &t.sessao,
+            "estoque.definir_margem_do_produto.v1",
+            &mod_estoque::DefinirMargemDoProduto {
+                produto: original.produto,
+                margem: Some(Percentual::pontos(33)),
+            },
+        )
+        .expect("margem");
+
+    let copia: ProdutoCriado = t
+        .motor
+        .executar(
+            &t.sessao,
+            "estoque.duplicar_produto.v1",
+            &mod_estoque::DuplicarProduto {
+                origem: original.produto,
+                nome: "Refrigerante Guaraná 2Lt".into(),
+                codigo_barras: None,
+            },
+        )
+        .expect("duplicar");
+    assert_ne!(copia.produto, original.produto);
+    let p: Option<mod_estoque::Produto> = t
+        .motor
+        .consultar(
+            &t.sessao,
+            "estoque.produto_por_id.v1",
+            &mod_estoque::ProdutoPorId {
+                produto: copia.produto,
+            },
+        )
+        .expect("consulta");
+    let p = p.expect("existe");
+    assert_eq!(p.nome, "Refrigerante Guaraná 2Lt");
+    assert_eq!(p.grupo_produto, g);
+    assert_eq!(p.ncm, "22021000");
+    assert_eq!(p.codigo_barras, None, "o código de barras não se repete");
+
+    // Um GTIN já usado é recusado com mensagem, sem criar o produto.
+    let repetido = t.motor.executar(
+        &t.sessao,
+        "estoque.duplicar_produto.v1",
+        &mod_estoque::DuplicarProduto {
+            origem: original.produto,
+            nome: "Outro".into(),
+            codigo_barras: Some("7891000100103".into()),
+        },
+    );
+    assert!(repetido.map(|_: ProdutoCriado| ()).is_err());
+    let sem_nome = t.motor.executar(
+        &t.sessao,
+        "estoque.duplicar_produto.v1",
+        &mod_estoque::DuplicarProduto {
+            origem: original.produto,
+            nome: "  ".into(),
+            codigo_barras: None,
+        },
+    );
+    assert!(sem_nome.map(|_: ProdutoCriado| ()).is_err());
+}
+
+#[test]
+fn soltar_move_os_marcados_juntos_e_recusa_o_que_estoura_os_niveis() {
+    let t = motor_de_teste();
+    let a = grupo(&t.motor, &t.sessao, "A", None);
+    let b = grupo(&t.motor, &t.sessao, "B", None);
+    let c = grupo(&t.motor, &t.sessao, "C", None);
+    let destino = grupo(&t.motor, &t.sessao, "D", None);
+    let mut estado = EstadoTelaEstoque::default();
+    estado.carregar(&t.motor, &t.sessao);
+    let ctx = egui::Context::default();
+
+    // Arrastar um marcado leva todos os marcados.
+    estado.est.marcados.insert(a);
+    estado.est.marcados.insert(b);
+    super::estrutura_edicao::soltar(&ctx, &t.motor, &t.sessao, &mut estado, a, Some(destino));
+    let pai = |e: &EstadoTelaEstoque, id| e.est.no(id).and_then(|n| n.pai);
+    assert_eq!(pai(&estado, a), Some(destino));
+    assert_eq!(pai(&estado, b), Some(destino));
+    assert_eq!(
+        pai(&estado, c),
+        None,
+        "quem não estava marcado fica onde estava"
+    );
+
+    // Um desmarcado arrastado vai sozinho; soltar na faixa de raiz promove.
+    super::estrutura_edicao::soltar(&ctx, &t.motor, &t.sessao, &mut estado, c, Some(a));
+    assert_eq!(pai(&estado, c), Some(a));
+    estado.est.marcados.clear();
+    super::estrutura_edicao::soltar(&ctx, &t.motor, &t.sessao, &mut estado, c, None);
+    assert_eq!(pai(&estado, c), None);
+
+    // Soltar um grupo sobre o próprio descendente é recusado e nada muda.
+    super::estrutura_edicao::soltar(&ctx, &t.motor, &t.sessao, &mut estado, destino, Some(a));
+    assert_eq!(pai(&estado, destino), None);
+}
+
+#[test]
+fn excluir_grupo_exige_destino_para_produtos_e_nao_deixa_orfaos() {
+    use mod_estoque::ExcluirGrupoProduto;
+    let t = motor_de_teste();
+    let pai = grupo(&t.motor, &t.sessao, "PAI", None);
+    let filho = grupo(&t.motor, &t.sessao, "FILHO", Some(pai));
+    let outro = grupo(&t.motor, &t.sessao, "OUTRO", None);
+    let un: UnidadeCriada = t
+        .motor
+        .executar(
+            &t.sessao,
+            "estoque.criar_unidade.v1",
+            &CriarUnidade {
+                sigla: "UN".into(),
+                nome: "Un".into(),
+                fracionavel: false,
+            },
+        )
+        .expect("unidade");
+    let prod: ProdutoCriado = t
+        .motor
+        .executar(
+            &t.sessao,
+            "estoque.criar_produto.v1",
+            &CriarProduto {
+                grupo_produto: filho,
+                nome: "Item".into(),
+                ncm: "22021000".into(),
+                unidade_padrao: un.unidade,
+                codigo_barras: None,
+                detalhes_tecnicos: None,
+            },
+        )
+        .expect("produto");
+    let excluir = |g, destino| {
+        t.motor.executar(
+            &t.sessao,
+            "estoque.excluir_grupo_produto.v1",
+            &ExcluirGrupoProduto {
+                grupo: g,
+                destino_dos_produtos: destino,
+            },
+        )
+    };
+    // Com subgrupo: recusa. Com produto e sem destino: recusa.
+    assert!(excluir(pai, None)
+        .map(|_: mod_estoque::GrupoExcluido| ())
+        .is_err());
+    assert!(excluir(filho, None)
+        .map(|_: mod_estoque::GrupoExcluido| ())
+        .is_err());
+    // Com destino: o produto muda de grupo e o filho sai; depois o pai (agora vazio) sai.
+    let r: mod_estoque::GrupoExcluido = excluir(filho, Some(outro)).expect("exclui o filho");
+    assert_eq!(r.produtos_movidos, 1);
+    let _: mod_estoque::GrupoExcluido = excluir(pai, None).expect("exclui o pai vazio");
+    let mut estado = EstadoTelaEstoque::default();
+    estado.carregar(&t.motor, &t.sessao);
+    let nomes: Vec<&str> = estado.est.nos.iter().map(|n| n.codigo.as_str()).collect();
+    assert_eq!(nomes, ["OUTRO"]);
+    let p: Option<mod_estoque::Produto> = t
+        .motor
+        .consultar(
+            &t.sessao,
+            "estoque.produto_por_id.v1",
+            &mod_estoque::ProdutoPorId {
+                produto: prod.produto,
+            },
+        )
+        .expect("consulta");
+    assert_eq!(p.expect("existe").grupo_produto, outro);
+}

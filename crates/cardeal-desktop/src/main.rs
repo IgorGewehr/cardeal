@@ -14,12 +14,15 @@
     windows_subsystem = "windows"
 )]
 
+#[cfg(test)]
+mod aceite_equipe;
 mod assistente;
 mod aviso_defasados;
 mod backup_local;
 mod central_relatorios;
 mod compras_fundo;
 mod comprovante;
+mod consultor;
 mod danfce;
 mod danfe;
 mod danfse;
@@ -498,6 +501,7 @@ struct EstadoAutenticado {
     assistente: Option<assistente::EstadoAssistente>,
     /// O diálogo de relatórios da área aberta (botão "Relatórios" do cabeçalho).
     relatorios: Option<central_relatorios::CentralRelatorios>,
+    consultor: Option<consultor::Consultor>,
 }
 
 impl EstadoAutenticado {
@@ -1005,6 +1009,7 @@ impl App {
             // A tela repete a geração (e mostra o erro) quando o Financeiro for aberto.
             tracing::warn!("recorrências não geradas no login: {e}");
         }
+        tela_estoque::carregar_nomes_dos_niveis(motor, &sessao);
         let (estoque, clientes, vendas, compras, agenda, pdv, settings) = Default::default();
         let empresas = motor.empresas_do_grupo(&sessao).unwrap_or_default();
         self.tela = Tela::Autenticado(Box::new(EstadoAutenticado {
@@ -1023,6 +1028,7 @@ impl App {
             notas: tela_notas::EstadoNotas::default(),
             assistente: None,
             relatorios: None,
+            consultor: None,
         }));
     }
 }
@@ -1504,6 +1510,11 @@ impl eframe::App for App {
                         ui.ctx(),
                         area_de_relatorios.is_some(),
                     );
+                    // O Consultor (IA) é do dono/financeiro: quem vê o resultado do mês.
+                    cardeal_ui::organisms::habilitar_consultor(
+                        ui.ctx(),
+                        estado.sessao.concede("financeiro.receber.ver"),
+                    );
                     match estado.area {
                         Area::Fiscal => {
                             tela_notas::mostrar(ui, motor, &estado.sessao, &mut estado.notas);
@@ -1595,6 +1606,19 @@ impl eframe::App for App {
                             ));
                         }
                     }
+                    if cardeal_ui::organisms::pedido_de_consultor(ui.ctx()) {
+                        estado.consultor = Some(consultor::Consultor::abrir(
+                            ui.ctx(),
+                            motor,
+                            &estado.sessao,
+                            diretorio_de_dados(),
+                        ));
+                    }
+                    if let Some(c) = &mut estado.consultor {
+                        if c.mostrar(ui.ctx(), motor, &estado.sessao) {
+                            estado.consultor = None;
+                        }
+                    }
                     if let Some(r) = &mut estado.relatorios {
                         if r.mostrar(ui.ctx(), motor, &estado.sessao) {
                             estado.relatorios = None;
@@ -1680,6 +1704,37 @@ impl eframe::App for App {
                             {
                                 notificar(ctx, Notificacao::sucesso(frase));
                             }
+                        }
+                    }
+                }
+                assistente::Pedido::Modelo(id) => {
+                    if let (Tela::Autenticado(estado), Some(motor)) = (&mut self.tela, &self.motor)
+                    {
+                        let r: Result<mod_estoque::EstruturaImportada, _> = motor.executar(
+                            &estado.sessao,
+                            "estoque.aplicar_modelo_de_estrutura.v1",
+                            &mod_estoque::AplicarModeloDeEstrutura {
+                                modelo: id.to_owned(),
+                            },
+                        );
+                        match r {
+                            Ok(r) => {
+                                tela_estoque::carregar_nomes_dos_niveis(motor, &estado.sessao);
+                                estado.estoque = tela_estoque::EstadoTelaEstoque::default();
+                                notificar(
+                                    ctx,
+                                    Notificacao::sucesso(cardeal_kernel::contagem(
+                                        r.criados,
+                                        "grupo de produtos criado",
+                                        "grupos de produtos criados",
+                                    )),
+                                );
+                                if let Some(a) = &mut estado.assistente {
+                                    let proximo = a.avancar();
+                                    abrir_passo(estado, motor, proximo);
+                                }
+                            }
+                            Err(e) => notificar(ctx, Notificacao::erro(e.mensagem)),
                         }
                     }
                 }

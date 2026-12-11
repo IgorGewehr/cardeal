@@ -502,7 +502,12 @@ fn linhas_do_fluxo(
         }
     }
     v.push(("Variação do caixa".to_owned(), variacao, true, 0));
-    v.push(("Caixa no fim do mês".to_owned(), final_, true, 0));
+    v.push((
+        "Saldo final de disponibilidades (caixa + bancos)".to_owned(),
+        final_,
+        true,
+        0,
+    ));
     v
 }
 

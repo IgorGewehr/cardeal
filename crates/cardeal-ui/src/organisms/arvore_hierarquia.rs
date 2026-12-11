@@ -11,7 +11,7 @@ use std::collections::HashSet;
 use cardeal_kernel::Id;
 use egui::Ui;
 
-use crate::atoms::{BotaoChevron, Rotulo};
+use crate::atoms::{BotaoChevron, Caixa, Rotulo};
 use crate::molecules::ItemDeLista;
 use crate::tokens::Espaco;
 
@@ -35,6 +35,8 @@ pub struct NoArvore {
 pub struct RespostaArvore {
     /// O nó em que se clicou (seleção).
     pub clicado: Option<Id>,
+    /// Soltou um nó sobre outro: (o arrastado, o novo pai); `None` no destino = primeiro nível.
+    pub soltou: Option<(Id, Option<Id>)>,
 }
 
 /// Uma árvore de linhas selecionáveis.
@@ -43,6 +45,8 @@ pub struct ArvoreHierarquia<'a> {
     nos: &'a [NoArvore],
     recolhidos: &'a mut HashSet<Id>,
     selecionado: Option<Id>,
+    arrastavel: bool,
+    marcados: Option<&'a mut HashSet<Id>>,
 }
 
 impl<'a> ArvoreHierarquia<'a> {
@@ -52,7 +56,22 @@ impl<'a> ArvoreHierarquia<'a> {
             nos,
             recolhidos,
             selecionado: None,
+            arrastavel: false,
+            marcados: None,
         }
+    }
+
+    /// Liga o arrastar e soltar: uma linha solta sobre outra vira filha dela; solta na faixa
+    /// "primeiro nível" que aparece durante o arrasto, vira raiz. Quem recebe o pedido valida.
+    pub const fn arrastavel(mut self, sim: bool) -> Self {
+        self.arrastavel = sim;
+        self
+    }
+
+    /// Mostra uma caixa em cada linha para marcar vários nós (edição em lote).
+    pub fn marcaveis(mut self, marcados: &'a mut HashSet<Id>) -> Self {
+        self.marcados = Some(marcados);
+        self
     }
 
     /// O nó destacado.
@@ -62,8 +81,17 @@ impl<'a> ArvoreHierarquia<'a> {
     }
 
     /// Desenha. `traco` monta o conteúdo à direita de cada linha (valores, etiquetas).
-    pub fn mostrar(self, ui: &mut Ui, mut traco: impl FnMut(&mut Ui, &NoArvore)) -> RespostaArvore {
+    #[allow(clippy::too_many_lines)]
+    pub fn mostrar(
+        mut self,
+        ui: &mut Ui,
+        mut traco: impl FnMut(&mut Ui, &NoArvore),
+    ) -> RespostaArvore {
         let mut resposta = RespostaArvore::default();
+        let arrastando = self.arrastavel && egui::DragAndDrop::has_payload_of_type::<Id>(ui.ctx());
+        if arrastando {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+        }
         // Enquanto `Some(n)`, os nós de nível > n estão escondidos por um ancestral fechado.
         let mut escondendo_abaixo_de: Option<u8> = None;
         for no in self.nos {
@@ -85,7 +113,46 @@ impl<'a> ArvoreHierarquia<'a> {
                 item = item.subtitulo(a.clone());
             }
             let mut alternar = false;
-            let linha = item.mostrar(ui, |ui| traco(ui, no));
+            let marcados = &mut self.marcados;
+            let linha = ui
+                .horizontal(|ui| {
+                    if let Some(m) = marcados.as_deref_mut() {
+                        let mut marcado = m.contains(&no.id);
+                        if ui.add(Caixa::nova(&mut marcado, "")).changed() {
+                            if marcado {
+                                m.insert(no.id);
+                            } else {
+                                m.remove(&no.id);
+                            }
+                        }
+                    }
+                    item.mostrar(ui, |ui| traco(ui, no))
+                })
+                .inner;
+            // A linha inteira também é a alça do arrasto e o alvo da soltura.
+            let linha = if self.arrastavel {
+                let r = ui.interact(
+                    linha.rect,
+                    linha.id.with("arrasto"),
+                    egui::Sense::click_and_drag(),
+                );
+                r.dnd_set_drag_payload(no.id);
+                if let Some(origem) = r.dnd_hover_payload::<Id>() {
+                    if *origem != no.id {
+                        let cor = ui.visuals().selection.stroke.color;
+                        ui.painter()
+                            .rect_stroke(linha.rect, 4.0, egui::Stroke::new(2.0_f32, cor));
+                    }
+                }
+                if let Some(origem) = r.dnd_release_payload::<Id>() {
+                    if *origem != no.id {
+                        resposta.soltou = Some((*origem, Some(no.id)));
+                    }
+                }
+                r
+            } else {
+                linha
+            };
             // O chevron ocupa o degrau reservado pelo `recuo` (um a mais que a profundidade).
             if no.tem_filhos {
                 let rect = linha.rect;
@@ -118,6 +185,53 @@ impl<'a> ArvoreHierarquia<'a> {
         if self.nos.is_empty() {
             ui.add(Rotulo::apoio("Nada cadastrado ainda."));
         }
+        if arrastando {
+            self.faixa_de_raiz_e_fantasma(ui, &mut resposta);
+        }
         resposta
+    }
+
+    /// Durante o arrasto: a faixa "primeiro nível" e o nome do que se carrega junto do ponteiro.
+    fn faixa_de_raiz_e_fantasma(&self, ui: &mut Ui, resposta: &mut RespostaArvore) {
+        let (rect, r) = ui.allocate_exact_size(
+            egui::vec2(ui.available_width().max(1.0), 34.0),
+            egui::Sense::click(),
+        );
+        let cor = ui.visuals().selection.stroke.color;
+        let por_cima = r.dnd_hover_payload::<Id>().is_some();
+        ui.painter().rect_stroke(
+            rect,
+            6.0,
+            egui::Stroke::new(
+                if por_cima { 2.0_f32 } else { 1.0_f32 },
+                cor.gamma_multiply(0.6_f32),
+            ),
+        );
+        ui.painter().text(
+            rect.center(),
+            egui::Align2::CENTER_CENTER,
+            "Solte aqui para virar um grupo de primeiro nível",
+            crate::tokens::Papel::RotuloCampo.font_id(),
+            cor,
+        );
+        if let Some(origem) = r.dnd_release_payload::<Id>() {
+            resposta.soltou = Some((*origem, None));
+        }
+        if let (Some(p), Some(id)) = (
+            ui.ctx().pointer_latest_pos(),
+            egui::DragAndDrop::payload::<Id>(ui.ctx()),
+        ) {
+            if let Some(no) = self.nos.iter().find(|n| n.id == *id) {
+                egui::Area::new(egui::Id::new("arvore-fantasma"))
+                    .order(egui::Order::Tooltip)
+                    .fixed_pos(p + egui::vec2(14.0, 10.0))
+                    .interactable(false)
+                    .show(ui.ctx(), |ui| {
+                        egui::Frame::popup(ui.style()).show(ui, |ui| {
+                            ui.add(Rotulo::interface(no.rotulo.clone()));
+                        });
+                    });
+            }
+        }
     }
 }

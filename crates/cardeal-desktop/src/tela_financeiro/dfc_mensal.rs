@@ -191,16 +191,16 @@ fn linhas_base(d: &DfcGerencial) -> Vec<LinhaBase> {
             match g {
                 GrupoGerencial::Deducoes => linhas.push(subtotal("(=) Receita líquida", &acum)),
                 GrupoGerencial::Custos => {
-                    linhas.push(subtotal("(=) Margem de contribuição", &acum));
+                    linhas.push(subtotal("(=) Margem de contribuição financeira", &acum));
                 }
                 GrupoGerencial::Despesas => {
-                    linhas.push(subtotal("(=) Resultado operacional", &acum));
+                    linhas.push(subtotal("(=) Resultado financeiro operacional", &acum));
                 }
                 _ => {}
             }
         }
     }
-    linhas.push(subtotal("(=) Resultado líquido do caixa", &total));
+    linhas.push(subtotal("(=) Resultado financeiro líquido", &total));
     linhas
 }
 
@@ -251,7 +251,7 @@ fn linhas_mes_a_mes(d: &DfcGerencial, fonte: Fonte) -> Vec<Linha> {
         });
     }
     linhas.push(Linha {
-        rotulo: "Caixa no fim do mês".to_owned(),
+        rotulo: "Saldo final de disponibilidades (caixa + bancos)".to_owned(),
         tipo: Tipo::Saldo,
         valores: fim,
         total: fim[11],
@@ -890,16 +890,19 @@ mod testes {
                 ("Receitas operacionais", Tipo::Grupo),
                 ("Vendas", Tipo::Conta),
                 ("(=) Receita líquida", Tipo::Subtotal),
-                ("(=) Margem de contribuição", Tipo::Subtotal),
+                ("(=) Margem de contribuição financeira", Tipo::Subtotal),
                 ("Despesas operacionais", Tipo::Grupo),
                 ("Estrutura", Tipo::Agrupadora),
                 ("Aluguel", Tipo::Conta),
                 ("Energia", Tipo::Conta),
-                ("(=) Resultado operacional", Tipo::Subtotal),
+                ("(=) Resultado financeiro operacional", Tipo::Subtotal),
                 ("Atividades de financiamento", Tipo::Grupo),
                 ("Empréstimos", Tipo::Conta),
-                ("(=) Resultado líquido do caixa", Tipo::Subtotal),
-                ("Caixa no fim do mês", Tipo::Saldo),
+                ("(=) Resultado financeiro líquido", Tipo::Subtotal),
+                (
+                    "Saldo final de disponibilidades (caixa + bancos)",
+                    Tipo::Saldo
+                ),
             ]
         );
         assert_eq!(l[6].valores[0], Dinheiro::reais(-400));
@@ -944,7 +947,7 @@ mod testes {
         assert_eq!(energia.orcado, Dinheiro::ZERO);
         assert_eq!(energia.realizado, Dinheiro::reais(-100));
         let ultima = l.last().unwrap();
-        assert_eq!(ultima.rotulo, "(=) Resultado líquido do caixa");
+        assert_eq!(ultima.rotulo, "(=) Resultado financeiro líquido");
         assert_eq!(ultima.orcado, Dinheiro::reais(1_200));
         assert_eq!(ultima.realizado, Dinheiro::reais(3_100));
         // Só janeiro.
