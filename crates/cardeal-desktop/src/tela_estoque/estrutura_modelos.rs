@@ -39,11 +39,8 @@ pub(crate) fn carregar_nomes_dos_niveis(motor: &Motor, sessao: &Sessao) {
         "estoque.nomes_dos_niveis.v1",
         &mod_estoque::NomesDosNiveis,
     );
-    if let Ok(n) = nomes {
-        if let Ok(quatro) = <[String; 4]>::try_from(n) {
-            definir_nomes_dos_niveis(Some(quatro));
-        }
-    }
+    // Sem leitura válida, volta ao padrão: nunca ficam os nomes da empresa anterior.
+    definir_nomes_dos_niveis(nomes.ok().and_then(|n| <[String; 4]>::try_from(n).ok()));
 }
 
 pub(super) fn abrir(motor: &Motor, sessao: &Sessao, estado: &mut EstadoTelaEstoque) {

@@ -51,6 +51,22 @@ impl Comando for DuplicarProduto {
             }
             _ => None,
         };
+        if let Some(g) = &gtin {
+            let ja: i64 = uow
+                .conexao()
+                .query_row(
+                    "SELECT COUNT(*) FROM estoque_produto WHERE empresa = ?1 AND codigo_barras = ?2",
+                    params![blob(ctx.organizacao), g],
+                    |l| l.get(0),
+                )
+                .map_err(persist)?;
+            if ja > 0 {
+                return Err(Erro::novo(
+                    CodigoErro::REGRA_VIOLADA,
+                    "já existe um produto com esse código de barras",
+                ));
+            }
+        }
         let novo = Id::novo();
         let copiadas = uow
             .conexao()

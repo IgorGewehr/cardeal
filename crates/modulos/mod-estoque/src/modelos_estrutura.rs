@@ -126,7 +126,7 @@ impl Consulta for NomesDosNiveis {
 
     #[cfg(feature = "sqlite")]
     fn executar(self, ctx: &Ctx, conexao: &Connection) -> Resultado<Self::Saida> {
-        nomes_da_empresa(conexao, ctx.empresa)
+        nomes_da_empresa(conexao, ctx.organizacao)
     }
 }
 
@@ -187,17 +187,21 @@ impl Comando for AplicarModeloDeEstrutura {
             ctx.organizacao,
             uow,
         )?;
-        uow.conexao()
-            .execute(
-                "INSERT INTO nucleo_configuracao (empresa, chave, valor) VALUES (?1, ?2, ?3)
-                 ON CONFLICT(empresa, chave) DO UPDATE SET valor = ?3",
-                params![
-                    ctx.empresa.em_bytes().as_slice(),
-                    CHAVE_NOMES_DOS_NIVEIS,
-                    m.niveis.join("|")
-                ],
-            )
-            .map_err(|e| Erro::novo(CodigoErro::FALHA_DE_DISCO, e.to_string()))?;
+        // Os rótulos acompanham o catálogo (a organização) e só mudam numa árvore que era vazia:
+        // quem já tem a sua não vê o app trocar de vocabulário.
+        if existentes.is_empty() {
+            uow.conexao()
+                .execute(
+                    "INSERT INTO nucleo_configuracao (empresa, chave, valor) VALUES (?1, ?2, ?3)
+                     ON CONFLICT(empresa, chave) DO UPDATE SET valor = ?3",
+                    params![
+                        ctx.organizacao.em_bytes().as_slice(),
+                        CHAVE_NOMES_DOS_NIVEIS,
+                        m.niveis.join("|")
+                    ],
+                )
+                .map_err(|e| Erro::novo(CodigoErro::FALHA_DE_DISCO, e.to_string()))?;
+        }
         Ok(crate::EstruturaImportada {
             criados: u32::try_from(ids.len()).unwrap_or(u32::MAX),
             ja_existiam: plano.ja_existiam,

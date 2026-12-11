@@ -63,12 +63,21 @@ pub fn salvar(pasta: &Path, chave: &str) -> Result<(), String> {
     std::fs::create_dir_all(pasta).map_err(|e| e.to_string())?;
     let caminho = arquivo(pasta);
     let texto = serde_json::to_string_pretty(&c).map_err(|e| e.to_string())?;
-    std::fs::write(&caminho, texto).map_err(|e| e.to_string())?;
+    // Já nasce só do dono: não há janela em que outro usuário da máquina leia a chave.
+    let mut abrir = std::fs::OpenOptions::new();
+    abrir.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        abrir.mode(0o600);
+    }
+    let mut arq = abrir.open(&caminho).map_err(|e| e.to_string())?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&caminho, std::fs::Permissions::from_mode(0o600));
+        let _ = arq.set_permissions(std::fs::Permissions::from_mode(0o600));
     }
+    std::io::Write::write_all(&mut arq, texto.as_bytes()).map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -87,7 +96,7 @@ pub fn corpo(modelo: &str, sistema: &str, usuario: &str) -> Value {
             {"role": "user", "content": usuario},
         ],
         "response_format": {"type": "json_object"},
-        "max_completion_tokens": 1200,
+        "max_completion_tokens": 3000,
         "reasoning_effort": "low",
     })
 }
@@ -97,21 +106,25 @@ pub fn corpo(modelo: &str, sistema: &str, usuario: &str) -> Value {
 /// # Errors
 /// Mensagem para mostrar à pessoa.
 pub fn extrair(status: u16, corpo: &str) -> Result<String, String> {
-    let v: Value = serde_json::from_str(corpo).map_err(|_| "resposta ilegível da IA".to_owned())?;
     if status == 401 {
         return Err("A chave da IA foi recusada. Confira se ela está correta.".into());
     }
     if status == 429 {
         return Err("A IA está sem saldo ou ocupada agora. Tente de novo em instantes.".into());
     }
+    let v: Value = serde_json::from_str(corpo).map_err(|_| "resposta ilegível da IA".to_owned())?;
     if status >= 400 {
         let m = v["error"]["message"]
             .as_str()
             .unwrap_or("erro desconhecido");
         return Err(format!("A IA recusou o pedido ({status}): {m}"));
     }
+    if v["choices"][0]["finish_reason"] == "length" {
+        return Err("A resposta da IA foi cortada. Tente de novo.".into());
+    }
     v["choices"][0]["message"]["content"]
         .as_str()
+        .filter(|t| !t.trim().is_empty())
         .map(str::to_owned)
         .ok_or_else(|| "a IA não devolveu texto".to_owned())
 }

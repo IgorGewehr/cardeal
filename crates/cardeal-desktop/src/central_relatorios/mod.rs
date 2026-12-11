@@ -512,7 +512,18 @@ pub(crate) fn resumo_para_a_ia(motor: &Motor, sessao: &Sessao) -> String {
                     .join(" | "),
             );
             saida.push('\n');
-            for l in rel.linhas_em_texto().into_iter().take(12) {
+            // Só os dois primeiros níveis da árvore (o resto é detalhe) e sempre o fecho/total.
+            let mut linhas: Vec<_> = rel
+                .linhas_em_texto()
+                .into_iter()
+                .filter(|l| l.recuo <= 1 || l.destaque)
+                .collect();
+            if linhas.len() > 30 {
+                let fecho = linhas.pop();
+                linhas.truncate(29);
+                linhas.extend(fecho);
+            }
+            for l in linhas {
                 saida.push_str(&l.celulas.join(" | "));
                 saida.push('\n');
             }

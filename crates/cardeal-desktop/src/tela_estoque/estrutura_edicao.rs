@@ -51,7 +51,23 @@ fn mover(
     destino: Option<Id>,
 ) {
     let (mut feitos, mut erro) = (0_usize, None);
-    for id in ids {
+    // O filho de um grupo marcado acompanha o pai: mover os dois achataria a árvore.
+    let tem_ancestral_marcado = |id: Id| {
+        let mut atual = estado.est.no(id).and_then(|n| n.pai);
+        while let Some(p) = atual {
+            if ids.contains(&p) {
+                return true;
+            }
+            atual = estado.est.no(p).and_then(|n| n.pai);
+        }
+        false
+    };
+    let ids: Vec<Id> = ids
+        .iter()
+        .copied()
+        .filter(|id| !tem_ancestral_marcado(*id))
+        .collect();
+    for id in &ids {
         let ja_la = estado.est.no(*id).is_some_and(|n| n.pai == destino);
         if Some(*id) == destino || ja_la {
             continue;
