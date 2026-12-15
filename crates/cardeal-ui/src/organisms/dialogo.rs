@@ -30,6 +30,7 @@ pub struct Dialogo {
     descricao: Option<String>,
     largura: f32,
     amplo: bool,
+    alto: bool,
     selo: Option<(String, Tom)>,
 }
 
@@ -41,6 +42,7 @@ impl Dialogo {
             descricao: None,
             largura: LARGURA_GRANDE,
             amplo: false,
+            alto: false,
             selo: None,
         }
     }
@@ -71,6 +73,13 @@ impl Dialogo {
     pub const fn amplo(mut self) -> Self {
         self.amplo = true;
         self.largura = LARGURA_AMPLA;
+        self
+    }
+
+    /// Formulário longo: o corpo cresce até 78% da altura da tela (em vez de 62%) antes de
+    /// rolar — para o que a pessoa precisa ver inteiro (o lançamento do Financeiro).
+    pub const fn alto(mut self) -> Self {
+        self.alto = true;
         self
     }
 
@@ -121,7 +130,11 @@ impl Dialogo {
         } else {
             self.largura.min(tela.width() * 0.9).max(120.0)
         };
-        let altura_corpo_max = (tela.height() * 0.62).clamp(200.0, 540.0);
+        let altura_corpo_max = if self.alto {
+            (tela.height() * 0.78).clamp(200.0, 760.0)
+        } else {
+            (tela.height() * 0.62).clamp(200.0, 540.0)
+        };
         // Amplo: altura total limitada a 86% da tela e a 62% da largura (sempre deitado).
         let altura_corpo_ampla =
             ((tela.height() * 0.86).min(largura * 0.62) - ALTURA_MOLDURA).max(200.0);

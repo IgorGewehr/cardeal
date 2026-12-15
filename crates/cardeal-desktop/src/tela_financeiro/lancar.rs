@@ -118,7 +118,8 @@ pub(super) fn dialogo_lancar(
                 é quando o dinheiro entra ou sai.";
     let fechar = Dialogo::nova(titulo)
         .descricao(dica)
-        .largura(760.0)
+        .largura(780.0)
+        .alto()
         .mostrar(
             ctx,
             estado,
@@ -179,11 +180,12 @@ pub(super) fn dialogo_lancar(
                     .opcoes(cats.clone())
                     .placeholder("Escolha (aluguel, pró-labore, peças…)")
                     .mostrar(&mut c[1]);
-                    nova_categoria = c[1]
-                        .add(botao_cadastro_rapido("+ Nova categoria"))
-                        .clicked();
                 });
-                ui.add_space(Espaco::E12);
+                ui.horizontal(|ui| {
+                    ui.add_space(ui.available_width() / 2.0);
+                    nova_categoria = ui.add(botao_cadastro_rapido("+ Nova categoria")).clicked();
+                });
+                ui.add_space(Espaco::E8);
                 ui.columns(2, |c| {
                     c[0].add(
                         Campo::novo("Descrição (opcional)", &mut f.descricao).marcador(
@@ -198,7 +200,10 @@ pub(super) fn dialogo_lancar(
                         .opcoes(centros.clone())
                         .placeholder("Geral")
                         .mostrar(&mut c[1]);
-                    novo_centro = c[1]
+                });
+                ui.horizontal(|ui| {
+                    ui.add_space(ui.available_width() / 2.0);
+                    novo_centro = ui
                         .add(botao_cadastro_rapido("+ Novo centro de custo"))
                         .clicked();
                 });
@@ -221,24 +226,27 @@ pub(super) fn dialogo_lancar(
                 let Dlg::Lancar(f) = &mut estado.dlg else {
                     return;
                 };
-                ui.add_space(Espaco::E16);
-                painel_repetir(ui, f, a_receber, &contas_plano);
-                if !f.repetir {
-                    ui.add_space(Espaco::E16);
-                    ui.add(Rotulo::campo("Forma de pagamento"));
-                    ui.add_space(Espaco::E4);
-                    f.pagamento.mostrar_com(
-                        ui,
-                        motor,
-                        sessao,
-                        "lancar",
-                        crate::pagamento::Prazo::Externo,
-                        Some(if a_receber {
-                            "Já recebido"
-                        } else {
-                            "Já pago"
-                        }),
-                    );
+                ui.add_space(Espaco::E12);
+                if f.repetir {
+                    painel_repetir(ui, f, a_receber, &contas_plano);
+                } else {
+                    ui.columns(2, |c| {
+                        c[0].add(Rotulo::campo("Forma de pagamento"));
+                        c[0].add_space(Espaco::E4);
+                        f.pagamento.mostrar_com(
+                            &mut c[0],
+                            motor,
+                            sessao,
+                            "lancar",
+                            crate::pagamento::Prazo::Externo,
+                            Some(if a_receber {
+                                "Já recebido"
+                            } else {
+                                "Já pago"
+                            }),
+                        );
+                        painel_repetir(&mut c[1], f, a_receber, &contas_plano);
+                    });
                 }
             },
             |ui, estado| {

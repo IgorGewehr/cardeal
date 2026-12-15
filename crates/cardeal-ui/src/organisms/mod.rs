@@ -15,6 +15,7 @@ mod faixa_kpi;
 mod gaveta;
 mod grade;
 mod grafico;
+mod grafico_linha;
 mod janela;
 mod layout_tela;
 mod notificacoes;
@@ -41,6 +42,7 @@ pub use faixa_kpi::FaixaKpi;
 pub use gaveta::Gaveta;
 pub use grade::{ColunaGrade, Direcao, Grade, LinhaGrade, Ordenacao, RespostaGrade};
 pub use grafico::{GraficoBarras, GraficoBarrasHorizontais, ItemBarraHorizontal, SerieBarras};
+pub use grafico_linha::GraficoLinha;
 pub use janela::{AcaoDaBarra, Janela};
 pub use layout_tela::{
     colunas_com_pesos, habilitar_consultor, habilitar_relatorios, pedido_de_consultor,

@@ -141,7 +141,10 @@ pub(super) fn painel_dre(
         visoes.push((3, "Simples Nacional"));
     }
     visoes.push((4, "Orçamento"));
-    if let Some(v) = Abas::nova(&visoes)
+    if estado.aba == Aba::Orcamento {
+        // Planejamento › Orçamento: só o orçamento, sem as outras visões do Resultado.
+        estado.visao_resultado = 4;
+    } else if let Some(v) = Abas::nova(&visoes)
         .selecionada(estado.visao_resultado)
         .id_salt("dre-visao")
         .mostrar(ui)

@@ -101,13 +101,13 @@ impl EstadoTelaFinanceiro {
         if self.aba == Aba::Cobranca {
             self.carregar_cobranca(motor, sessao);
         }
-        if self.aba == Aba::Resultado {
+        if matches!(self.aba, Aba::Resultado | Aba::Orcamento) {
             self.carregar_dre(motor, sessao);
         }
         if self.aba == Aba::Relatorios {
             self.carregar_relatorios(motor, sessao);
         }
-        if matches!(self.aba, Aba::Fluxo | Aba::Bancos) {
+        if matches!(self.aba, Aba::Fluxo | Aba::Bancos | Aba::Visao) {
             self.carregar_fluxo(motor, sessao);
         }
     }

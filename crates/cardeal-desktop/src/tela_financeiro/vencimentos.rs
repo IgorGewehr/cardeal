@@ -125,6 +125,7 @@ fn quadro_de_atraso(
     ui: &mut egui::Ui,
     receber: Option<&QuadrosDeVencimento>,
     pagar: Option<&QuadrosDeVencimento>,
+    abrir: &std::cell::Cell<Option<bool>>,
 ) {
     let parcelas =
         receber.map_or(0, |q| q.atraso.parcelas) + pagar.map_or(0, |q| q.atraso.parcelas);
@@ -155,11 +156,44 @@ fn quadro_de_atraso(
             pagar.map(|q| ("A pagar", q.atraso.saldo)),
             "Saldo do atraso",
         );
+        ui.add_space(Espaco::E8);
+        ui.horizontal_wrapped(|ui| {
+            if let Some(q) = receber.filter(|q| q.atraso.parcelas > 0) {
+                if ui
+                    .add(
+                        Botao::fantasma(format!("Ver a receber ({})", q.atraso.parcelas)).pequeno(),
+                    )
+                    .clicked()
+                {
+                    abrir.set(Some(true));
+                }
+            }
+            if let Some(q) = pagar.filter(|q| q.atraso.parcelas > 0) {
+                if ui
+                    .add(Botao::fantasma(format!("Ver a pagar ({})", q.atraso.parcelas)).pequeno())
+                    .clicked()
+                {
+                    abrir.set(Some(false));
+                }
+            }
+        });
     });
 }
 
 /// Os quatro quadros: semana, mês, próximo mês e atraso.
-pub(super) fn painel(ui: &mut egui::Ui, estado: &EstadoTelaFinanceiro) {
+pub(super) fn painel(ui: &mut egui::Ui, estado: &mut EstadoTelaFinanceiro) {
+    let abrir = std::cell::Cell::new(None);
+    painel_dos_quadros(ui, estado, &abrir);
+    if let Some(receber) = abrir.get() {
+        estado.dlg = Dlg::Atrasadas { receber };
+    }
+}
+
+fn painel_dos_quadros(
+    ui: &mut egui::Ui,
+    estado: &EstadoTelaFinanceiro,
+    abrir: &std::cell::Cell<Option<bool>>,
+) {
     let (r, p) = (
         estado.vencimentos.receber.as_ref(),
         estado.vencimentos.pagar.as_ref(),
@@ -186,7 +220,7 @@ pub(super) fn painel(ui: &mut egui::Ui, estado: &EstadoTelaFinanceiro) {
             p.map(|q| &q.proximo_mes),
         );
     };
-    let atraso = |ui: &mut egui::Ui| quadro_de_atraso(ui, r, p);
+    let atraso = |ui: &mut egui::Ui| quadro_de_atraso(ui, r, p, abrir);
     if ui.available_width() >= LIMIAR_QUATRO_COLUNAS {
         ui.columns(4, |c| {
             semana(&mut c[0]);

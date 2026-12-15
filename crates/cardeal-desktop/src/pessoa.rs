@@ -173,6 +173,7 @@ impl EstadoPessoa {
         } else {
             "cliente"
         };
+        let artigo = if self.generico { "da" } else { "do" };
         let documento = |ui: &mut egui::Ui, doc: &mut String| {
             ui.add(
                 Campo::novo("Documento (opcional)", doc)
@@ -182,7 +183,10 @@ impl EstadoPessoa {
         };
         if com_email {
             ui.columns(2, |c| {
-                c[0].add(Campo::novo(format!("Nome do {nome_papel}"), &mut self.nome));
+                c[0].add(Campo::novo(
+                    format!("Nome {artigo} {nome_papel}"),
+                    &mut self.nome,
+                ));
                 documento(&mut c[1], &mut self.documento);
             });
             ui.add_space(Espaco::E8);
@@ -195,7 +199,10 @@ impl EstadoPessoa {
             });
         } else {
             ui.columns(3, |c| {
-                c[0].add(Campo::novo(format!("Nome do {nome_papel}"), &mut self.nome));
+                c[0].add(Campo::novo(
+                    format!("Nome {artigo} {nome_papel}"),
+                    &mut self.nome,
+                ));
                 c[1].add(Campo::novo(
                     "Telefone/WhatsApp (opcional)",
                     &mut self.telefone,

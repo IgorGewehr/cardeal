@@ -58,7 +58,7 @@ impl Comando for CriarCentroDeCusto {
         let existe: i64 = conn
             .query_row(
                 "SELECT COUNT(*) FROM financeiro_centro_custo
-                 WHERE empresa = ?1 AND nome = ?2 COLLATE NOCASE",
+                 WHERE empresa = ?1 AND nome = ?2 COLLATE NOCASE AND ativo = 1",
                 params![blob(ctx.empresa), nome],
                 |r| r.get(0),
             )

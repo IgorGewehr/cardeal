@@ -809,6 +809,22 @@ impl eframe::App for Galeria {
 
                 ui.add_space(Espaco::E24);
                 ui.add(Rotulo::titulo_secao(
+                    "Gráfico de linha (realizado cheio · projeção tracejada)",
+                ));
+                let rotulos: Vec<String> = (0..90).map(|d| format!("{:02}/{:02}", 1 + d % 28, 1 + d / 28)).collect();
+                let valores: Vec<f64> = (0..90)
+                    .map(|d| 120_000.0 + 18_000.0 * (f64::from(d) / 9.0).sin() + f64::from(d) * 300.0)
+                    .collect();
+                cardeal_ui::organisms::GraficoLinha::novo(
+                    &rotulos,
+                    &valores,
+                    30,
+                    ui.cores().rubro,
+                )
+                .mostrar(ui);
+
+                ui.add_space(Espaco::E24);
+                ui.add(Rotulo::titulo_secao(
                     "Colunas de cartões (Configurações: lado a lado na tela larga, empilhados na estreita)",
                 ));
                 ColunasCartoes::nova(420.0).mostrar(

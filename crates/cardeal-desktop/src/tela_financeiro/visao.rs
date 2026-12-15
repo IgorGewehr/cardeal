@@ -1,6 +1,7 @@
 //! A aba "Visão geral": indicadores, gráfico recebido × pago e o recorte por categoria.
 
 use super::*;
+use cardeal_ui::organisms::GraficoLinha;
 
 pub(super) fn dialogo_analise(
     ctx: &egui::Context,
@@ -103,6 +104,8 @@ pub(super) fn painel_visao(
     estado: &mut EstadoTelaFinanceiro,
 ) {
     let cores = ui.cores();
+    topo_do_dashboard(ui, estado);
+    ui.add_space(Espaco::E16);
     if let Some(saude) = estado.saude.clone() {
         cartao_saude(ui, &saude);
     }
@@ -394,5 +397,196 @@ fn aviso_do_certificado(ui: &mut egui::Ui, estado: &mut EstadoTelaFinanceiro) {
     ui.add_space(Espaco::E12);
     if abrir {
         estado.pedido_config_fiscal = true;
+    }
+}
+
+/// Dias que o gráfico do caixa mostra antes de hoje e depois dele.
+const DIAS_ATRAS: i32 = 30;
+const DIAS_A_FRENTE: i32 = 60;
+
+/// O saldo do disponível ao fim de cada dia, de `hoje - DIAS_ATRAS` a `hoje + DIAS_A_FRENTE`.
+///
+/// Até hoje, volta no tempo desfazendo o que entrou e saiu depois de cada dia (o extrato). Dali
+/// em diante, projeta: o saldo de hoje mais o que vence a receber, menos o que vence a pagar,
+/// acumulado dia a dia. O vencido e ainda em aberto fica de fora (está no quadro "Em atraso"):
+/// não se sabe em que dia vai entrar ou sair.
+pub(super) fn serie_do_caixa(
+    saldo_hoje: Dinheiro,
+    movimentos: &[(Data, Dinheiro)],
+    receber: &[(Data, Dinheiro)],
+    pagar: &[(Data, Dinheiro)],
+    hoje: Data,
+) -> Vec<(Data, Dinheiro)> {
+    (-DIAS_ATRAS..=DIAS_A_FRENTE)
+        .map(|k| {
+            let dia = hoje.mais_dias(k);
+            let valor = if k <= 0 {
+                let depois = movimentos
+                    .iter()
+                    .filter(|(d, _)| *d > dia)
+                    .fold(Dinheiro::ZERO, |a, (_, v)| a + *v);
+                saldo_hoje - depois
+            } else {
+                let ate = |v: &[(Data, Dinheiro)]| {
+                    v.iter()
+                        .filter(|(d, _)| *d > hoje && *d <= dia)
+                        .fold(Dinheiro::ZERO, |a, (_, x)| a + *x)
+                };
+                saldo_hoje + ate(receber) - ate(pagar)
+            };
+            (dia, valor)
+        })
+        .collect()
+}
+
+/// O topo do Dashboard: as contas e caixas com o saldo (cada uma abre o extrato) e, ao lado, o
+/// fluxo de caixa dos últimos 30 dias e a projeção dos próximos 60.
+fn topo_do_dashboard(ui: &mut egui::Ui, estado: &mut EstadoTelaFinanceiro) {
+    let hoje = Data::hoje(Fuso::BRASILIA);
+    let saldo_hoje = estado
+        .contas_disp
+        .iter()
+        .fold(Dinheiro::ZERO, |a, c| a + c.saldo);
+    let movimentos: Vec<(Data, Dinheiro)> =
+        estado.extrato.iter().map(|m| (m.data, m.valor)).collect();
+    let pares = |v: &[ItemTituloEmAberto]| -> Vec<(Data, Dinheiro)> {
+        v.iter().map(|p| (p.vencimento, p.saldo())).collect()
+    };
+    let serie = serie_do_caixa(
+        saldo_hoje,
+        &movimentos,
+        &pares(&estado.abertos_receber),
+        &pares(&estado.abertos_pagar),
+        hoje,
+    );
+    let rotulos: Vec<String> = serie
+        .iter()
+        .map(|(d, _)| format!("{:02}/{:02}", d.dia(), d.mes()))
+        .collect();
+    let valores: Vec<f64> = serie.iter().map(|(_, v)| reais_para_grafico(*v)).collect();
+    let corte = usize::try_from(DIAS_ATRAS).unwrap_or(30) + 1;
+
+    let mut extrato: Option<String> = None;
+    let mut gerenciar = false;
+    let cor = ui.cores().rubro;
+    let tem_contas = !estado.contas_disp.is_empty();
+    let mut contas = |ui: &mut egui::Ui| {
+        Painel::novo()
+            .plano()
+            .titulo("Saldo das contas")
+            .mostrar_com_acoes(
+                ui,
+                |ui| {
+                    gerenciar = ui.add(Botao::fantasma("Gerenciar contas").pequeno()).clicked();
+                },
+                |ui| {
+                    if !tem_contas {
+                        ui.add(Rotulo::apoio(
+                            "Nenhuma conta ou caixa cadastrado. Cadastre em Cadastros › Contas bancárias.",
+                        ));
+                        return;
+                    }
+                    ui.add(
+                        Rotulo::apoio("Clique numa conta para abrir o extrato.").quebravel(),
+                    );
+                    ui.add_space(Espaco::E4);
+                    egui::ScrollArea::vertical()
+                        .max_height(190.0)
+                        .id_salt("dashboard-contas")
+                        .show(ui, |ui| {
+                            for c in &estado.contas_disp {
+                                ui.horizontal(|ui| {
+                                    if ui.add(Botao::fantasma(c.nome.clone()).pequeno()).clicked() {
+                                        extrato = Some(c.nome.clone());
+                                    }
+                                    ui.with_layout(
+                                        egui::Layout::right_to_left(egui::Align::Center),
+                                        |ui| {
+                                            ui.add(ValorDinheiro::novo(c.saldo).por_sinal());
+                                        },
+                                    );
+                                });
+                            }
+                        });
+                    ui.add_space(Espaco::E4);
+                    ui.add(Divisor::novo());
+                    ui.horizontal(|ui| {
+                        ui.add(Rotulo::campo("Total disponível"));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.add(ValorDinheiro::novo(saldo_hoje).por_sinal().destaque());
+                        });
+                    });
+                },
+            );
+    };
+    let fluxo = |ui: &mut egui::Ui| {
+        Painel::novo()
+            .plano()
+            .titulo("Fluxo de caixa · 30 dias atrás e 60 à frente")
+            .mostrar(ui, |ui| {
+                GraficoLinha::novo(&rotulos, &valores, corte, cor)
+                    .altura(210.0)
+                    .mostrar(ui);
+                ui.add(
+                    Rotulo::apoio(
+                        "Tracejado: previsão pelo que vence a receber e a pagar a partir de amanhã. \
+                         O que já venceu está no quadro Em atraso.",
+                    )
+                    .quebravel(),
+                );
+            });
+    };
+    if ui.available_width() >= LIMIAR_COLUNAS_VISAO + 120.0 {
+        ui.columns(2, |c| {
+            contas(&mut c[0]);
+            fluxo(&mut c[1]);
+        });
+    } else {
+        contas(ui);
+        ui.add_space(Espaco::E12);
+        fluxo(ui);
+    }
+    if gerenciar {
+        estado.aba = Aba::Bancos;
+    }
+    if let Some(nome) = extrato {
+        estado.fluxo_conta = Some(nome);
+        estado.fluxo_recorte = 0;
+        estado.aba = Aba::Fluxo;
+    }
+}
+
+#[cfg(test)]
+mod testes_do_caixa {
+    use super::*;
+
+    fn d(dia: u32, mes: u32) -> Data {
+        Data::de_ymd(2026, mes, dia).expect("data")
+    }
+
+    #[test]
+    fn o_passado_desfaz_o_extrato_e_o_futuro_soma_o_que_vence() {
+        let hoje = d(15, 12);
+        let reais = Dinheiro::reais;
+        // Hoje há R$ 1.000. Ontem entraram 200 e anteontem saíram 50.
+        let movimentos = [(d(14, 12), reais(200)), (d(13, 12), -reais(50))];
+        let receber = [(d(20, 12), reais(300)), (d(1, 12), reais(999))];
+        let pagar = [(d(18, 12), reais(100))];
+        let s = serie_do_caixa(reais(1000), &movimentos, &receber, &pagar, hoje);
+        assert_eq!(s.len(), 91, "30 atrás + hoje + 60 à frente");
+        let em = |data: Data| s.iter().find(|(x, _)| *x == data).map(|(_, v)| *v).unwrap();
+        assert_eq!(em(d(15, 12)), reais(1000), "hoje é o saldo");
+        assert_eq!(
+            em(d(14, 12)),
+            reais(1000),
+            "fim de ontem: ainda inclui os 200 de ontem"
+        );
+        assert_eq!(em(d(13, 12)), reais(800), "fim de anteontem: sem os 200");
+        assert_eq!(em(d(12, 12)), reais(850), "antes: sem a saída de 50 também");
+        assert_eq!(em(d(17, 12)), reais(1000));
+        assert_eq!(em(d(18, 12)), reais(900), "vence a pagar de 100");
+        assert_eq!(em(d(20, 12)), reais(1200), "vence a receber de 300");
+        // O vencido (1/12) não entra na projeção.
+        assert_eq!(em(hoje.mais_dias(60)), reais(1200));
     }
 }

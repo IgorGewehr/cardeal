@@ -5,12 +5,14 @@
 
 mod ajustes;
 mod aprovacoes;
+mod atrasadas;
 mod baixa;
 mod balancete;
 mod bancos;
 mod cadastro_rapido;
 mod carga;
 pub(crate) use carga::montar_plano_padrao;
+mod centros;
 mod cheques;
 mod cobranca;
 mod conciliacao_banco;
@@ -110,6 +112,12 @@ enum Aba {
     Grupo,
     /// O Portal do Contador: apontamentos e DE/PARA.
     Contador,
+    /// As regras que geram contas sozinhas (aluguel, assinaturas…).
+    Recorrencias,
+    /// Cadastros › Centros de custo.
+    Centros,
+    /// Planejamento › Orçamento do ano.
+    Orcamento,
 }
 
 /// A chave do topo: as contas da empresa ou as finanças pessoais do usuário.
@@ -233,6 +241,10 @@ enum Dlg {
     },
     /// "Importar contas em aberto…": a planilha escolhida e a prévia.
     ImportarContas(importacao::EstadoImportacaoContas),
+    /// As contas vencidas e em aberto, a receber ou a pagar (aberto pelo Dashboard).
+    Atrasadas {
+        receber: bool,
+    },
 }
 
 /// Para qual formulário o cadastro rápido ([`DlgRapido`]) devolve o `Id` recém-criado —
@@ -640,6 +652,18 @@ pub struct EstadoTelaFinanceiro {
     pessoal: pessoal::EstadoPessoal,
 }
 
+impl EstadoTelaFinanceiro {
+    /// Depois de editar, encerrar ou criar uma recorrência: volta para a lista — a aba, se a
+    /// pessoa veio por ela, ou o diálogo da lista.
+    fn voltar_as_recorrencias(&mut self) {
+        self.dlg = if self.aba == Aba::Recorrencias {
+            Dlg::Fechado
+        } else {
+            Dlg::Recorrencias
+        };
+    }
+}
+
 /// Desenha a tela inteira.
 pub fn mostrar(
     ui: &mut egui::Ui,
@@ -720,6 +744,9 @@ pub fn mostrar(
                 Aba::Aprovacoes => aprovacoes::painel(ui, motor, sessao, estado),
                 Aba::Grupo => grupo::painel(ui, motor, sessao, &mut estado.grupo),
                 Aba::Contador => contador::painel(ui, motor, sessao, &mut estado.contador),
+                Aba::Recorrencias => painel_recorrencias(ui, motor, sessao, estado),
+                Aba::Centros => centros::painel(ui, motor, sessao, estado),
+                Aba::Orcamento => painel_dre(ui, motor, sessao, estado),
                 _ => lista(ui, motor, sessao, estado),
             }
         },
@@ -751,6 +778,7 @@ pub fn mostrar(
         Dlg::DesativarConta { .. } => confirmar_desativacao(ui.ctx(), motor, sessao, estado),
         Dlg::NovaCategoria { .. } => dialogo_categoria(ui.ctx(), motor, sessao, estado),
         Dlg::ImportarContas(_) => importacao::dialogo(ui.ctx(), motor, sessao, estado),
+        Dlg::Atrasadas { receber } => atrasadas::dialogo(ui.ctx(), sessao, estado, receber),
     }
     if estado.dlg_rapido.is_some() {
         dialogo_rapido(ui.ctx(), motor, sessao, estado);
@@ -830,7 +858,7 @@ fn acoes_empresa(
         }
         Some(2) => {
             estado.carregar_recorrencias(motor, sessao);
-            estado.dlg = Dlg::Recorrencias;
+            estado.aba = Aba::Recorrencias;
         }
         Some(3) if importar => {
             estado.dlg = Dlg::ImportarContas(importacao::EstadoImportacaoContas::default());
@@ -854,51 +882,58 @@ fn abas(
     estado: &mut EstadoTelaFinanceiro,
     nivel: Nivel,
 ) {
-    let mut resultados = vec![
+    let mut relatorios = vec![
         (Aba::Resultado, "DRE e caixa"),
-        (Aba::Custos, "Por categoria"),
         (Aba::Relatorios, "Relatórios"),
     ];
     if estado.grupo.ha_grupo() {
-        resultados.push((Aba::Grupo, "Grupo de empresas"));
+        relatorios.push((Aba::Grupo, "Grupo de empresas"));
     }
-    let mut plano = vec![(Aba::Plano, "Plano de contas")];
     if sessao.concede("financeiro.contador.ver") {
-        plano.push((Aba::Contador, "Contador"));
+        relatorios.push((Aba::Contador, "Contador"));
     }
     let rotulo_aprovacoes = match estado.aprovacoes.pendentes() {
         0 => "Aprovações".to_owned(),
         n => format!("Aprovações · {n}"),
     };
     let grupos = [
-        Grupo::novo("Visão geral", vec![(Aba::Visao, "Visão geral")]),
-        Grupo::novo(
-            "A receber",
-            vec![
+        Grupo::novo("Dashboard", vec![(Aba::Visao, "Dashboard")]),
+        Grupo::novo("Movimentações", {
+            let mut mov = vec![
                 (Aba::Receber, "Contas a receber"),
-                (Aba::Cobranca, "Cobrança"),
-            ],
-        ),
-        Grupo::novo("A pagar", {
-            let mut pagar = vec![(Aba::Pagar, "Contas a pagar")];
+                (Aba::Pagar, "Contas a pagar"),
+            ];
             if estado.aprovacoes.painel.limite.is_some()
                 || sessao.concede(mod_financeiro::aprovacao::PERMISSAO_APROVAR)
             {
-                pagar.push((Aba::Aprovacoes, rotulo_aprovacoes.as_str()));
+                mov.push((Aba::Aprovacoes, rotulo_aprovacoes.as_str()));
             }
-            pagar
+            mov.push((Aba::Cobranca, "Cobrança"));
+            mov.push((Aba::Fluxo, "Extrato e movimento"));
+            mov.push((Aba::Cheques, "Cheques"));
+            mov
         }),
+        Grupo::novo("Recorrências", vec![(Aba::Recorrencias, "Recorrências")]),
         Grupo::novo(
-            "Caixa e bancos",
+            "Planejamento",
             vec![
-                (Aba::Fluxo, "Movimento"),
-                (Aba::Bancos, "Contas bancárias"),
-                (Aba::Conciliacao, "Conciliação"),
-                (Aba::Cheques, "Cheques"),
+                (Aba::Custos, "Por categoria"),
+                (Aba::Orcamento, "Orçamento"),
             ],
         ),
-        Grupo::novo("Resultados", resultados),
-        Grupo::novo("Plano e contador", plano),
+        Grupo::novo("Relatórios", relatorios),
+        Grupo::novo(
+            "Cadastros",
+            vec![
+                (Aba::Plano, "Plano de contas"),
+                (Aba::Centros, "Centros de custo"),
+                (Aba::Bancos, "Contas bancárias"),
+            ],
+        ),
+        Grupo::novo(
+            "Conciliações",
+            vec![(Aba::Conciliacao, "Conciliação bancária")],
+        ),
     ];
     let barra = AbasEmGrupos::novas(&grupos, estado.aba).id_salt("financeiro-abas");
     let nova = match nivel {
@@ -907,7 +942,15 @@ fn abas(
     };
     if let Some(nova) = nova {
         estado.aba = nova;
+        match nova {
+            Aba::Orcamento => estado.visao_resultado = 4,
+            Aba::Resultado if estado.visao_resultado == 4 => estado.visao_resultado = 0,
+            _ => {}
+        }
         estado.carregar(motor, sessao);
+        if nova == Aba::Recorrencias {
+            estado.carregar_recorrencias(motor, sessao);
+        }
     }
 }
 
@@ -964,6 +1007,26 @@ impl EstadoTelaFinanceiro {
     pub fn preparar_demo(&mut self, motor: &Motor, sessao: &Sessao, cena: &str) {
         match cena {
             "financeiro" => {}
+            "financeiro-lancar-simples"
+            | "financeiro-lancar-parcelas"
+            | "financeiro-lancar-parcelado"
+            | "financeiro-lancar-recorrencia" => {
+                self.aba = Aba::Pagar;
+                let mut f = FormLancar::novo(false);
+                f.valor = "2.400,00".to_owned();
+                f.descricao = "Aluguel do galpão".to_owned();
+                f.pagamento.condicao.pago = false;
+                if cena != "financeiro-lancar-simples" {
+                    f.repetir = true;
+                    f.parcelas = "4".to_owned();
+                    f.repetir_como = if cena == "financeiro-lancar-recorrencia" {
+                        Repeticao::Recorrencia
+                    } else {
+                        Repeticao::Parcelamento
+                    };
+                }
+                self.dlg = Dlg::Lancar(f);
+            }
             "financeiro-custos" => self.aba = Aba::Custos,
             "financeiro-dre" => self.aba = Aba::Resultado,
             "financeiro-cobranca" => self.aba = Aba::Cobranca,
@@ -1093,15 +1156,6 @@ impl EstadoTelaFinanceiro {
             f.pessoa.telefone = "(31) 3333-4444".to_owned();
             f.descricao = "Tela de reposição — OS 12".to_owned();
             f.valor = "180,00".to_owned();
-            self.dlg = Dlg::Lancar(f);
-        }
-        if cena == "financeiro-lancar-parcelado" {
-            let mut f = FormLancar::novo(false);
-            f.descricao = "Balcão de atendimento novo".to_owned();
-            f.valor = "450,00".to_owned();
-            f.valor_por_parcela = true;
-            f.pagamento.condicao.a_prazo = true;
-            f.pagamento.condicao.parcelas = "10".to_owned();
             self.dlg = Dlg::Lancar(f);
         }
         if cena == "financeiro-lote" {

@@ -433,14 +433,14 @@ impl<'a> GraficoBarrasHorizontais<'a> {
     }
 }
 
-fn mistura_local(a: Color32, b: Color32, t: f32) -> Color32 {
+pub(super) fn mistura_local(a: Color32, b: Color32, t: f32) -> Color32 {
     let a = egui::Rgba::from(a);
     let b = egui::Rgba::from(b);
     Color32::from(a * (1.0 - t) + b * t)
 }
 
 /// Arredonda `v` para cima até 1/2/5 × 10ⁿ — um topo de eixo legível.
-fn teto_bonito(v: f64) -> f64 {
+pub(super) fn teto_bonito(v: f64) -> f64 {
     if v <= 0.0 {
         return 1.0;
     }
@@ -468,7 +468,7 @@ fn exp_ou_zero(e: f64) -> f64 {
 }
 
 /// Rótulo de eixo — `v` em reais. Milhares viram `k`.
-fn rotulo_moeda(v: f64) -> String {
+pub(super) fn rotulo_moeda(v: f64) -> String {
     if v.abs() >= 10_000.0 {
         format!("{:.0}k", v / 1000.0)
     } else if v.abs() >= 1000.0 {
@@ -479,6 +479,6 @@ fn rotulo_moeda(v: f64) -> String {
 }
 
 /// Rótulo de hover — `v` em reais, com símbolo e centavos.
-fn rotulo_moeda_exato(v: f64) -> String {
+pub(super) fn rotulo_moeda_exato(v: f64) -> String {
     format!("R$ {v:.2}")
 }

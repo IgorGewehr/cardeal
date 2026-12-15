@@ -1038,7 +1038,7 @@ fn visao_geral_mostra_semana_mes_proximo_mes_e_atraso() {
         };
         let _ = ctx.run(entrada, |ctx| {
             egui::CentralPanel::default().show(ctx, |ui| {
-                super::vencimentos::painel(ui, &estado);
+                super::vencimentos::painel(ui, &mut estado);
             });
         });
     }

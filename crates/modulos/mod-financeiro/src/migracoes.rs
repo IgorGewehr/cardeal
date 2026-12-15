@@ -457,7 +457,8 @@ const MIGRACOES: &[Migracao] = &[
 
 /// v20: o cadastro de centros de custo (`centro_custo.rs`) — "Administrativo", "Fábrica",
 /// "Logística". O título e a recorrência já guardavam `centro_custo`; faltava de onde escolher.
-/// O nome é único por empresa, sem diferenciar maiúsculas.
+/// O nome é único entre os ativos de cada empresa, sem diferenciar maiúsculas (desativado, o
+/// nome pode ser usado de novo).
 const SQL_CENTRO_DE_CUSTO: &str = "
 CREATE TABLE financeiro_centro_custo (
     id      BLOB    NOT NULL PRIMARY KEY,
@@ -465,7 +466,8 @@ CREATE TABLE financeiro_centro_custo (
     nome    TEXT    NOT NULL,
     ativo   INTEGER NOT NULL DEFAULT 1 CHECK (ativo IN (0,1))
 ) STRICT, WITHOUT ROWID;
-CREATE UNIQUE INDEX financeiro_centro_custo_nome ON financeiro_centro_custo(empresa, nome COLLATE NOCASE);
+CREATE UNIQUE INDEX financeiro_centro_custo_nome
+    ON financeiro_centro_custo(empresa, nome COLLATE NOCASE) WHERE ativo = 1;
 ";
 
 /// v19: a aprovação de pagamento acima de um limite (`aprovacao.rs`): o limite da empresa e a
