@@ -19,6 +19,7 @@ mod cheque;
 mod conta_a_pagar_avulsa;
 mod contas_do_disponivel;
 mod criar_categoria;
+mod lancar_titulo_completo;
 mod criar_categorias_sugeridas;
 mod criar_conta_bancaria;
 mod criar_recorrencia;
@@ -65,6 +66,7 @@ pub use contas_do_disponivel::{
     SaldoInicialDefinido, TransferenciaFeita, Transferencias, TransferirEntreContas,
 };
 pub use criar_categoria::{CategoriaCriada, CriarCategoria};
+pub use lancar_titulo_completo::{LancarTituloAPagarCompleto, LancarTituloAReceberCompleto};
 pub use criar_categorias_sugeridas::{CriarCategoriasSugeridas, CATEGORIAS_SUGERIDAS};
 pub use criar_conta_bancaria::{ContaBancariaCriada, CriarContaBancaria};
 pub use criar_recorrencia::{CriarRecorrencia, RecorrenciaCriada};
@@ -158,6 +160,8 @@ pub struct DadosLancamentoTitulo {
     /// As parcelas uma a uma (vencimento, valor) — as duplicatas de uma nota de compra.
     /// Quando informado, substitui `parcelas`/`primeiro_vencimento`/`intervalo_dias`.
     pub cronograma: Option<Vec<(Data, Dinheiro)>>,
+    /// Centro de custo do título (cadastro em `financeiro_centro_custo`), opcional.
+    pub centro_custo: Option<Id>,
     /// Observação livre.
     pub observacao: Option<String>,
     /// Categoria de relatório, opcional (`docs/modulos/financeiro.md` §11.9) — não afeta a
@@ -211,6 +215,9 @@ pub fn lancar_titulo_comum(
     );
     if let Some(cronograma) = dados.cronograma {
         construtor = construtor.cronograma(cronograma);
+    }
+    if let Some(cc) = dados.centro_custo {
+        construtor = construtor.centro_custo(cc);
     }
     if let Some(obs) = dados.observacao {
         construtor = construtor.observacao(obs);

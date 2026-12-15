@@ -93,6 +93,7 @@ pub fn lancar_conta_a_pagar_avulsa(
             primeiro_vencimento: vencimento,
             intervalo_dias: 0,
             cronograma: None,
+            centro_custo: None,
             observacao: Some(dados.observacao),
             categoria: None,
             origem_modulo: dados.origem_modulo,

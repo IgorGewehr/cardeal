@@ -71,6 +71,7 @@ mod baixa;
 mod caixa;
 mod categoria;
 mod categoria_no_plano;
+mod centro_custo;
 pub mod cheque;
 mod comandos;
 mod conciliacao;
@@ -116,6 +117,10 @@ pub use caixa::{
     TipoMovimento, TOLERANCIA_QUEBRA,
 };
 pub use categoria::CategoriaFinanceira;
+pub use centro_custo::{
+    CentroDeCustoCriado, CentrosDeCusto, CriarCentroDeCusto, DesativarCentroDeCusto,
+    ItemCentroDeCusto,
+};
 pub use categoria_no_plano::{
     CategoriaNoGrupoCriada, CriarCategoriaNoGrupo, DesativarCategoria, RenomearCategoria,
 };
@@ -125,6 +130,7 @@ pub use comandos::lancar_conta_a_pagar_avulsa;
 pub use comandos::lancar_titulo_comum;
 pub use comandos::AbatimentoFeito;
 pub use comandos::QuitadoAgora;
+pub use comandos::{LancarTituloAPagarCompleto, LancarTituloAReceberCompleto};
 #[cfg(feature = "sqlite")]
 pub use comandos::{
     abater_titulo_da_origem_comum, baixar_pagamento_comum, baixar_recebimento_comum,

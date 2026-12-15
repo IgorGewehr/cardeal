@@ -47,6 +47,15 @@ impl Modulo for ModuloFinanceiro {
             .comando::<crate::GarantirPlanoPadrao>("financeiro.garantir_plano_padrao.v1")
             .comando::<LancarTituloAReceber>("financeiro.lancar_titulo_a_receber.v1")
             .comando::<LancarTituloAPagar>("financeiro.lancar_titulo_a_pagar.v1")
+            .comando::<crate::LancarTituloAPagarCompleto>(
+                "financeiro.lancar_titulo_a_pagar_completo.v1",
+            )
+            .comando::<crate::LancarTituloAReceberCompleto>(
+                "financeiro.lancar_titulo_a_receber_completo.v1",
+            )
+            .comando::<crate::CriarCentroDeCusto>("financeiro.criar_centro_custo.v1")
+            .comando::<crate::DesativarCentroDeCusto>("financeiro.desativar_centro_custo.v1")
+            .consulta::<crate::CentrosDeCusto>("financeiro.centros_custo.v1")
             .comando::<BaixarRecebimento>("financeiro.baixar_recebimento.v1")
             .comando::<BaixarPagamento>("financeiro.baixar_pagamento.v1")
             .comando::<BaixarRecebimentosEmLote>("financeiro.baixar_recebimentos_em_lote.v1")

@@ -267,6 +267,7 @@ fn lancar_credito(
             primeiro_vencimento: hoje,
             intervalo_dias: 0,
             cronograma: None,
+            centro_custo: None,
             observacao: Some(format!("Crédito — {}", d.historico)),
             categoria: None,
             origem_modulo: d.origem_do_credito,

@@ -82,6 +82,7 @@ impl Comando for LancarTituloAReceber {
                 primeiro_vencimento: self.primeiro_vencimento,
                 intervalo_dias: self.intervalo_dias,
                 cronograma: None,
+                centro_custo: None,
                 observacao: self.observacao,
                 categoria: self.categoria,
                 origem_modulo: "avulso",

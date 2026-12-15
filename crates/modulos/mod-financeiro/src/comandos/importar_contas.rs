@@ -111,6 +111,7 @@ impl Comando for ImportarContasEmAberto {
                     primeiro_vencimento: conta.vencimento,
                     intervalo_dias: 30,
                     cronograma: None,
+                    centro_custo: None,
                     observacao: conta.observacao,
                     categoria: None,
                     origem_modulo: ORIGEM_IMPORTACAO,

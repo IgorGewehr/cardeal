@@ -2592,6 +2592,7 @@ fn titulo_de_compra(arm: &Armazenamento, empresa: Id) -> (Id, Id) {
                     primeiro_vencimento: hoje().mais_dias(30),
                     intervalo_dias: 30,
                     cronograma: None,
+                    centro_custo: None,
                     observacao: None,
                     categoria: None,
                     origem_modulo: "compras",

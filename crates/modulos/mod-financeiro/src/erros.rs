@@ -198,6 +198,14 @@ pub enum ErroFinanceiro {
     /// Data impossível para o cheque.
     #[error("Data do cheque: {0}")]
     DataDoChequeInvalida(&'static str),
+
+    /// `CriarCentroDeCusto` com nome vazio.
+    #[error("O centro de custo precisa de um nome")]
+    NomeDoCentroDeCustoVazio,
+
+    /// Já existe um centro de custo com este nome na empresa.
+    #[error("Já existe um centro de custo com este nome")]
+    CentroDeCustoDuplicado,
 }
 
 impl ErroDominio for ErroFinanceiro {
@@ -212,6 +220,7 @@ impl ErroDominio for ErroFinanceiro {
             | Self::ContaDeCaixaInvalida
             | Self::NomeDeCaixaVazio
             | Self::NomeDeCategoriaVazio
+            | Self::NomeDoCentroDeCustoVazio
             | Self::DadosDoChequeInvalidos(_)
             | Self::DataDoChequeInvalida(_)
             | Self::BaixaZerada
@@ -229,6 +238,7 @@ impl ErroDominio for ErroFinanceiro {
             | Self::QuebraExigeMotivo { .. }
             | Self::CaixaInativo
             | Self::ChequeDuplicado
+            | Self::CentroDeCustoDuplicado
             | Self::ValorSuperaSaldoDoCaixa { .. } => CodigoErro::REGRA_VIOLADA,
             Self::ParcelaNaoBaixavel(_)
             | Self::EstadoDeSessaoInvalido { .. }

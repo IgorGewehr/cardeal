@@ -447,7 +447,26 @@ const MIGRACOES: &[Migracao] = &[
         sql: SQL_APROVACAO,
         tipo: TipoMigracao::Esquema,
     },
+    Migracao {
+        versao: 20,
+        nome: "financeiro_centro_de_custo",
+        sql: SQL_CENTRO_DE_CUSTO,
+        tipo: TipoMigracao::Esquema,
+    },
 ];
+
+/// v20: o cadastro de centros de custo (`centro_custo.rs`) — "Administrativo", "Fábrica",
+/// "Logística". O título e a recorrência já guardavam `centro_custo`; faltava de onde escolher.
+/// O nome é único por empresa, sem diferenciar maiúsculas.
+const SQL_CENTRO_DE_CUSTO: &str = "
+CREATE TABLE financeiro_centro_custo (
+    id      BLOB    NOT NULL PRIMARY KEY,
+    empresa BLOB    NOT NULL,
+    nome    TEXT    NOT NULL,
+    ativo   INTEGER NOT NULL DEFAULT 1 CHECK (ativo IN (0,1))
+) STRICT, WITHOUT ROWID;
+CREATE UNIQUE INDEX financeiro_centro_custo_nome ON financeiro_centro_custo(empresa, nome COLLATE NOCASE);
+";
 
 /// v19: a aprovação de pagamento acima de um limite (`aprovacao.rs`): o limite da empresa e a
 /// decisão (aprovada/rejeitada) de cada conta a pagar. Conta sem linha e acima do limite está
