@@ -94,6 +94,24 @@ const SQL_LISTA_PAGINADA: &str = r"
 CREATE INDEX clientes_pessoa_lista ON clientes_pessoa(empresa, nome, id) WHERE estado = 'Ativa';
 ";
 
+/// O papel "Banco" (pessoa/empresa que é banco, para usar como cliente ou fornecedor): o
+/// `CHECK` de `clientes_papel` lista os papéis, então a tabela é refeita com o papel novo.
+const SQL_PAPEL_BANCO: &str = r"
+CREATE TABLE clientes_papel_nova (
+    id          BLOB PRIMARY KEY,
+    empresa     BLOB    NOT NULL,
+    pessoa      BLOB    NOT NULL REFERENCES clientes_pessoa(id),
+    papel       TEXT    NOT NULL CHECK (papel IN ('Cliente','Fornecedor','Transportadora','Funcionario','Socio','Vendedor','Banco')),
+    ativo_desde INTEGER NOT NULL,
+    ativo       INTEGER NOT NULL DEFAULT 1 CHECK (ativo IN (0,1)),
+    UNIQUE (pessoa, papel)
+) STRICT;
+INSERT INTO clientes_papel_nova SELECT id, empresa, pessoa, papel, ativo_desde, ativo FROM clientes_papel;
+DROP TABLE clientes_papel;
+ALTER TABLE clientes_papel_nova RENAME TO clientes_papel;
+CREATE INDEX clientes_papel_tipo ON clientes_papel(empresa, papel) WHERE ativo = 1;
+";
+
 const MIGRACOES: &[Migracao] = &[
     Migracao {
         versao: 1,
@@ -111,6 +129,12 @@ const MIGRACOES: &[Migracao] = &[
         versao: 3,
         nome: "clientes_lista_paginada",
         sql: SQL_LISTA_PAGINADA,
+        tipo: TipoMigracao::Esquema,
+    },
+    Migracao {
+        versao: 4,
+        nome: "clientes_papel_banco",
+        sql: SQL_PAPEL_BANCO,
         tipo: TipoMigracao::Esquema,
     },
 ];

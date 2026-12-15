@@ -354,6 +354,46 @@ fn adicionar_papel_coexiste_e_recusa_duplicata() {
 }
 
 #[test]
+fn a_mesma_pessoa_pode_ser_fornecedor_e_banco() {
+    let (_dir, arm, empresa) = base();
+    let d = Despachante::construir(&[&ModuloClientes]).unwrap();
+    let s = sessao(
+        empresa,
+        &[
+            "clientes.pessoa.criar",
+            "clientes.pessoa.ver",
+            "clientes.papel.gerenciar",
+        ],
+    );
+    let pessoa = criar_pessoa(&d, &arm, empresa, &s);
+    for papel in [Papel::Fornecedor, Papel::Banco] {
+        d.executar_comando(
+            "clientes.adicionar_papel.v1",
+            &carga(&AdicionarPapel { pessoa, papel }),
+            &s,
+            &ambiente(empresa),
+            arm.escritor(),
+        )
+        .unwrap();
+    }
+    let ids = |papel| -> Vec<_> {
+        let saida = d
+            .executar_consulta(
+                "clientes.pessoas_por_papel.v1",
+                &carga(&PessoasPorPapel { papel, busca: None }),
+                &s,
+                &ambiente(empresa),
+                arm.leitor(),
+            )
+            .unwrap();
+        let itens: Vec<ItemPessoa> = postcard::from_bytes(&saida).unwrap();
+        itens.into_iter().map(|i| i.pessoa).collect()
+    };
+    assert!(ids(Papel::Banco).contains(&pessoa));
+    assert!(ids(Papel::Fornecedor).contains(&pessoa));
+}
+
+#[test]
 fn definir_limite_credito_cria_e_depois_ajusta() {
     let (_dir, arm, empresa) = base();
     let d = Despachante::construir(&[&ModuloClientes]).unwrap();

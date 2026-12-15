@@ -88,6 +88,7 @@ pub(crate) fn papel_txt(p: Papel) -> &'static str {
         Papel::Funcionario => "Funcionario",
         Papel::Socio => "Socio",
         Papel::Vendedor => "Vendedor",
+        Papel::Banco => "Banco",
     }
 }
 
@@ -98,6 +99,7 @@ pub(crate) fn papel_de(s: &str) -> Papel {
         "Funcionario" => Papel::Funcionario,
         "Socio" => Papel::Socio,
         "Vendedor" => Papel::Vendedor,
+        "Banco" => Papel::Banco,
         _ => Papel::Cliente,
     }
 }

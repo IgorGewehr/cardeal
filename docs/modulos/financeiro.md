@@ -1329,4 +1329,6 @@ plano referencial da RFB (o contador ainda informa o código dele conta a conta)
 - Lançar a pagar/receber: data da operação + vencimento, Pessoa/Empresa, categoria obrigatória, centro de custo (novo cadastro), "já pago" sempre pergunta a conta/caixa, recorrência ou parcelamento (datas de cada parcela editáveis).
 - Menu: Dashboard, Movimentações, Recorrências, Planejamento, Relatórios, Cadastros (plano, centros de custo, contas), Conciliações.
 - Dashboard: saldo de cada conta/caixa (abre o extrato) e fluxo de caixa de 30 dias atrás a 60 à frente (futuro tracejado); "Em atraso" abre a lista a receber/a pagar com baixar, editar e excluir.
-- Pendente: papel "Banco" e filtro por grupos em Pessoas; Empresas em Configurações; conciliação de cartão de crédito; boleto/NF na hora do lançamento; fechamento diário do caixa.
+- Pessoas: a tela de clientes virou "Pessoas", com abas por grupo (Clientes, Fornecedores, Funcionários, Sócios, Bancos, Transportadoras, Vendedores); a mesma pessoa pode estar em vários grupos (migração v4 de mod-clientes adiciona o papel Banco).
+- Saldo inicial: ação em toda conta/caixa em Cadastros › Contas bancárias, só com a permissão `financeiro.banco.editar`. Dados da empresa já ficam em Configurações.
+- Pendente (precisa de decisão do cliente/integração): conciliação de cartão de crédito, boleto/NF na hora do lançamento, conciliação bancária automática, fechamento diário do caixa.

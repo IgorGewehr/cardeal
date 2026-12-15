@@ -16,7 +16,7 @@ mod importacao;
 use cardeal_cliente::{Motor, Sessao};
 use cardeal_kernel::Id;
 use cardeal_modkit::Icone;
-use cardeal_ui::atoms::{Botao, Divisor, Etiqueta, Rotulo, ValorDinheiro, ATALHO_NOVO};
+use cardeal_ui::atoms::{Botao, Caixa, Divisor, Etiqueta, Rotulo, ValorDinheiro, ATALHO_NOVO};
 use cardeal_ui::molecules::{
     dado, Abas, AcaoRegistro, AcoesRegistro, BarraFiltros, Campo, CartaoKpi, EstadoVazio, Mascara,
     SecaoExpansivel, SeletorOpcao,
@@ -29,10 +29,10 @@ use eframe::egui;
 pub use ficha::PedidoParaOs;
 use ficha::{secao_ficha, Ficha};
 use mod_clientes::{
-    AdicionarContato, AdicionarEndereco, ContatoInicial, CriarPessoa, DesativarPessoa,
-    DetalhePessoa, EditarPessoa, EnderecoInicial, ItemPessoa, Papel, PessoaCadastrada,
-    PessoaDetalhada, PessoaEditada, PessoasPorPapel, TipoContato, TipoDocumento, TipoEndereco,
-    TipoPessoa,
+    AdicionarContato, AdicionarEndereco, AdicionarPapel, ContatoInicial, CriarPessoa,
+    DesativarPessoa, DetalhePessoa, EditarPessoa, EnderecoInicial, ItemPessoa, Papel,
+    PessoaCadastrada, PessoaDetalhada, PessoaEditada, PessoasPorPapel, TipoContato, TipoDocumento,
+    TipoEndereco, TipoPessoa,
 };
 
 #[derive(Clone, Copy, PartialEq)]
@@ -55,6 +55,9 @@ struct Form {
     tentou_salvar: bool,
     // Só leitura (modo Ver):
     papeis: String,
+    /// Os grupos marcados (um por entrada de `GRUPOS`); o cadastro só acrescenta grupos.
+    grupos: [bool; 7],
+    grupos_originais: [bool; 7],
     limite: String,
     // Editáveis em Criar e Editar (mostrados também, só leitura, em Ver):
     telefone: String,
@@ -74,8 +77,12 @@ struct Form {
 }
 
 impl Form {
-    fn novo() -> Self {
+    fn novo(grupo: usize) -> Self {
+        let mut grupos = [false; 7];
+        grupos[grupo.min(6)] = true;
         Self {
+            grupos,
+            grupos_originais: [false; 7],
             modo: Modo::Criar,
             pessoa: None,
             tipo: Some(TipoPessoa::Fisica),
@@ -103,6 +110,12 @@ impl Form {
 
     fn de_detalhe(d: &PessoaDetalhada) -> Self {
         let p = &d.pessoa;
+        let mut grupos = [false; 7];
+        for pp in p.papeis.iter().filter(|pp| pp.ativo) {
+            if let Some(i) = GRUPOS.iter().position(|(g, _)| *g == pp.papel) {
+                grupos[i] = true;
+            }
+        }
         let papeis = p
             .papeis
             .iter()
@@ -167,6 +180,8 @@ impl Form {
             observacao: p.observacao.clone().unwrap_or_default(),
             tentou_salvar: false,
             papeis,
+            grupos,
+            grupos_originais: grupos,
             limite: d
                 .limite_credito
                 .as_ref()
@@ -203,6 +218,17 @@ fn assinatura_endereco(
     format!("{logradouro}|{numero}|{complemento}|{bairro}|{cidade}|{uf}|{cep}")
 }
 
+/// Os grupos do cadastro de pessoas, na ordem das abas. Uma pessoa pode estar em vários.
+const GRUPOS: [(Papel, &str); 7] = [
+    (Papel::Cliente, "Clientes"),
+    (Papel::Fornecedor, "Fornecedores"),
+    (Papel::Funcionario, "Funcionários"),
+    (Papel::Socio, "Sócios"),
+    (Papel::Banco, "Bancos"),
+    (Papel::Transportadora, "Transportadoras"),
+    (Papel::Vendedor, "Vendedores"),
+];
+
 const fn rotulo_papel(p: Papel) -> &'static str {
     match p {
         Papel::Cliente => "Cliente",
@@ -211,6 +237,7 @@ const fn rotulo_papel(p: Papel) -> &'static str {
         Papel::Funcionario => "Funcionário",
         Papel::Socio => "Sócio",
         Papel::Vendedor => "Vendedor",
+        Papel::Banco => "Banco",
     }
 }
 
@@ -218,6 +245,8 @@ const fn rotulo_papel(p: Papel) -> &'static str {
 #[derive(Default)]
 pub struct EstadoTelaClientes {
     pessoas: Vec<ItemPessoa>,
+    /// O grupo da aba aberta (índice em `GRUPOS`).
+    grupo: usize,
     busca: String,
     erro: Option<String>,
     form: Option<Form>,
@@ -248,7 +277,7 @@ impl EstadoTelaClientes {
             sessao,
             "clientes.pessoas_por_papel.v1",
             &PessoasPorPapel {
-                papel: Papel::Cliente,
+                papel: GRUPOS[self.grupo.min(6)].0,
                 busca: termo,
             },
         ) {
@@ -281,7 +310,7 @@ impl EstadoTelaClientes {
 
 /// Desenha a tela inteira.
 pub fn mostrar(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut EstadoTelaClientes) {
-    LayoutTela::nova("Clientes").mostrar_com_abas(
+    LayoutTela::nova("Pessoas").mostrar_com_abas(
         ui,
         estado,
         |ui, estado| {
@@ -301,10 +330,10 @@ pub fn mostrar(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut E
         },
         |ui, estado| {
             if ui
-                .add(Botao::primario("+ Novo cliente").tecla(ATALHO_NOVO))
+                .add(Botao::primario("+ Nova pessoa").tecla(ATALHO_NOVO))
                 .clicked()
             {
-                estado.form = Some(Form::novo());
+                estado.form = Some(Form::novo(estado.grupo));
             }
             if sessao.concede("clientes.pessoa.criar")
                 && ui.add(Botao::secundario("Importar clientes…")).clicked()
@@ -331,13 +360,27 @@ pub fn mostrar(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut E
                     .filter(|p| p.documento.is_none())
                     .count();
                 FaixaKpi::nova(vec![
-                    CartaoKpi::contagem("Clientes cadastrados", estado.pessoas.len()),
+                    CartaoKpi::contagem(GRUPOS[estado.grupo.min(6)].1, estado.pessoas.len()),
                     CartaoKpi::contagem("Sem documento", sem_documento)
                         .variacao("CPF/CNPJ ainda não informado"),
                 ])
                 .mostrar(ui);
             }
 
+            let abas: Vec<(usize, &str)> = GRUPOS
+                .iter()
+                .enumerate()
+                .map(|(i, (_, n))| (i, *n))
+                .collect();
+            if let Some(v) = Abas::nova(&abas)
+                .selecionada(estado.grupo)
+                .id_salt("pessoas-grupo")
+                .mostrar(ui)
+            {
+                estado.grupo = v;
+                estado.carregar(motor, sessao);
+            }
+            ui.add_space(Espaco::E8);
             if BarraFiltros::nova(&mut estado.busca)
                 .marcador("Nome, telefone ou documento")
                 .mostrar(ui)
@@ -384,14 +427,14 @@ fn lista(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut EstadoT
         let msg = if estado.busca.trim().is_empty() {
             "Nenhum cliente cadastrado ainda."
         } else {
-            "Nenhum cliente para essa busca."
+            "Nenhuma pessoa para essa busca."
         };
         if estado.erro.is_none()
             && EstadoVazio::novo(Icone::Pessoas, msg)
-                .acao("Cadastrar cliente")
+                .acao("Cadastrar pessoa")
                 .mostrar(ui)
         {
-            estado.form = Some(Form::novo());
+            estado.form = Some(Form::novo(estado.grupo));
         }
         return;
     }
@@ -464,7 +507,7 @@ fn ordenar_pessoas(pessoas: &mut [ItemPessoa], coluna: usize, direcao: Direcao) 
 fn dialogo(ctx: &egui::Context, motor: &Motor, sessao: &Sessao, estado: &mut EstadoTelaClientes) {
     let modo = estado.form.as_ref().map_or(Modo::Criar, |f| f.modo);
     let titulo = match modo {
-        Modo::Criar => "Novo cliente".to_owned(),
+        Modo::Criar => "Nova pessoa".to_owned(),
         _ => estado
             .form
             .as_ref()
@@ -503,6 +546,16 @@ fn dialogo(ctx: &egui::Context, motor: &Motor, sessao: &Sessao, estado: &mut Est
                     .opcao(TipoPessoa::Fisica, "Pessoa física")
                     .opcao(TipoPessoa::Juridica, "Pessoa jurídica")
                     .mostrar(ui);
+                ui.add_space(Espaco::E12);
+            }
+
+            if !leitura {
+                ui.add(Rotulo::campo("Grupos (a pessoa pode estar em vários)"));
+                ui.horizontal_wrapped(|ui| {
+                    for (i, (_, nome)) in GRUPOS.iter().enumerate() {
+                        ui.add(Caixa::nova(&mut f.grupos[i], *nome));
+                    }
+                });
                 ui.add_space(Espaco::E12);
             }
 
@@ -716,6 +769,13 @@ fn criar(ctx: &egui::Context, motor: &Motor, sessao: &Sessao, estado: &mut Estad
         notificar(ctx, Notificacao::aviso("Informe o nome do cliente."));
         return;
     }
+    let marcados: Vec<Papel> = GRUPOS
+        .iter()
+        .zip(f.grupos)
+        .filter_map(|((p, _), on)| on.then_some(*p))
+        .collect();
+    let primeiro_grupo = marcados.first().copied();
+    let demais: Vec<Papel> = marcados.iter().skip(1).copied().collect();
     let pj = matches!(f.tipo, Some(TipoPessoa::Juridica));
     let doc = f.documento.trim().to_string();
     let tem_doc = !doc.is_empty();
@@ -741,7 +801,7 @@ fn criar(ctx: &egui::Context, motor: &Motor, sessao: &Sessao, estado: &mut Estad
         tipo: f.tipo.unwrap_or(TipoPessoa::Fisica),
         nome: f.nome.clone(),
         nome_fantasia: (pj && !f.nome_fantasia.trim().is_empty()).then(|| f.nome_fantasia.clone()),
-        papel_inicial: Papel::Cliente,
+        papel_inicial: primeiro_grupo.unwrap_or(GRUPOS[estado.grupo.min(6)].0),
         documento_tipo: tem_doc.then_some(if pj {
             TipoDocumento::Cnpj
         } else {
@@ -773,9 +833,25 @@ fn criar(ctx: &egui::Context, motor: &Motor, sessao: &Sessao, estado: &mut Estad
                     );
                 }
             }
+            for papel in demais {
+                if let Err(e) = motor.executar(
+                    sessao,
+                    "clientes.adicionar_papel.v1",
+                    &AdicionarPapel {
+                        pessoa: r.pessoa,
+                        papel,
+                    },
+                ) {
+                    notificar(
+                        ctx,
+                        Notificacao::aviso("Cadastrado, mas um grupo não foi salvo")
+                            .detalhe(e.mensagem),
+                    );
+                }
+            }
             estado.form = None;
             estado.carregar(motor, sessao);
-            notificar(ctx, Notificacao::sucesso("Cliente cadastrado"));
+            notificar(ctx, Notificacao::sucesso("Pessoa cadastrada"));
         }
         Err(e) => notificar(ctx, Notificacao::erro(e.mensagem)),
     }
@@ -790,6 +866,23 @@ fn salvar(ctx: &egui::Context, motor: &Motor, sessao: &Sessao, estado: &mut Esta
         return;
     }
     let Some(id) = f.pessoa else { return };
+    let novos_grupos: Vec<Papel> = GRUPOS
+        .iter()
+        .zip(f.grupos.iter().zip(f.grupos_originais))
+        .filter_map(|((p, _), (agora, antes))| (*agora && !antes).then_some(*p))
+        .collect();
+    for papel in novos_grupos {
+        if let Err(e) = motor.executar(
+            sessao,
+            "clientes.adicionar_papel.v1",
+            &AdicionarPapel { pessoa: id, papel },
+        ) {
+            notificar(
+                ctx,
+                Notificacao::aviso("Um grupo não foi salvo").detalhe(e.mensagem),
+            );
+        }
+    }
     let cmd = EditarPessoa {
         pessoa: id,
         nome: Some(f.nome.clone()),

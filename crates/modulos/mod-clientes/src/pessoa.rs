@@ -35,6 +35,9 @@ pub enum Papel {
     Socio,
     /// Vendedor com carteira.
     Vendedor,
+    /// Banco ou instituição financeira (cadastro de quem se paga ou de quem se recebe — não é
+    /// a conta bancária da empresa).
+    Banco,
 }
 
 /// O estado de uma [`Pessoa`] (`docs/modulos/clientes.md` §4).

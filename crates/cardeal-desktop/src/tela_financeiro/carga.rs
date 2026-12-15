@@ -137,7 +137,7 @@ impl EstadoTelaFinanceiro {
         // Funcionários e sócios também são parte de um lançamento (salário, pró-labore).
         let mut todas = self.clientes.clone();
         todas.extend(self.fornecedores.iter().cloned());
-        for papel in [Papel::Funcionario, Papel::Socio] {
+        for papel in [Papel::Funcionario, Papel::Socio, Papel::Banco] {
             if let Ok(v) = motor.consultar(
                 sessao,
                 "clientes.pessoas_por_papel.v1",

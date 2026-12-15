@@ -347,7 +347,7 @@ const ITENS_PALETA: &[ItemComando] = &[
     },
     ItemComando {
         id: "clientes",
-        rotulo: "Clientes",
+        rotulo: "Pessoas",
         grupo: "Ir para",
     },
     ItemComando {
@@ -435,7 +435,7 @@ const GRUPOS_SIDEBAR: &[cardeal_ui::organisms::GrupoSidebar<'static>] = &[
             ItemSidebar {
                 id: "clientes",
                 icone: Icone::Pessoas,
-                rotulo: "Clientes",
+                rotulo: "Pessoas",
                 badge: None,
             },
         ],
