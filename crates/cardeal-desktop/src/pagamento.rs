@@ -22,6 +22,9 @@ pub enum Prazo {
     Parcelado,
     /// À vista ou um vencimento só (a peça que chegou).
     Unico,
+    /// À vista ou a prazo, sem campo nenhum no "a prazo": a tela pergunta o vencimento e as
+    /// parcelas por conta própria (o lançamento do Financeiro).
+    Externo,
 }
 
 /// A condição de pagamento com os tipos do financeiro.
@@ -37,6 +40,10 @@ pub struct EstadoPagamento {
     contas_carregadas: bool,
     criando_conta: bool,
     nova_conta_nome: String,
+    /// Financeiro: toda conta (caixas e bancos) serve a qualquer meio — mesmo "Dinheiro" pede
+    /// a conta, porque a empresa pode ter vários caixas.
+    todas_as_contas: bool,
+    meio_anterior: Option<MeioPagamento>,
 }
 
 impl EstadoPagamento {
@@ -48,12 +55,24 @@ impl EstadoPagamento {
             contas_carregadas: false,
             criando_conta: false,
             nova_conta_nome: String::new(),
+            todas_as_contas: false,
+            meio_anterior: None,
         }
+    }
+
+    /// Todo meio — também Dinheiro — pede a conta, entre caixas e bancos.
+    #[must_use]
+    pub fn com_todas_as_contas(mut self) -> Self {
+        self.todas_as_contas = true;
+        self
     }
 
     /// A conta de destino a mandar para o backend: só quando o meio cai no banco (Dinheiro vai
     /// sempre para o Caixa, pelo papel do meio).
     pub fn conta_destino(&self) -> Option<Id> {
+        if self.todas_as_contas {
+            return self.condicao.conta;
+        }
         match self.condicao.meio {
             Some(MeioPagamento::Pix | MeioPagamento::Cartao) => self.condicao.conta,
             _ => None,
@@ -67,11 +86,14 @@ impl EstadoPagamento {
     /// com mais de uma conta cadastrada.
     pub fn meio_validado(&self) -> Result<MeioPagamento, &'static str> {
         let meio = self.condicao.meio.ok_or("Escolha o meio de pagamento.")?;
-        if matches!(meio, MeioPagamento::Pix | MeioPagamento::Cartao)
-            && self.contas.len() > 1
-            && self.condicao.conta.is_none()
-        {
-            return Err("Escolha em qual conta bancária o valor caiu.");
+        let pede_conta =
+            self.todas_as_contas || matches!(meio, MeioPagamento::Pix | MeioPagamento::Cartao);
+        if pede_conta && self.contas.len() > 1 && self.condicao.conta.is_none() {
+            return Err(if self.todas_as_contas {
+                "Escolha a conta ou o caixa."
+            } else {
+                "Escolha em qual conta bancária o valor caiu."
+            });
         }
         Ok(meio)
     }
@@ -149,7 +171,11 @@ impl EstadoPagamento {
             ) {
                 Ok(todas) => {
                     let todas: Vec<ItemContaDisponivel> = todas;
-                    self.contas = todas.into_iter().filter(|c| !c.e_caixa).collect();
+                    let com_caixas = self.todas_as_contas;
+                    self.contas = todas
+                        .into_iter()
+                        .filter(|c| com_caixas || !c.e_caixa)
+                        .collect();
                 }
                 Err(e) => notificar(
                     ui.ctx(),
@@ -164,8 +190,11 @@ impl EstadoPagamento {
                 .to_string();
         }
 
+        if self.todas_as_contas {
+            self.ajustar_conta_ao_meio();
+        }
         let mut seletor = SeletorPagamento::novo(id, &mut self.condicao)
-            .meio(MeioPagamento::Dinheiro, "Dinheiro", false)
+            .meio(MeioPagamento::Dinheiro, "Dinheiro", self.todas_as_contas)
             .meio(MeioPagamento::Pix, "Pix", true)
             .meio(MeioPagamento::Cartao, "Cartão", true)
             .contas(
@@ -177,6 +206,7 @@ impl EstadoPagamento {
             Prazo::Nenhum => {}
             Prazo::Parcelado => seletor = seletor.com_prazo(),
             Prazo::Unico => seletor = seletor.com_prazo_unico(),
+            Prazo::Externo => seletor = seletor.com_prazo_externo(),
         }
         if let Some(rotulo) = pendente {
             seletor = seletor.com_pendente(rotulo);
@@ -200,6 +230,27 @@ impl EstadoPagamento {
                 }
             });
         }
+    }
+
+    /// Trocou o meio: Dinheiro já vem no Caixa (a pessoa pode trocar por outro caixa); Pix e
+    /// cartão pedem a conta (sozinha, se só houver uma entre os bancos).
+    fn ajustar_conta_ao_meio(&mut self) {
+        if self.meio_anterior == self.condicao.meio {
+            return;
+        }
+        self.meio_anterior = self.condicao.meio;
+        self.condicao.conta = match self.condicao.meio {
+            Some(MeioPagamento::Dinheiro) => {
+                self.contas.iter().find(|c| c.e_caixa).map(|c| c.conta)
+            }
+            _ => {
+                let mut bancos = self.contas.iter().filter(|c| !c.e_caixa);
+                match (bancos.next(), bancos.next()) {
+                    (Some(unico), None) => Some(unico.conta),
+                    _ => None,
+                }
+            }
+        };
     }
 
     fn criar_conta(&mut self, ctx: &egui::Context, motor: &Motor, sessao: &Sessao) {

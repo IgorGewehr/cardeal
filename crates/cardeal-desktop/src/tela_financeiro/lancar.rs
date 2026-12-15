@@ -81,6 +81,9 @@ pub(super) fn dialogo_lancar(
     estado: &mut EstadoTelaFinanceiro,
 ) {
     let a_receber = matches!(&estado.dlg, Dlg::Lancar(f) if f.a_receber);
+    if estado.contas_receber != a_receber || estado.contas.is_empty() {
+        estado.carregar_contas(motor, sessao, a_receber);
+    }
     let titulo = if a_receber {
         "Lançar a receber"
     } else {
@@ -95,16 +98,27 @@ pub(super) fn dialogo_lancar(
         })
         .map(|c| (c.id, c.nome.clone()))
         .collect();
-    let dica = if a_receber {
-        "À vista: com \"Já recebido\" marcado, entra no caixa/banco agora; desmarcado, fica a \
-         receber. A prazo: parcelas e vencimentos."
-    } else {
-        "À vista: com \"Já pago\" marcado, sai do caixa/banco agora; desmarcado, fica a pagar. \
-         A prazo: parcelas e vencimentos."
-    };
+    let centros: Vec<(Id, String)> = estado
+        .centros
+        .iter()
+        .map(|c| (c.id, c.nome.clone()))
+        .collect();
+    let contas_plano: Vec<(Id, String)> = estado
+        .contas
+        .iter()
+        .map(|c| (c.conta, format!("{} · {}", c.codigo, c.nome)))
+        .collect();
+    let conta_padrao = estado
+        .contas
+        .iter()
+        .find(|c| c.codigo == if a_receber { "4.7" } else { "5.4" })
+        .or_else(|| estado.contas.first())
+        .map(|c| c.conta);
+    let dica = "Os campos com * são obrigatórios. Data da operação é a competência; o vencimento \
+                é quando o dinheiro entra ou sai.";
     let fechar = Dialogo::nova(titulo)
         .descricao(dica)
-        .largura(720.0)
+        .largura(760.0)
         .mostrar(
             ctx,
             estado,
@@ -112,22 +126,46 @@ pub(super) fn dialogo_lancar(
                 let Dlg::Lancar(f) = &mut estado.dlg else {
                     return;
                 };
-                let mut nova_categoria = false;
+                if f.rec_conta.is_none() {
+                    f.rec_conta = conta_padrao;
+                }
                 ui.columns(2, |c| {
                     c[0].add(
-                        Campo::novo(
-                            if a_receber {
-                                "Do que é"
-                            } else {
-                                "O que é esta despesa"
-                            },
-                            &mut f.descricao,
-                        )
-                        .marcador(if a_receber {
-                            "ex.: conserto do notebook, sinal da OS"
-                        } else {
-                            "ex.: aluguel de outubro, pró-labore, conta de luz"
-                        }),
+                        Campo::novo("Data da operação", &mut f.data)
+                            .obrigatorio()
+                            .mascara(Mascara::Data),
+                    );
+                    c[1].add(
+                        Campo::novo("Data de vencimento", &mut f.vencimento)
+                            .obrigatorio()
+                            .mascara(Mascara::Data),
+                    );
+                });
+                ui.add_space(Espaco::E16);
+                let papel = if a_receber {
+                    Papel::Cliente
+                } else {
+                    Papel::Fornecedor
+                };
+                f.pessoa.mostrar(ui, &estado.pessoas, papel, true, false);
+                // Escolheu a pessoa: o que estiver em branco vem do último lançamento dela.
+                let escolhida = f.pessoa.escolhida();
+                if escolhida != f.preenchido_para {
+                    f.preenchido_para = escolhida;
+                    f.aviso_preenchido =
+                        escolhida.and_then(|p| preencher_com_o_ultimo(motor, sessao, f, p));
+                }
+                if let Some(aviso) = &f.aviso_preenchido {
+                    ui.add(Rotulo::apoio(aviso.clone()).quebravel());
+                }
+                ui.add_space(Espaco::E16);
+                let mut nova_categoria = false;
+                let mut novo_centro = false;
+                ui.columns(2, |c| {
+                    c[0].add(
+                        Campo::novo("Valor", &mut f.valor)
+                            .obrigatorio()
+                            .marcador("0,00"),
                     );
                     SeletorOpcao::novo(
                         if a_receber {
@@ -137,11 +175,31 @@ pub(super) fn dialogo_lancar(
                         },
                         &mut f.categoria,
                     )
+                    .obrigatorio()
                     .opcoes(cats.clone())
                     .placeholder("Escolha (aluguel, pró-labore, peças…)")
                     .mostrar(&mut c[1]);
                     nova_categoria = c[1]
                         .add(botao_cadastro_rapido("+ Nova categoria"))
+                        .clicked();
+                });
+                ui.add_space(Espaco::E12);
+                ui.columns(2, |c| {
+                    c[0].add(
+                        Campo::novo("Descrição (opcional)", &mut f.descricao).marcador(
+                            if a_receber {
+                                "ex.: conserto do notebook, sinal da OS"
+                            } else {
+                                "ex.: aluguel de outubro, conta de luz"
+                            },
+                        ),
+                    );
+                    SeletorOpcao::novo("Centro de custo (opcional)", &mut f.centro)
+                        .opcoes(centros.clone())
+                        .placeholder("Geral")
+                        .mostrar(&mut c[1]);
+                    novo_centro = c[1]
+                        .add(botao_cadastro_rapido("+ Novo centro de custo"))
                         .clicked();
                 });
                 if nova_categoria {
@@ -155,44 +213,33 @@ pub(super) fn dialogo_lancar(
                         }),
                     });
                 }
+                if novo_centro {
+                    estado.dlg_rapido = Some(DlgRapido::Centro {
+                        nome: String::new(),
+                    });
+                }
                 let Dlg::Lancar(f) = &mut estado.dlg else {
                     return;
                 };
-                ui.columns(2, |c| {
-                    c[0].add(Campo::novo("Valor", &mut f.valor).marcador("0,00"));
-                    c[1].add(Campo::novo("Data", &mut f.data).mascara(Mascara::Data));
-                });
                 ui.add_space(Espaco::E16);
-                let (catalogo, papel) = if a_receber {
-                    (&estado.clientes, Papel::Cliente)
-                } else {
-                    (&estado.fornecedores, Papel::Fornecedor)
-                };
-                f.pessoa.mostrar(ui, catalogo, papel, true, false);
-                // Escolheu a pessoa: o que estiver em branco vem do último lançamento dela.
-                let escolhida = f.pessoa.escolhida();
-                if escolhida != f.preenchido_para {
-                    f.preenchido_para = escolhida;
-                    f.aviso_preenchido =
-                        escolhida.and_then(|p| preencher_com_o_ultimo(motor, sessao, f, p));
+                painel_repetir(ui, f, a_receber, &contas_plano);
+                if !f.repetir {
+                    ui.add_space(Espaco::E16);
+                    ui.add(Rotulo::campo("Forma de pagamento"));
+                    ui.add_space(Espaco::E4);
+                    f.pagamento.mostrar_com(
+                        ui,
+                        motor,
+                        sessao,
+                        "lancar",
+                        crate::pagamento::Prazo::Externo,
+                        Some(if a_receber {
+                            "Já recebido"
+                        } else {
+                            "Já pago"
+                        }),
+                    );
                 }
-                if let Some(aviso) = &f.aviso_preenchido {
-                    ui.add(Rotulo::apoio(aviso.clone()).quebravel());
-                }
-                ui.add_space(Espaco::E16);
-                f.pagamento.mostrar_com(
-                    ui,
-                    motor,
-                    sessao,
-                    "lancar",
-                    crate::pagamento::Prazo::Parcelado,
-                    Some(if a_receber {
-                        "Já recebido"
-                    } else {
-                        "Já pago"
-                    }),
-                );
-                previa_das_parcelas(ui, f);
             },
             |ui, estado| {
                 // Na cor da marca: o título do diálogo já diz se é a receber ou a pagar
@@ -213,64 +260,174 @@ pub(super) fn dialogo_lancar(
     }
 }
 
-/// Quantas parcelas a prévia lista antes de resumir o resto.
-const PREVIA_MAXIMA: usize = 3;
+/// Quantas parcelas cabem no painel antes de rolar.
+const ALTURA_PARCELAS: f32 = 220.0;
 
-/// A prazo com mais de uma parcela: se o valor digitado é o total ou o de cada parcela, e as
-/// parcelas que vão nascer (vencimento e valor), calculadas como o motor calcula (o rateio que
-/// conserva o total ao centavo; o vencimento a cada intervalo).
-fn previa_das_parcelas(ui: &mut egui::Ui, f: &mut FormLancar) {
-    if !f.pagamento.condicao.a_prazo {
+/// O painel "Recorrência ou parcelamento": desligado, o lançamento é de uma conta só.
+fn painel_repetir(
+    ui: &mut egui::Ui,
+    f: &mut FormLancar,
+    a_receber: bool,
+    contas_plano: &[(Id, String)],
+) {
+    ui.add(Caixa::nova(&mut f.repetir, "Recorrência ou parcelamento"));
+    if !f.repetir {
         return;
     }
-    let Ok((n, primeiro, intervalo)) = f.pagamento.prazo_validado() else {
-        return;
-    };
-    if n < 2 {
-        return;
+    ui.add_space(Espaco::E8);
+    if let Some(c) = Abas::nova(&[
+        (Repeticao::Parcelamento, "Parcelamento"),
+        (Repeticao::Recorrencia, "Recorrência"),
+    ])
+    .selecionada(f.repetir_como)
+    .id_salt("lancar-repetir")
+    .mostrar(ui)
+    {
+        f.repetir_como = c;
     }
-    ui.add_space(Espaco::E12);
-    ui.horizontal(|ui| {
-        ui.add(Rotulo::campo("O valor digitado é"));
-        ui.add_space(Espaco::E8);
+    ui.add_space(Espaco::E8);
+    match f.repetir_como {
+        Repeticao::Parcelamento => painel_parcelas(ui, f),
+        Repeticao::Recorrencia => painel_recorrencia(ui, f, a_receber, contas_plano),
+    }
+}
+
+fn painel_parcelas(ui: &mut egui::Ui, f: &mut FormLancar) {
+    ui.add(Rotulo::apoio(
+        "Baixa imediata não vale para parcelamento: cada parcela é baixada na sua vez.",
+    ));
+    ui.add_space(Espaco::E8);
+    ui.columns(2, |c| {
+        c[0].add(Campo::novo("Quantas parcelas", &mut f.parcelas).marcador("2"));
+        c[1].add(Rotulo::campo("O valor digitado é"));
         if let Some(v) = Abas::nova(&[(false, "O total"), (true, "De cada parcela")])
             .selecionada(f.valor_por_parcela)
             .id_salt("lancar-valor-por-parcela")
-            .mostrar(ui)
+            .mostrar(&mut c[1])
         {
             f.valor_por_parcela = v;
         }
     });
-    let Some(total) = total_do_lancamento(f) else {
+    let Some(n) = f
+        .parcelas
+        .trim()
+        .parse::<u16>()
+        .ok()
+        .filter(|n| (2..=60).contains(n))
+    else {
+        ui.add(Rotulo::apoio("Informe de 2 a 60 parcelas."));
         return;
     };
-    let parcelas = total.ratear(usize::from(n));
+    let Ok(primeiro) = f.vencimento.parse::<Data>() else {
+        ui.add(Rotulo::apoio(
+            "Informe a data de vencimento: ela é a da 1ª parcela.",
+        ));
+        return;
+    };
+    // As datas sugeridas (a cada mês, no mesmo dia) nascem de novo quando o número de parcelas
+    // ou o 1º vencimento mudam; o que a pessoa editou à mão vale até lá.
+    let chave = (n, f.vencimento.clone());
+    if f.chave_datas.as_ref() != Some(&chave) {
+        f.datas_parcelas = (0..i32::from(n))
+            .map(|k| primeiro.mais_meses(k).to_string())
+            .collect();
+        f.chave_datas = Some(chave);
+    }
+    let Some(total) = total_do_lancamento(f) else {
+        ui.add(Rotulo::apoio("Informe o valor para ver as parcelas."));
+        return;
+    };
+    let valores = total.ratear(usize::from(n));
     ui.add_space(Espaco::E8);
     ui.add(Rotulo::apoio(format!(
-        "{n} parcelas, {} no total",
+        "{n} parcelas, {} no total. Mude a data de qualquer parcela antes de lançar.",
         total.formatar_com_simbolo()
     )));
     ui.add_space(Espaco::E4);
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing.x = Espaco::E16;
-        for (i, v) in parcelas.iter().enumerate().take(PREVIA_MAXIMA) {
-            let k = i32::try_from(i).unwrap_or(i32::MAX);
-            ui.add(Rotulo::interface(format!(
-                "{}ª {} · {}",
-                i + 1,
-                primeiro.mais_dias(k * intervalo).formatar_curta(),
-                v.formatar_com_simbolo()
-            )));
-        }
-        if parcelas.len() > PREVIA_MAXIMA {
-            let ultima = primeiro.mais_dias(i32::from(n - 1) * intervalo);
-            ui.add(Rotulo::apoio(format!(
-                "e mais {} até {}",
-                parcelas.len() - PREVIA_MAXIMA,
-                ultima.formatar_curta()
-            )));
+    egui::ScrollArea::vertical()
+        .max_height(ALTURA_PARCELAS)
+        .id_salt("lancar-parcelas")
+        .show(ui, |ui| {
+            for (i, valor) in valores.iter().enumerate() {
+                ui.push_id(i, |ui| {
+                    ui.columns(3, |c| {
+                        c[0].add(Rotulo::interface(format!("Parcela {}", i + 1)));
+                        if let Some(d) = f.datas_parcelas.get_mut(i) {
+                            c[1].add(Campo::novo("", d).mascara(Mascara::Data));
+                        }
+                        c[2].add(Rotulo::interface(valor.formatar_com_simbolo()));
+                    });
+                });
+            }
+        });
+}
+
+fn painel_recorrencia(
+    ui: &mut egui::Ui,
+    f: &mut FormLancar,
+    a_receber: bool,
+    contas_plano: &[(Id, String)],
+) {
+    ui.add(Rotulo::apoio(
+        "O sistema cria a conta sozinho a cada período, a partir do vencimento. Baixa imediata \
+         não vale: dê baixa em cada conta quando ela chegar.",
+    ));
+    ui.add_space(Espaco::E8);
+    ui.horizontal(|ui| {
+        ui.add(Rotulo::campo("Repetir"));
+        ui.add_space(Espaco::E8);
+        if let Some(p) = Abas::nova(&[
+            (PeriodoRec::Mensal, "Todo mês"),
+            (PeriodoRec::Semanal, "Toda semana"),
+            (PeriodoRec::Anual, "Todo ano"),
+        ])
+        .selecionada(f.rec_periodo)
+        .id_salt("lancar-rec-periodo")
+        .mostrar(ui)
+        {
+            f.rec_periodo = p;
         }
     });
+    ui.add_space(Espaco::E8);
+    ui.horizontal(|ui| {
+        ui.add(Rotulo::campo("Término"));
+        ui.add_space(Espaco::E8);
+        if let Some(t) = Abas::nova(&[
+            (Termino::Indeterminado, "Indeterminado"),
+            (Termino::Ocorrencias, "Após N ocorrências"),
+            (Termino::AteData, "Até uma data"),
+        ])
+        .selecionada(f.rec_termino)
+        .id_salt("lancar-rec-termino")
+        .mostrar(ui)
+        {
+            f.rec_termino = t;
+        }
+    });
+    match f.rec_termino {
+        Termino::Indeterminado => {}
+        Termino::Ocorrencias => {
+            ui.add_space(Espaco::E8);
+            ui.add(Campo::novo("Quantas ocorrências", &mut f.rec_ocorrencias).marcador("12"));
+        }
+        Termino::AteData => {
+            ui.add_space(Espaco::E8);
+            ui.add(Campo::novo("Até", &mut f.rec_fim).mascara(Mascara::Data));
+        }
+    }
+    ui.add_space(Espaco::E8);
+    SeletorOpcao::novo(
+        if a_receber {
+            "Conta de receita"
+        } else {
+            "Conta de despesa"
+        },
+        &mut f.rec_conta,
+    )
+    .obrigatorio()
+    .opcoes(contas_plano.iter().cloned())
+    .placeholder("Escolha a conta do plano")
+    .mostrar(ui);
 }
 
 /// O total do título: o valor digitado, ou ele vezes as parcelas quando é o de cada uma.
@@ -280,8 +437,8 @@ fn total_do_lancamento(f: &FormLancar) -> Option<Dinheiro> {
         .parse::<Dinheiro>()
         .ok()
         .filter(|v| v.e_positivo())?;
-    if f.valor_por_parcela && f.pagamento.condicao.a_prazo {
-        let (n, _, _) = f.pagamento.prazo_validado().ok()?;
+    if f.valor_por_parcela && f.repetir && f.repetir_como == Repeticao::Parcelamento {
+        let n = f.parcelas.trim().parse::<u16>().ok()?;
         Some(valor * i64::from(n))
     } else {
         Some(valor)
@@ -336,9 +493,104 @@ pub(super) fn preencher_com_o_ultimo(
     })
 }
 
+/// O que o formulário pede para gravar, já validado.
+enum Plano {
+    /// Uma conta só (talvez já paga).
+    Unica(Option<mod_financeiro::QuitadoAgora>),
+    /// Parcelas com as datas que a pessoa deixou.
+    Parcelas(Vec<(Data, Dinheiro)>),
+    /// Uma regra que gera as contas sozinha.
+    Recorrente {
+        periodicidade: Periodicidade,
+        fim: Option<Data>,
+        conta: Id,
+    },
+}
+
+/// Valida o painel de repetição e a forma de pagamento. `Err` = aviso pronto para a tela.
+fn planejar(f: &FormLancar, total: Dinheiro, vencimento: Data) -> Result<Plano, String> {
+    if !f.repetir {
+        if f.pagamento.condicao.a_prazo || !f.pagamento.condicao.pago {
+            return Ok(Plano::Unica(None));
+        }
+        let meio = f.pagamento.meio_validado().map_err(str::to_owned)?;
+        return Ok(Plano::Unica(Some(mod_financeiro::QuitadoAgora {
+            meio_pagamento: meio,
+            conta: f.pagamento.conta_destino(),
+        })));
+    }
+    match f.repetir_como {
+        Repeticao::Parcelamento => {
+            let n = f
+                .parcelas
+                .trim()
+                .parse::<u16>()
+                .ok()
+                .filter(|n| (2..=60).contains(n))
+                .ok_or("Parcelas: um número de 2 a 60.")?;
+            if f.datas_parcelas.len() != usize::from(n) {
+                return Err("Confira as datas das parcelas.".to_owned());
+            }
+            let datas = f
+                .datas_parcelas
+                .iter()
+                .enumerate()
+                .map(|(i, d)| {
+                    d.parse::<Data>()
+                        .map_err(|_| format!("Data da parcela {} inválida (dd/mm/aaaa).", i + 1))
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(Plano::Parcelas(
+                datas
+                    .into_iter()
+                    .zip(total.ratear(usize::from(n)))
+                    .collect(),
+            ))
+        }
+        Repeticao::Recorrencia => {
+            let conta = f
+                .rec_conta
+                .ok_or("Escolha a conta do plano da recorrência.")?;
+            let (periodicidade, passo) = match f.rec_periodo {
+                PeriodoRec::Mensal => (Periodicidade::Mensal, 1),
+                PeriodoRec::Semanal => (Periodicidade::Semanal, 0),
+                PeriodoRec::Anual => (Periodicidade::Anual, 12),
+            };
+            let fim = match f.rec_termino {
+                Termino::Indeterminado => None,
+                Termino::AteData => Some(
+                    f.rec_fim
+                        .parse::<Data>()
+                        .map_err(|_| "Informe a data final (dd/mm/aaaa).".to_owned())?,
+                ),
+                Termino::Ocorrencias => {
+                    let n = f
+                        .rec_ocorrencias
+                        .trim()
+                        .parse::<i32>()
+                        .ok()
+                        .filter(|n| (1..=600).contains(n))
+                        .ok_or("Ocorrências: um número de 1 a 600.")?;
+                    Some(if passo == 0 {
+                        vencimento.mais_dias(7 * (n - 1))
+                    } else {
+                        vencimento.mais_meses(passo * (n - 1))
+                    })
+                }
+            };
+            Ok(Plano::Recorrente {
+                periodicidade,
+                fim,
+                conta,
+            })
+        }
+    }
+}
+
 /// Lança o que está no formulário. Cliente/fornecedor novo é cadastrado antes (e fica
 /// escolhido no formulário: se o lançamento falhar, a correção não cadastra de novo).
 /// `continuar` = limpa o formulário para o próximo lançamento, mantendo data e meio.
+#[allow(clippy::too_many_lines)]
 pub(super) fn lancar(
     ctx: &egui::Context,
     motor: &Motor,
@@ -353,32 +605,23 @@ pub(super) fn lancar(
         return aviso("Informe o valor (ex.: 150,00).");
     };
     let Ok(data) = f.data.parse::<Data>() else {
-        return aviso("Informe a data (dd/mm/aaaa).");
+        return aviso("Informe a data da operação (dd/mm/aaaa).");
     };
-    let (parcelas, vencimento, intervalo, quitado) = if f.pagamento.condicao.a_prazo {
-        match f.pagamento.prazo_validado() {
-            Ok((p, v, i)) => (p, v, i, None),
-            Err(msg) => return aviso(msg),
-        }
-    } else if !f.pagamento.condicao.pago {
-        // À vista ainda não pago: uma parcela em aberto vencendo na data do lançamento.
-        (1, data, 0, None)
-    } else {
-        match f.pagamento.meio_validado() {
-            Ok(meio) => (
-                1,
-                data,
-                0,
-                Some(mod_financeiro::QuitadoAgora {
-                    meio_pagamento: meio,
-                    conta: f.pagamento.conta_destino(),
-                }),
-            ),
-            Err(msg) => return aviso(msg),
-        }
+    let Ok(vencimento) = f.vencimento.parse::<Data>() else {
+        return aviso("Informe a data de vencimento (dd/mm/aaaa).");
+    };
+    if vencimento < data {
+        return aviso("O vencimento não pode ser antes da data da operação.");
+    }
+    let Some(categoria) = f.categoria else {
+        return aviso("Escolha a categoria.");
+    };
+    let plano = match planejar(f, valor, vencimento) {
+        Ok(p) => p,
+        Err(msg) => return aviso(&msg),
     };
     let descricao = (!f.descricao.trim().is_empty()).then(|| f.descricao.trim().to_owned());
-    let categoria = f.categoria;
+    let centro = f.centro;
     let papel = if a_receber {
         Papel::Cliente
     } else {
@@ -406,65 +649,187 @@ pub(super) fn lancar(
         f.pessoa.escolhida()
     };
 
-    let r = if a_receber {
-        motor
-            .executar(
+    let mut quitado_agora = false;
+    let r: Result<String, String> = match plano {
+        Plano::Recorrente {
+            periodicidade,
+            fim,
+            conta,
+        } => {
+            let nome_categoria = estado
+                .categorias
+                .iter()
+                .find(|c| c.id == categoria)
+                .map_or_else(|| "Recorrência".to_owned(), |c| c.nome.clone());
+            let dia = match periodicidade {
+                Periodicidade::Semanal => vencimento.dia_da_semana() as u8,
+                _ => u8::try_from(vencimento.dia()).unwrap_or(1),
+            };
+            motor
+                .executar(
+                    sessao,
+                    "financeiro.criar_recorrencia.v1",
+                    &CriarRecorrencia {
+                        descricao: descricao.unwrap_or(nome_categoria),
+                        especie: if a_receber {
+                            EspecieTitulo::Receber
+                        } else {
+                            EspecieTitulo::Pagar
+                        },
+                        contraparte: contraparte.map(|id| {
+                            if a_receber {
+                                Contraparte::Cliente(id)
+                            } else {
+                                Contraparte::Fornecedor(id)
+                            }
+                        }),
+                        tipo_valor: TipoValor::Fixo,
+                        valor_fixo: Some(valor),
+                        indice: None,
+                        media_ultimos_n: None,
+                        periodicidade,
+                        dia_referencia: Some(dia),
+                        expressao_cron: None,
+                        inicio: vencimento,
+                        fim,
+                        conta_contrapartida: conta,
+                        centro_custo: centro,
+                        categoria: Some(categoria),
+                        antecedencia_geracao_dias: 10,
+                    },
+                )
+                .map(|_: mod_financeiro::RecorrenciaCriada| {
+                    format!("Recorrência de {} criada", valor.formatar_com_simbolo())
+                })
+                .map_err(|e| e.mensagem)
+        }
+        Plano::Unica(quitado) => {
+            quitado_agora = quitado.is_some();
+            lancar_titulo(
+                motor,
                 sessao,
-                "financeiro.lancar_titulo_a_receber.v1",
-                &LancarTituloAReceber {
-                    cliente: contraparte,
-                    valor_total: valor,
-                    emissao: data,
-                    parcelas,
-                    primeiro_vencimento: vencimento,
-                    intervalo_dias: intervalo,
-                    observacao: descricao,
-                    categoria,
-                    quitado_agora: quitado,
-                },
+                a_receber,
+                contraparte,
+                valor,
+                data,
+                (1, vencimento),
+                None,
+                descricao,
+                categoria,
+                centro,
+                quitado,
             )
-            .map(|_: mod_financeiro::TituloAReceberLancado| ())
-    } else {
-        motor
-            .executar(
+        }
+        Plano::Parcelas(cronograma) => {
+            let n = cronograma.len();
+            let primeiro = cronograma.first().map_or(vencimento, |(d, _)| *d);
+            lancar_titulo(
+                motor,
                 sessao,
-                "financeiro.lancar_titulo_a_pagar.v1",
-                &LancarTituloAPagar {
-                    fornecedor: contraparte,
-                    valor_total: valor,
-                    emissao: data,
-                    parcelas,
-                    primeiro_vencimento: vencimento,
-                    intervalo_dias: intervalo,
-                    observacao: descricao,
-                    categoria,
-                    quitado_agora: quitado,
-                },
+                a_receber,
+                contraparte,
+                valor,
+                data,
+                (u16::try_from(n).unwrap_or(u16::MAX), primeiro),
+                Some(cronograma),
+                descricao,
+                categoria,
+                centro,
+                None,
             )
-            .map(|_: mod_financeiro::TituloAPagarLancado| ())
+        }
     };
     match r {
-        Ok(()) => {
-            let msg = match (quitado.is_some(), a_receber) {
-                (true, true) => format!("Recebimento de {} lançado", valor.formatar_com_simbolo()),
-                (true, false) => format!("Pagamento de {} lançado", valor.formatar_com_simbolo()),
-                (false, true) => format!("{} a receber lançado", valor.formatar_com_simbolo()),
-                (false, false) => format!("{} a pagar lançado", valor.formatar_com_simbolo()),
+        Ok(msg) => {
+            let msg = if quitado_agora {
+                if a_receber {
+                    format!("Recebimento de {} lançado", valor.formatar_com_simbolo())
+                } else {
+                    format!("Pagamento de {} lançado", valor.formatar_com_simbolo())
+                }
+            } else {
+                msg
             };
             if continuar {
                 if let Dlg::Lancar(f) = &mut estado.dlg {
                     let anterior = std::mem::replace(f, FormLancar::novo(a_receber));
                     f.data = anterior.data;
+                    f.vencimento = anterior.vencimento;
                     f.pagamento = anterior.pagamento;
                 }
             } else {
                 estado.dlg = Dlg::Fechado;
             }
-            estado.carregar(motor, sessao);
+            // Recorrência nova já gera a primeira conta, se o vencimento estiver perto.
+            estado.gerar_recorrencias_e_carregar(motor, sessao);
             notificar(ctx, Notificacao::sucesso(msg));
         }
-        Err(e) => notificar(ctx, Notificacao::erro(e.mensagem)),
+        Err(e) => notificar(ctx, Notificacao::erro(e)),
     }
+}
+
+/// Manda o título para o motor (a receber ou a pagar) e devolve a mensagem de sucesso.
+#[allow(clippy::too_many_arguments)]
+fn lancar_titulo(
+    motor: &Motor,
+    sessao: &Sessao,
+    a_receber: bool,
+    contraparte: Option<Id>,
+    valor: Dinheiro,
+    emissao: Data,
+    (parcelas, primeiro_vencimento): (u16, Data),
+    cronograma: Option<Vec<(Data, Dinheiro)>>,
+    observacao: Option<String>,
+    categoria: Id,
+    centro_custo: Option<Id>,
+    quitado_agora: Option<mod_financeiro::QuitadoAgora>,
+) -> Result<String, String> {
+    if a_receber {
+        motor
+            .executar(
+                sessao,
+                "financeiro.lancar_titulo_a_receber_completo.v1",
+                &mod_financeiro::LancarTituloAReceberCompleto {
+                    cliente: contraparte,
+                    valor_total: valor,
+                    emissao,
+                    parcelas,
+                    primeiro_vencimento,
+                    intervalo_dias: 30,
+                    cronograma,
+                    observacao,
+                    categoria: Some(categoria),
+                    centro_custo,
+                    quitado_agora,
+                },
+            )
+            .map(|_: mod_financeiro::TituloAReceberLancado| {
+                format!("{} a receber lançado", valor.formatar_com_simbolo())
+            })
+    } else {
+        motor
+            .executar(
+                sessao,
+                "financeiro.lancar_titulo_a_pagar_completo.v1",
+                &mod_financeiro::LancarTituloAPagarCompleto {
+                    fornecedor: contraparte,
+                    valor_total: valor,
+                    emissao,
+                    parcelas,
+                    primeiro_vencimento,
+                    intervalo_dias: 30,
+                    cronograma,
+                    observacao,
+                    categoria: Some(categoria),
+                    centro_custo,
+                    quitado_agora,
+                },
+            )
+            .map(|_: mod_financeiro::TituloAPagarLancado| {
+                format!("{} a pagar lançado", valor.formatar_com_simbolo())
+            })
+    }
+    .map_err(|e| e.mensagem)
 }
 
 #[cfg(test)]
@@ -477,19 +842,60 @@ mod testes_do_total {
         f.valor = "150,00".to_owned();
         assert_eq!(total_do_lancamento(&f), Some(Dinheiro::reais(150)));
 
-        f.pagamento.condicao.a_prazo = true;
-        f.pagamento.condicao.parcelas = "4".to_owned();
-        f.pagamento.condicao.primeiro_vencimento = "10/01/2027".to_owned();
+        f.repetir = true;
+        f.repetir_como = Repeticao::Parcelamento;
+        f.parcelas = "4".to_owned();
         assert_eq!(total_do_lancamento(&f), Some(Dinheiro::reais(150)));
 
         f.valor_por_parcela = true;
         assert_eq!(total_do_lancamento(&f), Some(Dinheiro::reais(600)));
 
-        // À vista o "de cada parcela" não vale: o valor é o total.
-        f.pagamento.condicao.a_prazo = false;
+        // Sem parcelamento o "de cada parcela" não vale: o valor é o total.
+        f.repetir = false;
         assert_eq!(total_do_lancamento(&f), Some(Dinheiro::reais(150)));
 
         f.valor = "0".to_owned();
         assert_eq!(total_do_lancamento(&f), None);
+    }
+
+    #[test]
+    fn parcelas_levam_as_datas_editadas_e_fecham_o_total() {
+        let mut f = FormLancar::novo(false);
+        f.repetir = true;
+        f.repetir_como = Repeticao::Parcelamento;
+        f.parcelas = "3".to_owned();
+        f.datas_parcelas = vec![
+            "10/01/2027".to_owned(),
+            "20/02/2027".to_owned(),
+            "10/03/2027".to_owned(),
+        ];
+        let venc = "10/01/2027".parse::<Data>().unwrap();
+        let Ok(Plano::Parcelas(p)) = planejar(&f, Dinheiro::reais(100), venc) else {
+            panic!("devia planejar parcelas");
+        };
+        assert_eq!(p.len(), 3);
+        assert_eq!(p[1].0, "20/02/2027".parse::<Data>().unwrap());
+        let soma: Dinheiro = p.iter().map(|(_, v)| *v).sum();
+        assert_eq!(soma, Dinheiro::reais(100));
+
+        f.datas_parcelas[2] = "31/02/2027".to_owned();
+        assert!(planejar(&f, Dinheiro::reais(100), venc).is_err());
+    }
+
+    #[test]
+    fn recorrencia_por_ocorrencias_calcula_a_data_final() {
+        let mut f = FormLancar::novo(false);
+        f.repetir = true;
+        f.repetir_como = Repeticao::Recorrencia;
+        f.rec_conta = Some(Id::novo());
+        f.rec_termino = Termino::Ocorrencias;
+        f.rec_ocorrencias = "12".to_owned();
+        let venc = "10/01/2027".parse::<Data>().unwrap();
+        let Ok(Plano::Recorrente { fim, .. }) = planejar(&f, Dinheiro::reais(100), venc) else {
+            panic!("devia planejar recorrência");
+        };
+        assert_eq!(fim, Some("10/12/2027".parse::<Data>().unwrap()));
+        f.rec_conta = None;
+        assert!(planejar(&f, Dinheiro::reais(100), venc).is_err());
     }
 }

@@ -57,6 +57,7 @@ impl EstadoTelaFinanceiro {
         // depois deixava o rótulo sem o nome para sempre.
         self.carregar_nomes(motor, sessao);
         self.carregar_categorias(motor, sessao);
+        self.carregar_centros(motor, sessao);
         // O painel antes das parcelas: a projeção reaproveita o "em aberto" dele.
         self.carregar_dashboard(motor, sessao);
         if self.aba == Aba::Visao {
@@ -133,12 +134,40 @@ impl EstadoTelaFinanceiro {
         ) {
             self.fornecedores = f;
         }
-        self.nomes = self
-            .clientes
-            .iter()
-            .chain(self.fornecedores.iter())
-            .map(|p| (p.pessoa, p.nome.clone()))
-            .collect();
+        // Funcionários e sócios também são parte de um lançamento (salário, pró-labore).
+        let mut todas = self.clientes.clone();
+        todas.extend(self.fornecedores.iter().cloned());
+        for papel in [Papel::Funcionario, Papel::Socio] {
+            if let Ok(v) = motor.consultar(
+                sessao,
+                "clientes.pessoas_por_papel.v1",
+                &PessoasPorPapel { papel, busca: None },
+            ) {
+                let v: Vec<ItemPessoa> = v;
+                todas.extend(v);
+            }
+        }
+        let mut vistos = std::collections::HashSet::new();
+        todas.retain(|p| vistos.insert(p.pessoa));
+        todas.sort_by(|a, b| a.nome.to_lowercase().cmp(&b.nome.to_lowercase()));
+        self.nomes = todas.iter().map(|p| (p.pessoa, p.nome.clone())).collect();
+        self.pessoas = todas;
+    }
+
+    /// Recarrega os centros de custo (seletor do lançamento).
+    pub(super) fn carregar_centros(&mut self, motor: &Motor, sessao: &Sessao) {
+        if !sessao.concede("financeiro.centro_custo.ver") {
+            self.centros.clear();
+            return;
+        }
+        match motor.consultar(
+            sessao,
+            "financeiro.centros_custo.v1",
+            &mod_financeiro::CentrosDeCusto,
+        ) {
+            Ok(v) => self.centros = v,
+            Err(e) => self.erro = Some(e.mensagem),
+        }
     }
 
     /// Recarrega a listagem (qualquer estado, dentro do período selecionado) e os dois

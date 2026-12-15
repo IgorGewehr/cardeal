@@ -3,6 +3,7 @@
 use super::*;
 use crate::testes_comum::motor_de_teste;
 use mod_clientes::{CriarPessoa, TipoPessoa};
+use mod_financeiro::{LancarTituloAPagar, LancarTituloAReceber};
 
 fn lancar_a_receber(motor: &Motor, sessao: &Sessao, reais: i64) -> Id {
     let hoje = Data::hoje(Fuso::BRASILIA);
@@ -214,6 +215,7 @@ fn lancar_pago_agora_com_fornecedor_novo_cadastra_quita_e_limpa_para_o_proximo()
     f.pessoa.telefone = "31 3333-4444".to_owned();
     f.descricao = "Tela de reposição".to_owned();
     f.valor = "180,00".to_owned();
+    f.categoria = Some(estado.categorias.first().expect("categoria padrão").id);
     f.pagamento = crate::pagamento::EstadoPagamento::novo(MeioPagamento::Dinheiro);
     estado.dlg = Dlg::Lancar(f);
     lancar(
@@ -261,10 +263,17 @@ fn lancar_a_prazo_fica_em_aberto_nas_parcelas_pedidas() {
     let mut f = FormLancar::novo(true);
     f.descricao = "Conserto parcelado".to_owned();
     f.valor = "300,00".to_owned();
-    f.pagamento.condicao.a_prazo = true;
-    f.pagamento.condicao.parcelas = "3".to_owned();
-    f.pagamento.condicao.primeiro_vencimento = Data::hoje(Fuso::BRASILIA).to_string();
-    f.pagamento.condicao.intervalo_dias = "1".to_owned();
+    f.categoria = Some(estado.categorias.first().expect("categoria padrão").id);
+    let hoje = Data::hoje(Fuso::BRASILIA);
+    f.repetir = true;
+    f.repetir_como = Repeticao::Parcelamento;
+    f.parcelas = "3".to_owned();
+    // A 2ª parcela foi puxada à mão para outro dia: a data editada é a que vale.
+    f.datas_parcelas = vec![
+        hoje.to_string(),
+        hoje.mais_dias(1).to_string(),
+        hoje.mais_dias(2).to_string(),
+    ];
     estado.dlg = Dlg::Lancar(f);
     lancar(
         &egui::Context::default(),
@@ -282,6 +291,7 @@ fn lancar_a_prazo_fica_em_aberto_nas_parcelas_pedidas() {
         .collect();
     assert_eq!(lancadas.len(), 3);
     assert!(lancadas.iter().all(|p| p.estado == EstadoParcela::Aberta));
+    assert!(lancadas.iter().any(|p| p.vencimento == hoje.mais_dias(1)));
 }
 
 #[test]
@@ -550,6 +560,7 @@ fn lancar_sem_pessoa_ignora_quem_estava_escolhido() {
     f.pessoa.nome = "Não deveria ser cadastrado".to_owned();
     f.descricao = "Conta de luz".to_owned();
     f.valor = "95,40".to_owned();
+    f.categoria = Some(estado.categorias.first().expect("categoria padrão").id);
     f.pagamento = crate::pagamento::EstadoPagamento::novo(MeioPagamento::Dinheiro);
     estado.dlg = Dlg::Lancar(f);
     lancar(
@@ -584,6 +595,7 @@ fn lancar_a_vista_sem_marcar_pago_fica_em_aberto_vencendo_na_data() {
     f.pagamento.condicao.pago = false;
     f.descricao = "Internet de outubro".to_owned();
     f.valor = "120,00".to_owned();
+    f.categoria = Some(estado.categorias.first().expect("categoria padrão").id);
     let data = f.data.parse::<Data>().expect("data padrão");
     estado.dlg = Dlg::Lancar(f);
     lancar(

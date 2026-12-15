@@ -86,6 +86,12 @@ impl<'a> Campo<'a> {
         }
     }
 
+    /// Marca o campo como obrigatório: o rótulo ganha o asterisco (" *").
+    pub fn obrigatorio(mut self) -> Self {
+        self.rotulo.push_str(" *");
+        self
+    }
+
     /// Modo leitura: mostra o valor como texto, sem caixa de edição.
     pub const fn somente_leitura(mut self, v: bool) -> Self {
         self.somente_leitura = v;

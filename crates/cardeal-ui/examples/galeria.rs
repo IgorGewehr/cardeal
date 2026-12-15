@@ -473,7 +473,11 @@ impl Galeria {
             ctx,
             &mut self.motivo,
             |ui, motivo| {
-                ui.add(Campo::novo("Motivo", motivo).marcador("Cliente desistiu da compra"));
+                ui.add(
+                    Campo::novo("Motivo", motivo)
+                        .obrigatorio()
+                        .marcador("Cliente desistiu da compra"),
+                );
             },
             |ui, _| {
                 ui.add(Botao::destrutivo("Cancelar cupom").atalho("Enter"));

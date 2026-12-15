@@ -325,6 +325,7 @@ fn lancar_conta_da_peca(
             primeiro_vencimento: vencimento,
             intervalo_dias: 0,
             cronograma: None,
+            centro_custo: None,
             observacao: Some(observacao),
             categoria: None,
             origem_modulo: "os_peca",

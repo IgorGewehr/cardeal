@@ -94,6 +94,7 @@ pub struct SeletorPagamento<'a, M, C> {
     contas: Vec<(C, String)>,
     com_prazo: bool,
     so_vencimento: bool,
+    prazo_externo: bool,
     pendente: Option<String>,
 }
 
@@ -107,6 +108,7 @@ impl<'a, M: PartialEq + Copy, C: PartialEq + Copy> SeletorPagamento<'a, M, C> {
             contas: Vec::new(),
             com_prazo: false,
             so_vencimento: false,
+            prazo_externo: false,
             pendente: None,
         }
     }
@@ -142,6 +144,14 @@ impl<'a, M: PartialEq + Copy, C: PartialEq + Copy> SeletorPagamento<'a, M, C> {
         self
     }
 
+    /// Como [`Self::com_prazo`], mas "A prazo" não desenha campo nenhum: a tela pergunta o
+    /// vencimento e as parcelas por conta própria (o lançamento do Financeiro).
+    pub const fn com_prazo_externo(mut self) -> Self {
+        self.com_prazo = true;
+        self.prazo_externo = true;
+        self
+    }
+
     /// À vista pergunta se já foi pago, com a caixa `rotulo` ("Já pago", "Já recebido") —
     /// ver [`CondicaoPagamento::pago`].
     pub fn com_pendente(mut self, rotulo: impl Into<String>) -> Self {
@@ -158,6 +168,7 @@ impl<'a, M: PartialEq + Copy, C: PartialEq + Copy> SeletorPagamento<'a, M, C> {
             contas,
             com_prazo,
             so_vencimento,
+            prazo_externo,
             pendente,
         } = self;
         let mut resposta = RespostaPagamento::default();
@@ -176,6 +187,9 @@ impl<'a, M: PartialEq + Copy, C: PartialEq + Copy> SeletorPagamento<'a, M, C> {
                 condicao.a_prazo = m == Modo::APrazo;
             }
             ui.add_space(Espaco::E12);
+            if condicao.a_prazo && prazo_externo {
+                return resposta;
+            }
             if condicao.a_prazo && so_vencimento {
                 ui.add(
                     Campo::novo("Vencimento", &mut condicao.primeiro_vencimento)

@@ -19,7 +19,6 @@ mod cheque;
 mod conta_a_pagar_avulsa;
 mod contas_do_disponivel;
 mod criar_categoria;
-mod lancar_titulo_completo;
 mod criar_categorias_sugeridas;
 mod criar_conta_bancaria;
 mod criar_recorrencia;
@@ -31,6 +30,7 @@ mod fechar_caixa;
 mod importar_contas;
 mod lancar_titulo_a_pagar;
 mod lancar_titulo_a_receber;
+mod lancar_titulo_completo;
 mod materializar_recorrencia;
 mod quitado_agora;
 mod registrar_sangria;
@@ -66,7 +66,6 @@ pub use contas_do_disponivel::{
     SaldoInicialDefinido, TransferenciaFeita, Transferencias, TransferirEntreContas,
 };
 pub use criar_categoria::{CategoriaCriada, CriarCategoria};
-pub use lancar_titulo_completo::{LancarTituloAPagarCompleto, LancarTituloAReceberCompleto};
 pub use criar_categorias_sugeridas::{CriarCategoriasSugeridas, CATEGORIAS_SUGERIDAS};
 pub use criar_conta_bancaria::{ContaBancariaCriada, CriarContaBancaria};
 pub use criar_recorrencia::{CriarRecorrencia, RecorrenciaCriada};
@@ -82,6 +81,7 @@ pub use fechar_caixa::{CaixaFoiFechado, FecharCaixa};
 pub use importar_contas::{ContasImportadas, ImportarContasEmAberto, PreviaDaImportacaoDeContas};
 pub use lancar_titulo_a_pagar::{LancarTituloAPagar, TituloAPagarLancado};
 pub use lancar_titulo_a_receber::{LancarTituloAReceber, TituloAReceberLancado};
+pub use lancar_titulo_completo::{LancarTituloAPagarCompleto, LancarTituloAReceberCompleto};
 #[cfg(feature = "sqlite")]
 pub use materializar_recorrencia::materializar_recorrencias_pendentes;
 pub use materializar_recorrencia::MaterializarRecorrencias;

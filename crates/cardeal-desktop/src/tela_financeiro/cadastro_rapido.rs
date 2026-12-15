@@ -27,6 +27,7 @@ pub(super) fn dialogo_rapido(
         } => "Novo favorecido (fornecedor, locador, sócio…)",
         DlgRapido::Pessoa { .. } => "Novo cliente",
         DlgRapido::Categoria { .. } => "Nova categoria",
+        DlgRapido::Centro { .. } => "Novo centro de custo",
     };
 
     let fechar = Dialogo::nova(titulo).largura(520.0).mostrar(
@@ -44,6 +45,11 @@ pub(super) fn dialogo_rapido(
                         &estado.clientes
                     };
                     pessoa.mostrar_cadastro(ui, catalogo, *papel, false);
+                }
+                DlgRapido::Centro { nome } => {
+                    ui.add(
+                        Campo::novo("Nome", nome).marcador("Administrativo, Fábrica, Logística…"),
+                    );
                 }
                 DlgRapido::Categoria { nome, especie, .. } => {
                     ui.add(Campo::novo("Nome", nome).marcador("Aluguel"));
@@ -148,6 +154,34 @@ pub(super) fn criar_rapido(
                             format!("{quem} já cadastrado — usando o existente")
                         }),
                     );
+                }
+                Err(e) => notificar(ctx, Notificacao::erro(e.mensagem)),
+            }
+        }
+        DlgRapido::Centro { nome } => {
+            let nome = nome.trim().to_owned();
+            if nome.is_empty() {
+                notificar(
+                    ctx,
+                    Notificacao::aviso("Informe o nome do centro de custo."),
+                );
+                return;
+            }
+            let r = motor
+                .executar(
+                    sessao,
+                    "financeiro.criar_centro_custo.v1",
+                    &mod_financeiro::CriarCentroDeCusto { nome },
+                )
+                .map(|c: mod_financeiro::CentroDeCustoCriado| c.centro);
+            match r {
+                Ok(id) => {
+                    estado.dlg_rapido = None;
+                    estado.carregar_centros(motor, sessao);
+                    if let Dlg::Lancar(f) = &mut estado.dlg {
+                        f.centro = Some(id);
+                    }
+                    notificar(ctx, Notificacao::sucesso("Centro de custo criado"));
                 }
                 Err(e) => notificar(ctx, Notificacao::erro(e.mensagem)),
             }

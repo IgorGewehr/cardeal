@@ -117,12 +117,12 @@ pub use caixa::{
     TipoMovimento, TOLERANCIA_QUEBRA,
 };
 pub use categoria::CategoriaFinanceira;
+pub use categoria_no_plano::{
+    CategoriaNoGrupoCriada, CriarCategoriaNoGrupo, DesativarCategoria, RenomearCategoria,
+};
 pub use centro_custo::{
     CentroDeCustoCriado, CentrosDeCusto, CriarCentroDeCusto, DesativarCentroDeCusto,
     ItemCentroDeCusto,
-};
-pub use categoria_no_plano::{
-    CategoriaNoGrupoCriada, CriarCategoriaNoGrupo, DesativarCategoria, RenomearCategoria,
 };
 #[cfg(feature = "sqlite")]
 pub use comandos::lancar_conta_a_pagar_avulsa;
@@ -130,7 +130,6 @@ pub use comandos::lancar_conta_a_pagar_avulsa;
 pub use comandos::lancar_titulo_comum;
 pub use comandos::AbatimentoFeito;
 pub use comandos::QuitadoAgora;
-pub use comandos::{LancarTituloAPagarCompleto, LancarTituloAReceberCompleto};
 #[cfg(feature = "sqlite")]
 pub use comandos::{
     abater_titulo_da_origem_comum, baixar_pagamento_comum, baixar_recebimento_comum,
@@ -161,6 +160,7 @@ pub use comandos::{CriarCategoriasSugeridas, CATEGORIAS_SUGERIDAS};
 pub use comandos::{DadosContaAvulsa, PagamentoAvulso};
 pub use comandos::{EditarRecorrencia, EncerrarRecorrencia, RecorrenciaEncerrada};
 pub use comandos::{EditarTitulo, ExcluirTitulo, TituloExcluido};
+pub use comandos::{LancarTituloAPagarCompleto, LancarTituloAReceberCompleto};
 pub use conciliacao::{
     chave_da_descricao, CategoriaSugeridaDoExtrato, ConciliarItem, EstadoItem, ExtratoImportado,
     IgnorarItemDoExtrato, ImportarExtrato, ItemDoExtrato, ItensDoExtrato, LancarItemDoExtrato,

@@ -76,6 +76,12 @@ impl<'a, T: PartialEq + Copy> SeletorOpcao<'a, T> {
         }
     }
 
+    /// Marca o campo como obrigatório: o rótulo ganha o asterisco (" *").
+    pub fn obrigatorio(mut self) -> Self {
+        self.rotulo.push_str(" *");
+        self
+    }
+
     /// Acrescenta uma opção.
     pub fn opcao(mut self, valor: T, texto: impl Into<String>) -> Self {
         self.opcoes.push((valor, texto.into()));

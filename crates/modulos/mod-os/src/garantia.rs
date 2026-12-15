@@ -1131,6 +1131,7 @@ impl Comando for ResponderDevolucao {
                                 primeiro_vencimento: ctx.hoje(),
                                 intervalo_dias: 0,
                                 cronograma: None,
+                                centro_custo: None,
                                 observacao: Some(observacao_titulo),
                                 categoria: None,
                                 origem_modulo: ORIGEM_GARANTIA,

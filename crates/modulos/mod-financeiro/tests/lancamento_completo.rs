@@ -119,7 +119,9 @@ fn centro_de_custo_cria_lista_e_recusa_nome_vazio_ou_repetido() {
     let criar = |nome: &str| {
         desp.executar_comando(
             "financeiro.criar_centro_custo.v1",
-            &carga(&CriarCentroDeCusto { nome: nome.to_owned() }),
+            &carga(&CriarCentroDeCusto {
+                nome: nome.to_owned(),
+            }),
             &s,
             &ambiente(empresa),
             arm.escritor(),
@@ -133,8 +135,14 @@ fn centro_de_custo_cria_lista_e_recusa_nome_vazio_ou_repetido() {
         ["Administrativo", "Fábrica"]
     );
     assert!(lista.iter().any(|i| i.id == c.centro));
-    assert_eq!(criar("  ").unwrap_err().codigo, CodigoErro::ENTRADA_INVALIDA);
-    assert_eq!(criar("fábrica").unwrap_err().codigo, CodigoErro::REGRA_VIOLADA);
+    assert_eq!(
+        criar("  ").unwrap_err().codigo,
+        CodigoErro::ENTRADA_INVALIDA
+    );
+    assert_eq!(
+        criar("fábrica").unwrap_err().codigo,
+        CodigoErro::REGRA_VIOLADA
+    );
 }
 
 #[test]
@@ -146,7 +154,9 @@ fn a_pagar_completo_guarda_cronograma_editado_e_centro_de_custo() {
         &desp
             .executar_comando(
                 "financeiro.criar_centro_custo.v1",
-                &carga(&CriarCentroDeCusto { nome: "Logística".to_owned() }),
+                &carga(&CriarCentroDeCusto {
+                    nome: "Logística".to_owned(),
+                }),
                 &s,
                 &ambiente(empresa),
                 arm.escritor(),
@@ -189,9 +199,13 @@ fn a_pagar_completo_guarda_cronograma_editado_e_centro_de_custo() {
     let (n, cc, dias_2a_1a): (i64, Option<Vec<u8>>, i64) = arm
         .leitor()
         .consultar(|c| {
-            let n = c.query_row("SELECT COUNT(*) FROM financeiro_parcela", [], |r| r.get(0)).unwrap();
+            let n = c
+                .query_row("SELECT COUNT(*) FROM financeiro_parcela", [], |r| r.get(0))
+                .unwrap();
             let cc = c
-                .query_row("SELECT centro_custo FROM financeiro_titulo", [], |r| r.get(0))
+                .query_row("SELECT centro_custo FROM financeiro_titulo", [], |r| {
+                    r.get(0)
+                })
                 .unwrap();
             let dif = c
                 .query_row(
@@ -245,7 +259,9 @@ fn a_receber_em_dinheiro_cai_na_conta_escolhida_e_nao_no_caixa_padrao() {
         &desp
             .executar_comando(
                 "financeiro.criar_conta_bancaria.v1",
-                &carga(&CriarContaBancaria { nome: "Caixa da recepção".to_owned() }),
+                &carga(&CriarContaBancaria {
+                    nome: "Caixa da recepção".to_owned(),
+                }),
                 &s,
                 &ambiente(empresa),
                 arm.escritor(),

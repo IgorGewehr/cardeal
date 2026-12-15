@@ -687,6 +687,7 @@ fn lancar_guia_de_st(
             primeiro_vencimento: vencimento,
             intervalo_dias: 0,
             cronograma: None,
+            centro_custo: None,
             observacao: Some(format!(
                 "ICMS-ST antecipado (guia ao estado), estimado pela MVA — nota {}/{}. Confira o \
                  valor e o vencimento do seu estado com o contador",
@@ -780,6 +781,7 @@ pub fn confirmar_entrada_com_parcelas(
                 primeiro_vencimento: nota.data_emissao,
                 intervalo_dias: 0,
                 cronograma,
+                centro_custo: None,
                 observacao: Some(format!("Nota de entrada {}/{}", nota.numero, nota.serie)),
                 categoria: None,
                 origem_modulo: "compras",

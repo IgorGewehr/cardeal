@@ -33,6 +33,9 @@ pub struct EstadoPessoa {
     pub telefone: String,
     /// E-mail, opcional (só aparece quando o diálogo pede, ver [`EstadoPessoa::mostrar`]).
     pub email: String,
+    /// Rotula tudo como "Pessoa/Empresa" em vez de Cliente/Favorecido: o Financeiro lança
+    /// para clientes, fornecedores, funcionários, sócios e bancos sem distinguir na tela.
+    pub generico: bool,
 }
 
 impl EstadoPessoa {
@@ -55,10 +58,11 @@ impl EstadoPessoa {
     }
 
     /// Começa em "sem ninguém" — para o lançamento rápido do financeiro, onde a pessoa é a
-    /// exceção (conta de luz, aluguel, venda avulsa).
-    pub fn sem_pessoa() -> Self {
+    /// exceção (conta de luz, aluguel, venda avulsa) — com os rótulos "Pessoa/Empresa".
+    pub fn sem_pessoa_generica() -> Self {
         Self {
             nenhuma: true,
+            generico: true,
             ..Self::default()
         }
     }
@@ -89,7 +93,9 @@ impl EstadoPessoa {
         com_email: bool,
     ) -> bool {
         // A pagar não é só fornecedor: sócio (pró-labore), locador, concessionária…
-        let nome_papel = if papel == Papel::Fornecedor {
+        let nome_papel = if self.generico {
+            "Pessoa/Empresa"
+        } else if papel == Papel::Fornecedor {
             "Favorecido"
         } else {
             "Cliente"
@@ -100,9 +106,19 @@ impl EstadoPessoa {
             Existente,
             Novo,
         }
-        let sem = format!("Sem {}", nome_papel.to_lowercase());
-        let existente = format!("{nome_papel} existente");
-        let novo = format!("Novo {}", nome_papel.to_lowercase());
+        let (sem, existente, novo) = if self.generico {
+            (
+                "Sem pessoa".to_owned(),
+                "Pessoa existente".to_owned(),
+                "Nova pessoa".to_owned(),
+            )
+        } else {
+            (
+                format!("Sem {}", nome_papel.to_lowercase()),
+                format!("{nome_papel} existente"),
+                format!("Novo {}", nome_papel.to_lowercase()),
+            )
+        };
         let mut itens = Vec::with_capacity(3);
         if opcional {
             itens.push((Modo::Nenhuma, sem.as_str()));
@@ -150,7 +166,9 @@ impl EstadoPessoa {
         papel: Papel,
         com_email: bool,
     ) {
-        let nome_papel = if papel == Papel::Fornecedor {
+        let nome_papel = if self.generico {
+            "pessoa/empresa"
+        } else if papel == Papel::Fornecedor {
             "favorecido"
         } else {
             "cliente"
@@ -234,7 +252,9 @@ impl EstadoPessoa {
     ) -> Result<CriarPessoa, &'static str> {
         let nome = self.nome.trim();
         if nome.is_empty() {
-            return Err(if papel == Papel::Fornecedor {
+            return Err(if self.generico {
+                "Informe o nome da pessoa ou empresa."
+            } else if papel == Papel::Fornecedor {
                 "Informe o nome do favorecido."
             } else {
                 "Informe o nome do cliente."

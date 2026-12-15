@@ -52,7 +52,7 @@ use cardeal_cliente::{Motor, Sessao};
 use cardeal_kernel::{Competencia, Data, Dinheiro, Fuso, Id, Periodo};
 use cardeal_ledger::Contraparte;
 use cardeal_modkit::Icone;
-use cardeal_ui::atoms::{Botao, Divisor, Etiqueta, Rotulo, Tom, ValorDinheiro, ATALHO_NOVO};
+use cardeal_ui::atoms::{Botao, Caixa, Divisor, Etiqueta, Rotulo, Tom, ValorDinheiro, ATALHO_NOVO};
 use cardeal_ui::molecules::{
     dado, Abas, BarraFiltros, Campo, CartaoKpi, EstadoVazio, Mascara, MenuAcoes, SecaoExpansivel,
     SeletorOpcao,
@@ -77,10 +77,10 @@ use mod_financeiro::{
     ContaBancariaCriada, ContasDeResultado, ContasDisponiveis, CriarCategoria, CriarContaBancaria,
     CriarRecorrencia, EspecieTitulo, EstadoParcela, EstornarBaixa, ExtratoDisponivel, ItemBaixa,
     ItemContaDisponivel, ItemContaResultado, ItemMovimentoDisponivel, ItemTituloEmAberto,
-    ItemTotalPorCategoria, LancarTituloAPagar, LancarTituloAReceber, MeioPagamento,
-    ParcelasAPagarNoPeriodo, ParcelasAReceberNoPeriodo, Periodicidade, Recorrencia, Recorrencias,
-    TipoValor, TitulosAPagarEmAberto, TitulosAReceberEmAberto, TotalPagoNoPeriodo,
-    TotalPorCategoriaNoPeriodo, TotalRecebidoNoPeriodo,
+    ItemTotalPorCategoria, MeioPagamento, ParcelasAPagarNoPeriodo, ParcelasAReceberNoPeriodo,
+    Periodicidade, Recorrencia, Recorrencias, TipoValor, TitulosAPagarEmAberto,
+    TitulosAReceberEmAberto, TotalPagoNoPeriodo, TotalPorCategoriaNoPeriodo,
+    TotalRecebidoNoPeriodo,
 };
 use plano_contas::*;
 use recorrencias::*;
@@ -263,6 +263,8 @@ enum DlgRapido {
         nome: String,
         especie: Option<EspecieTitulo>,
     },
+    /// Um centro de custo novo (Administrativo, Fábrica…), direto do lançamento.
+    Centro { nome: String },
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -399,6 +401,47 @@ struct FormLancar {
     aviso_preenchido: Option<String>,
     /// A prazo: o valor digitado é o de cada parcela ("3 × R$ 100,00"), não o total.
     valor_por_parcela: bool,
+    /// O vencimento (a data em que vence ou venceu; na 1ª parcela quando parcelado).
+    vencimento: String,
+    /// O centro de custo; `None` = "Geral".
+    centro: Option<Id>,
+    /// O painel "Recorrência ou parcelamento" está ligado.
+    repetir: bool,
+    /// Qual das duas abas do painel.
+    repetir_como: Repeticao,
+    /// Parcelamento: quantas parcelas (texto).
+    parcelas: String,
+    /// Parcelamento: o vencimento de cada parcela, editável antes de salvar.
+    datas_parcelas: Vec<String>,
+    /// Com que `(parcelas, vencimento)` as datas acima foram geradas — mudou, gera de novo.
+    chave_datas: Option<(u16, String)>,
+    /// Recorrência: de quanto em quanto tempo.
+    rec_periodo: PeriodoRec,
+    /// Recorrência: até quando.
+    rec_termino: Termino,
+    /// Recorrência: quantas ocorrências (quando o término é "Após N ocorrências").
+    rec_ocorrencias: String,
+    /// Recorrência: a data final (quando o término é "Até a data").
+    rec_fim: String,
+    /// Recorrência: a conta do plano (receita/despesa).
+    rec_conta: Option<Id>,
+}
+
+/// As duas abas do painel "Recorrência ou parcelamento".
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum Repeticao {
+    #[default]
+    Parcelamento,
+    Recorrencia,
+}
+
+/// Até quando uma recorrência se repete.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum Termino {
+    #[default]
+    Indeterminado,
+    Ocorrencias,
+    AteData,
 }
 
 impl FormLancar {
@@ -414,15 +457,28 @@ impl Default for FormLancar {
     fn default() -> Self {
         Self {
             a_receber: true,
-            pessoa: crate::pessoa::EstadoPessoa::sem_pessoa(),
+            pessoa: crate::pessoa::EstadoPessoa::sem_pessoa_generica(),
             descricao: String::new(),
             valor: String::new(),
             data: Data::hoje(Fuso::BRASILIA).to_string(),
             categoria: None,
-            pagamento: crate::pagamento::EstadoPagamento::novo(MeioPagamento::Pix),
+            pagamento: crate::pagamento::EstadoPagamento::novo(MeioPagamento::Dinheiro)
+                .com_todas_as_contas(),
             preenchido_para: None,
             aviso_preenchido: None,
             valor_por_parcela: false,
+            vencimento: Data::hoje(Fuso::BRASILIA).to_string(),
+            centro: None,
+            repetir: false,
+            repetir_como: Repeticao::default(),
+            parcelas: "2".to_owned(),
+            datas_parcelas: Vec::new(),
+            chave_datas: None,
+            rec_periodo: PeriodoRec::Mensal,
+            rec_termino: Termino::default(),
+            rec_ocorrencias: "12".to_owned(),
+            rec_fim: String::new(),
+            rec_conta: None,
         }
     }
 }
@@ -505,6 +561,11 @@ pub struct EstadoTelaFinanceiro {
     clientes: Vec<ItemPessoa>,
     fornecedores: Vec<ItemPessoa>,
     categorias: Vec<CategoriaFinanceira>,
+    /// Os centros de custo ativos (seletor do lançamento e cadastro).
+    centros: Vec<mod_financeiro::ItemCentroDeCusto>,
+    /// Todas as pessoas que podem ser parte de um lançamento: clientes, fornecedores,
+    /// funcionários e sócios (sem repetir quem tem mais de um papel).
+    pessoas: Vec<ItemPessoa>,
     analise: Vec<ItemTotalPorCategoria>,
     analise_meses: u8,
     recorrencias: Vec<Recorrencia>,

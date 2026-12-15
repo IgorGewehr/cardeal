@@ -6,9 +6,9 @@
 use cardeal_kernel::Id;
 #[cfg(feature = "sqlite")]
 use cardeal_kernel::{Erro, Resultado};
-use cardeal_modkit::{Comando, Consulta, Risco};
 #[cfg(feature = "sqlite")]
 use cardeal_modkit::Ctx;
+use cardeal_modkit::{Comando, Consulta, Risco};
 #[cfg(feature = "sqlite")]
 use cardeal_storage::UnidadeDeTrabalho;
 #[cfg(feature = "sqlite")]
