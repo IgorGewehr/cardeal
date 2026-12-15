@@ -149,7 +149,7 @@ impl EstadoTelaFinanceiro {
         }
         let mut vistos = std::collections::HashSet::new();
         todas.retain(|p| vistos.insert(p.pessoa));
-        todas.sort_by(|a, b| a.nome.to_lowercase().cmp(&b.nome.to_lowercase()));
+        todas.sort_by_key(|a| a.nome.to_lowercase());
         self.nomes = todas.iter().map(|p| (p.pessoa, p.nome.clone())).collect();
         self.pessoas = todas;
     }

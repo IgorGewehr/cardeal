@@ -1028,6 +1028,24 @@ impl EstadoTelaFinanceiro {
                 self.dlg = Dlg::Lancar(f);
             }
             "financeiro-custos" => self.aba = Aba::Custos,
+            "financeiro-centros" => {
+                self.aba = Aba::Centros;
+                for nome in ["Administrativo", "Comercial", "Fábrica", "Logística"] {
+                    let _: Result<mod_financeiro::CentroDeCustoCriado, _> = motor.executar(
+                        sessao,
+                        "financeiro.criar_centro_custo.v1",
+                        &mod_financeiro::CriarCentroDeCusto {
+                            nome: nome.to_owned(),
+                        },
+                    );
+                }
+                self.carregar_centros(motor, sessao);
+            }
+            "financeiro-recorrencias" => {
+                self.aba = Aba::Recorrencias;
+                self.carregar_recorrencias(motor, sessao);
+            }
+            "financeiro-atrasadas" => self.dlg = Dlg::Atrasadas { receber: false },
             "financeiro-dre" => self.aba = Aba::Resultado,
             "financeiro-cobranca" => self.aba = Aba::Cobranca,
             "financeiro-cheques" => {
