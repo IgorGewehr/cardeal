@@ -60,6 +60,8 @@ pub struct CriarRecorrencia {
     pub categoria: Option<Id>,
     /// Com quantos dias de antecedência a ocorrência vira `Titulo` real.
     pub antecedencia_geracao_dias: u16,
+    /// De quantos em quantos meses a regra mensal se repete (1 = todo mês).
+    pub intervalo_meses: u8,
 }
 
 /// O que o comando devolve.
@@ -98,6 +100,7 @@ impl Comando for CriarRecorrencia {
             antecedencia_geracao_dias: self.antecedencia_geracao_dias,
             ativa: true,
             versao: Versao::INICIAL,
+            intervalo_meses: self.intervalo_meses,
         };
         recorrencia.validar().map_err(|e| Erro::de_dominio(&e))?;
 

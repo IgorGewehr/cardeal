@@ -11,7 +11,7 @@ struct LinhaRecorrencia {
     /// A descrição sem acento e em minúsculas, para ordenar.
     chave: String,
     especie: &'static str,
-    periodo: &'static str,
+    periodo: String,
     /// `None` = valor variável.
     valor: Option<Dinheiro>,
     /// `None` = encerrada (ou sem próxima ocorrência no horizonte).
@@ -43,7 +43,7 @@ fn ordenar_recorrencias(linhas: &mut [LinhaRecorrencia], ordenacao: Ordenacao) {
         let ordem = match coluna {
             0 => a.chave.cmp(&b.chave),
             1 => a.especie.cmp(b.especie),
-            2 => a.periodo.cmp(b.periodo),
+            2 => a.periodo.cmp(&b.periodo),
             3 => match (a.valor, b.valor) {
                 (Some(x), Some(y)) => x.cmp(&y),
                 (Some(_), None) => Ordering::Less,
@@ -86,10 +86,13 @@ fn montar_linhas(estado: &EstadoTelaFinanceiro) -> Vec<LinhaRecorrencia> {
                 "A pagar"
             },
             periodo: match r.periodicidade {
-                Periodicidade::Mensal => "Mensal",
-                Periodicidade::Semanal => "Semanal",
-                Periodicidade::Anual => "Anual",
-                Periodicidade::Personalizada => "Personalizada",
+                Periodicidade::Mensal if r.intervalo_meses > 1 => {
+                    format!("A cada {} meses", r.intervalo_meses)
+                }
+                Periodicidade::Mensal => "Mensal".to_owned(),
+                Periodicidade::Semanal => "Semanal".to_owned(),
+                Periodicidade::Anual => "Anual".to_owned(),
+                Periodicidade::Personalizada => "Personalizada".to_owned(),
             },
             valor: r.valor_fixo,
             proximo: proximo_vencimento(r, hoje),
@@ -144,7 +147,7 @@ fn corpo_recorrencias(
                 ui.add(Rotulo::interface(l.especie));
             });
             row.col(|ui| {
-                ui.add(Rotulo::interface(l.periodo));
+                ui.add(Rotulo::interface(l.periodo.clone()));
             });
             row.col(|ui| match l.valor {
                 Some(v) if l.ativa => {
@@ -725,6 +728,7 @@ pub(super) fn criar_recorrencia(
         centro_custo: None,
         categoria: f.categoria,
         antecedencia_geracao_dias: antecedencia,
+        intervalo_meses: 1,
     };
     match motor
         .executar(sessao, "financeiro.criar_recorrencia.v1", &cmd)
@@ -755,7 +759,7 @@ mod testes_lista {
             descricao: descricao.to_owned(),
             chave: cardeal_kernel::texto::sem_acentos(descricao).to_lowercase(),
             especie: "A pagar",
-            periodo: "Mensal",
+            periodo: "Mensal".to_owned(),
             valor: valor.map(Dinheiro::reais),
             proximo: proximo.map(|d| Data::de_ymd(2027, 1, d.into()).expect("data")),
             ativa,

@@ -475,6 +475,7 @@ O plano em que a pessoa lança é o do modelo de planilha do cliente ("Modelo de
 
 Diferenças deliberadas em relação às planilhas recebidas:
 
+- `F104` (investimentos) soma a venda de bens em vez de subtrair, e `F108` (saldo final) está `#REF!`.
 - `F27` (despesas operacionais) não soma o Marketing e `F11` (impostos) não soma o Simples
   Nacional. O sistema soma os dois.
 - `F3` (faturamento) só puxa Venda de Mercadorias. O sistema soma as quatro receitas.
@@ -1371,6 +1372,8 @@ plano referencial da RFB (o contador ainda informa o código dele conta a conta)
 - O Dashboard tem cinco abas (Visão geral, Próximos vencimentos, Análise temporal, Indicadores,
   Projeções). A Visão geral traz contas e fluxo de caixa no topo e os cartões de semana, mês e
   próximo mês (previsto, realizado e pendente, pelo vencimento das parcelas).
+- Recorrência mensal aceita "a cada N meses" (`intervalo_meses`, migração v22), e Cadastros tem o
+  atalho para a tela de Pessoas.
 - As listas dizem "Pessoa/Empresa" e filtram pelo grupo da pessoa (clientes, fornecedores,
   funcionários, sócios, bancos).
 

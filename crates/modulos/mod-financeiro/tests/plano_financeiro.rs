@@ -77,6 +77,8 @@ impl Cena {
             "financeiro.receber.criar",
             "financeiro.receber.baixar",
             "financeiro.dre.ver",
+            "financeiro.pagar.ver",
+            "financeiro.recorrencia.criar",
         ] {
             papel = papel.com_permissao(p);
         }
@@ -531,4 +533,79 @@ fn parcela_de_emprestimo_a_prazo_e_venda_de_bem_a_prazo_caem_no_grupo_certo() {
         Some((G::Investimentos, Dinheiro::reais(3_000)))
     );
     assert_eq!(d.sem_origem, Dinheiro::ZERO);
+}
+
+/// A recorrência mais comum de um financiamento: a conta vem da categoria (um passivo), a conta
+/// a pagar nasce sozinha e, paga, sai em financiamentos.
+#[test]
+fn recorrencia_de_parcela_de_emprestimo_cai_em_financiamentos() {
+    use mod_financeiro::{Periodicidade, TipoValor};
+    let c = cena();
+    let s = c.sessao();
+    c.garantir(&s);
+    let h = hoje();
+    let categoria = c.categoria(&s, "05.02.06");
+    let vinculos: Vec<(Id, Id)> = c.consulta(
+        &s,
+        "financeiro.categorias_por_conta.v1",
+        &mod_financeiro::CategoriasPorConta,
+    );
+    let conta = vinculos.iter().find(|(_, k)| *k == categoria).unwrap().0;
+    let _: mod_financeiro::RecorrenciaCriada = c.cmd(
+        &s,
+        "financeiro.criar_recorrencia.v1",
+        &mod_financeiro::CriarRecorrencia {
+            descricao: "Empréstimo".to_owned(),
+            especie: EspecieTitulo::Pagar,
+            contraparte: None,
+            tipo_valor: TipoValor::Fixo,
+            valor_fixo: Some(Dinheiro::reais(500)),
+            indice: None,
+            media_ultimos_n: None,
+            periodicidade: Periodicidade::Mensal,
+            dia_referencia: Some(u8::try_from(h.dia()).unwrap()),
+            expressao_cron: None,
+            inicio: h,
+            fim: Some(h),
+            conta_contrapartida: conta,
+            centro_custo: None,
+            categoria: Some(categoria),
+            antecedencia_geracao_dias: 0,
+            intervalo_meses: 1,
+        },
+    );
+    let _: Vec<Id> = c.cmd(
+        &s,
+        "financeiro.materializar_recorrencias.v1",
+        &mod_financeiro::MaterializarRecorrencias,
+    );
+    let parcelas: Vec<mod_financeiro::ItemTituloEmAberto> = c.consulta(
+        &s,
+        "financeiro.parcelas_a_pagar_no_periodo.v1",
+        &mod_financeiro::ParcelasAPagarNoPeriodo {
+            periodo: cardeal_kernel::Periodo::novo(h, h),
+        },
+    );
+    assert_eq!(parcelas.len(), 1);
+    let _: mod_financeiro::PagamentoBaixado = c.cmd(
+        &s,
+        "financeiro.baixar_pagamento.v1",
+        &mod_financeiro::BaixarPagamento {
+            parcela: parcelas[0].parcela,
+            valor: Dinheiro::reais(500),
+            data: h,
+            meio_pagamento: MeioPagamento::Dinheiro,
+            conta_destino: None,
+        },
+    );
+    let d = c.dfc(&s);
+    let mes = h.competencia().mes() as usize - 1;
+    let (grupo, linha) = d
+        .grupos
+        .iter()
+        .flat_map(|g| g.linhas.iter().map(move |l| (g.grupo, l)))
+        .find(|(_, l)| l.codigo == "05.02.06")
+        .unwrap();
+    assert_eq!(grupo, G::Financiamentos);
+    assert_eq!(linha.realizado[mes], Dinheiro::reais(-500));
 }

@@ -1695,6 +1695,10 @@ impl eframe::App for App {
                                 &estado.sessao,
                                 &mut estado.financeiro,
                             );
+                            if std::mem::take(&mut estado.financeiro.pedido_pessoas) {
+                                estado.area = Area::Clientes;
+                                estado.clientes.carregar(motor, &estado.sessao);
+                            }
                             // O aviso do certificado pediu a configuração fiscal.
                             if std::mem::take(&mut estado.financeiro.pedido_config_fiscal) {
                                 estado.area = Area::Configuracoes;

@@ -235,6 +235,11 @@ pub(super) fn dialogo_lancar(
                     .map(|(conta, _)| *conta);
                 if conta_da_categoria.is_some() {
                     f.rec_conta = conta_da_categoria;
+                    f.rec_conta_de = f.categoria;
+                } else if f.rec_conta_de.is_some() {
+                    // A conta era da categoria anterior: a nova não tem, então pergunta.
+                    f.rec_conta = None;
+                    f.rec_conta_de = None;
                 }
                 let contas_plano = conta_da_categoria.is_none().then_some(&contas_plano);
                 if f.repetir {
@@ -406,6 +411,10 @@ fn painel_recorrencia(
             f.rec_periodo = p;
         }
     });
+    if f.rec_periodo == PeriodoRec::Mensal {
+        ui.add_space(Espaco::E8);
+        ui.add(Campo::novo("A cada quantos meses", &mut f.rec_meses).marcador("1"));
+    }
     ui.add_space(Espaco::E8);
     ui.horizontal(|ui| {
         ui.add(Rotulo::campo("Término"));
@@ -524,6 +533,7 @@ enum Plano {
     /// Uma regra que gera as contas sozinha.
     Recorrente {
         periodicidade: Periodicidade,
+        intervalo_meses: u8,
         fim: Option<Data>,
         conta: Id,
     },
@@ -574,7 +584,16 @@ fn planejar(f: &FormLancar, total: Dinheiro, vencimento: Data) -> Result<Plano, 
                 .rec_conta
                 .ok_or("Escolha a conta do plano da recorrência.")?;
             let (periodicidade, passo) = match f.rec_periodo {
-                PeriodoRec::Mensal => (Periodicidade::Mensal, 1),
+                PeriodoRec::Mensal => (
+                    Periodicidade::Mensal,
+                    f.rec_meses
+                        .trim()
+                        .parse::<u8>()
+                        .ok()
+                        .filter(|n| (1..=120).contains(n))
+                        .map(i32::from)
+                        .ok_or("A cada quantos meses: um número de 1 a 120.")?,
+                ),
                 PeriodoRec::Semanal => (Periodicidade::Semanal, 0),
                 PeriodoRec::Anual => (Periodicidade::Anual, 12),
             };
@@ -601,6 +620,11 @@ fn planejar(f: &FormLancar, total: Dinheiro, vencimento: Data) -> Result<Plano, 
                 }
             };
             Ok(Plano::Recorrente {
+                intervalo_meses: if periodicidade == Periodicidade::Mensal {
+                    u8::try_from(passo).unwrap_or(1)
+                } else {
+                    1
+                },
                 periodicidade,
                 fim,
                 conta,
@@ -674,6 +698,7 @@ pub(super) fn lancar(
     let mut quitado_agora = false;
     let r: Result<String, String> = match plano {
         Plano::Recorrente {
+            intervalo_meses,
             periodicidade,
             fim,
             conta,
@@ -718,6 +743,7 @@ pub(super) fn lancar(
                         centro_custo: centro,
                         categoria: Some(categoria),
                         antecedencia_geracao_dias: 10,
+                        intervalo_meses,
                     },
                 )
                 .map(|_: mod_financeiro::RecorrenciaCriada| {

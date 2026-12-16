@@ -703,7 +703,7 @@ impl Consulta for Recorrencias {
                 "SELECT id, empresa, descricao, especie, contraparte_tipo, contraparte_id,
                         tipo_valor, valor_fixo, indice, media_ultimos_n, periodicidade,
                         dia_referencia, expressao_cron, inicio, fim, conta_contrapartida,
-                        centro_custo, categoria, antecedencia_geracao_dias, ativa, versao
+                        centro_custo, categoria, antecedencia_geracao_dias, ativa, versao, intervalo_meses
                  FROM financeiro_recorrencia WHERE empresa = ?1 ORDER BY descricao ASC",
             )
             .map_err(persist)?;

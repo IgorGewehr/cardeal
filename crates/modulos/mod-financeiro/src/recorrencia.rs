@@ -90,6 +90,8 @@ pub struct Recorrencia {
     pub ativa: bool,
     /// Versão para bloqueio otimista.
     pub versao: Versao,
+    /// De quantos em quantos meses a regra mensal se repete: 1 = todo mês, 3 = trimestral.
+    pub intervalo_meses: u8,
 }
 
 impl Recorrencia {
@@ -123,6 +125,9 @@ impl Recorrencia {
                     return Err(Inv("`media_ultimos_n` precisa ser maior que zero"));
                 }
             }
+        }
+        if !(1..=120).contains(&self.intervalo_meses) {
+            return Err(Inv("o intervalo precisa ser de 1 a 120 meses"));
         }
         match self.periodicidade {
             Periodicidade::Mensal => match self.dia_referencia {
@@ -179,7 +184,8 @@ impl Recorrencia {
                 let dia_ref = self
                     .dia_referencia
                     .unwrap_or_else(|| u8::try_from(self.inicio.dia()).unwrap_or(1));
-                let mut comp = inicio.competencia();
+                // Conta a partir do início da regra, para o intervalo não depender da janela.
+                let mut comp = self.inicio.competencia();
                 for _ in 0..MAX_PASSOS {
                     let data = dia_do_mes(comp, dia_ref);
                     if data > fim {
@@ -188,7 +194,9 @@ impl Recorrencia {
                     if data >= inicio && data >= self.inicio {
                         datas.push(data);
                     }
-                    comp = comp.proxima();
+                    for _ in 0..self.intervalo_meses {
+                        comp = comp.proxima();
+                    }
                 }
             }
             Periodicidade::Semanal => {
@@ -347,7 +355,24 @@ mod testes {
             antecedencia_geracao_dias: 5,
             ativa: true,
             versao: Versao::INICIAL,
+            intervalo_meses: 1,
         }
+    }
+
+    #[test]
+    fn mensal_com_intervalo_pula_os_meses_do_meio() {
+        let mut r = base();
+        r.intervalo_meses = 3;
+        let de_marco = Periodo::novo(
+            Data::de_ymd(2026, 3, 1).unwrap(),
+            Data::de_ymd(2026, 12, 31).unwrap(),
+        );
+        assert_eq!(
+            r.ocorrencias(de_marco).unwrap(),
+            [4, 7, 10].map(|m| Data::de_ymd(2026, m, 10).unwrap())
+        );
+        r.intervalo_meses = 0;
+        assert!(r.validar().is_err());
     }
 
     #[test]

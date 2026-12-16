@@ -459,6 +459,13 @@ const MIGRACOES: &[Migracao] = &[
         sql: SQL_PLANO_FINANCEIRO,
         tipo: TipoMigracao::Esquema,
     },
+    Migracao {
+        versao: 22,
+        nome: "financeiro_recorrencia_intervalo",
+        sql: "ALTER TABLE financeiro_recorrencia
+              ADD COLUMN intervalo_meses INTEGER NOT NULL DEFAULT 1;",
+        tipo: TipoMigracao::Esquema,
+    },
 ];
 
 /// v21: o código de cada categoria no plano de contas financeiro (`plano_financeiro/`), que é

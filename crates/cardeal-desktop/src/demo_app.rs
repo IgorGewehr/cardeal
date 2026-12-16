@@ -697,6 +697,7 @@ fn semear_recorrencias(motor: &Motor, s: &Sessao, hoje: Data) {
                 centro_custo: None,
                 categoria: None,
                 antecedencia_geracao_dias: 5,
+                intervalo_meses: 1,
             },
         );
         ultima = r.ok().map(|c| c.recorrencia);

@@ -78,7 +78,8 @@ pub(crate) fn categoria_padrao_da_origem(
          WHERE c.empresa = ?1 AND c.ativa = 1
            AND (c.especie = 'Receber' OR c.especie IS NULL)
            AND r.ativa = 1 AND r.tipo = 'Analitica' AND r.papel_padrao = ?2
-         ORDER BY LENGTH(r.codigo), r.codigo, c.nome LIMIT 1",
+         ORDER BY c.codigo_plano IS NULL, c.codigo_plano, LENGTH(r.codigo), r.codigo, c.nome
+         LIMIT 1",
         params![blob(empresa), papel],
         |r| r.get::<_, Vec<u8>>(0),
     )
@@ -705,8 +706,9 @@ impl<'a, 'b> RepositorioFinanceiro<'a, 'b> {
                    (id, empresa, descricao, especie, contraparte_tipo, contraparte_id,
                     tipo_valor, valor_fixo, indice, media_ultimos_n, periodicidade,
                     dia_referencia, expressao_cron, inicio, fim, conta_contrapartida,
-                    centro_custo, categoria, antecedencia_geracao_dias, ativa, versao)
-                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21)",
+                    centro_custo, categoria, antecedencia_geracao_dias, ativa, versao,
+                    intervalo_meses)
+                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22)",
                 params![
                     blob(r.id),
                     blob(r.empresa),
@@ -729,6 +731,7 @@ impl<'a, 'b> RepositorioFinanceiro<'a, 'b> {
                     i64::from(r.antecedencia_geracao_dias),
                     i64::from(r.ativa),
                     versao_i64(r.versao),
+                    i64::from(r.intervalo_meses),
                 ],
             )
             .map_err(persist)?;
@@ -794,7 +797,7 @@ impl<'a, 'b> RepositorioFinanceiro<'a, 'b> {
                 "SELECT id, empresa, descricao, especie, contraparte_tipo, contraparte_id,
                         tipo_valor, valor_fixo, indice, media_ultimos_n, periodicidade,
                         dia_referencia, expressao_cron, inicio, fim, conta_contrapartida,
-                        centro_custo, categoria, antecedencia_geracao_dias, ativa, versao
+                        centro_custo, categoria, antecedencia_geracao_dias, ativa, versao, intervalo_meses
                  FROM financeiro_recorrencia WHERE id = ?1 AND empresa = ?2",
                 [blob(id), blob(self.uow.empresa())],
                 recorrencia_de_linha,
@@ -815,7 +818,7 @@ impl<'a, 'b> RepositorioFinanceiro<'a, 'b> {
                 "SELECT id, empresa, descricao, especie, contraparte_tipo, contraparte_id,
                         tipo_valor, valor_fixo, indice, media_ultimos_n, periodicidade,
                         dia_referencia, expressao_cron, inicio, fim, conta_contrapartida,
-                        centro_custo, categoria, antecedencia_geracao_dias, ativa, versao
+                        centro_custo, categoria, antecedencia_geracao_dias, ativa, versao, intervalo_meses
                  FROM financeiro_recorrencia WHERE empresa = ?1 AND ativa = 1",
             )
             .map_err(persist)?;
@@ -1139,6 +1142,7 @@ pub(crate) fn recorrencia_de_linha(r: &rusqlite::Row<'_>) -> rusqlite::Result<Re
         antecedencia_geracao_dias: u16::try_from(r.get::<_, i64>(18)?).unwrap_or(0),
         ativa: r.get::<_, i64>(19)? != 0,
         versao: versao_de(r.get::<_, i64>(20)?),
+        intervalo_meses: u8::try_from(r.get::<_, i64>(21)?).unwrap_or(1),
     })
 }
 

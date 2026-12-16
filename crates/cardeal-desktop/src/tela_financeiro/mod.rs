@@ -120,6 +120,8 @@ enum Aba {
     Recorrencias,
     /// Cadastros › Centros de custo.
     Centros,
+    /// Cadastros › Pessoas: atalho para a tela de Pessoas, nunca fica aberta aqui.
+    Pessoas,
     /// Planejamento › Orçamento do ano.
     Orcamento,
 }
@@ -441,6 +443,10 @@ struct FormLancar {
     rec_fim: String,
     /// Recorrência: a conta do plano (receita/despesa).
     rec_conta: Option<Id>,
+    /// Recorrência: a categoria de onde `rec_conta` veio, quando veio de uma.
+    rec_conta_de: Option<Id>,
+    /// Recorrência mensal: de quantos em quantos meses.
+    rec_meses: String,
 }
 
 /// As duas abas do painel "Recorrência ou parcelamento".
@@ -495,6 +501,8 @@ impl Default for FormLancar {
             rec_ocorrencias: "12".to_owned(),
             rec_fim: String::new(),
             rec_conta: None,
+            rec_conta_de: None,
+            rec_meses: "1".to_owned(),
         }
     }
 }
@@ -547,6 +555,8 @@ pub struct EstadoTelaFinanceiro {
     situacao_fiscal: Option<mod_fiscal::SituacaoFiscalDaEmpresa>,
     /// O aviso do certificado pediu para abrir Configurações › Fiscal (o `main` atende).
     pub pedido_config_fiscal: bool,
+    /// Cadastros › Pessoas foi clicado: o `main` troca para a tela de Pessoas.
+    pub pedido_pessoas: bool,
     /// O editor da régua aberto.
     regua_edicao: Option<Vec<regua::EtapaEmEdicao>>,
     plano: plano_contas::EstadoPlano,
@@ -756,6 +766,7 @@ pub fn mostrar(
                 Aba::Contador => contador::painel(ui, motor, sessao, &mut estado.contador),
                 Aba::Recorrencias => painel_recorrencias(ui, motor, sessao, estado),
                 Aba::Centros => centros::painel(ui, motor, sessao, estado),
+                Aba::Pessoas => {}
                 Aba::Orcamento => painel_dre(ui, motor, sessao, estado),
                 _ => lista(ui, motor, sessao, estado),
             }
@@ -937,6 +948,7 @@ fn abas(
             vec![
                 (Aba::Plano, "Plano de contas"),
                 (Aba::Centros, "Centros de custo"),
+                (Aba::Pessoas, "Pessoas"),
                 (Aba::Bancos, "Contas bancárias"),
             ],
         ),
@@ -951,6 +963,10 @@ fn abas(
         Nivel::Subabas => barra.mostrar_subabas(ui),
     };
     if let Some(nova) = nova {
+        if nova == Aba::Pessoas {
+            estado.pedido_pessoas = true;
+            return;
+        }
         estado.aba = nova;
         match nova {
             Aba::Orcamento => estado.visao_resultado = 4,
