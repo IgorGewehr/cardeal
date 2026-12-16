@@ -47,6 +47,7 @@ pub(super) fn painel_bancos(ui: &mut egui::Ui, sessao: &Sessao, estado: &mut Est
         .map(|c| c.saldo)
         .fold(Dinheiro::ZERO, |a, b| a + b);
     let editar = sessao.concede("financeiro.banco.editar");
+    let saldo_de_admin = sessao.concede("financeiro.banco.saldo_inicial");
     let transferir = sessao.concede("financeiro.banco.transferir");
 
     let mut colunas = vec![
@@ -109,8 +110,10 @@ pub(super) fn painel_bancos(ui: &mut egui::Ui, sessao: &Sessao, estado: &mut Est
                         ui.add(ValorDinheiro::novo(c.saldo).por_sinal());
                     });
                     row.col(|ui| {
-                        let acoes: &[&str] = if editar {
+                        let acoes: &[&str] = if editar && saldo_de_admin {
                             &["Extrato", "Editar", "Saldo inicial", "Desativar"]
+                        } else if editar {
+                            &["Extrato", "Editar", "Desativar"]
                         } else {
                             &["Extrato"]
                         };
@@ -120,7 +123,9 @@ pub(super) fn painel_bancos(ui: &mut egui::Ui, sessao: &Sessao, estado: &mut Est
                         {
                             Some(0) => extrato = Some(c.nome.clone()),
                             Some(1) => editar_dados = Some(i),
-                            Some(2) => saldo_inicial = Some((c.conta, c.nome.clone())),
+                            Some(2) if saldo_de_admin => {
+                                saldo_inicial = Some((c.conta, c.nome.clone()))
+                            }
                             Some(3) => desativar = Some((c.conta, c.nome.clone())),
                             _ => {}
                         }
@@ -268,8 +273,10 @@ pub(super) fn dialogo_conta_bancaria(
             ui.add(Campo::novo("Nome", nome).marcador("Nubank — cc 12345-6"));
             ui.add_space(Espaco::E12);
             campos_dados(ui, dados);
-            ui.add_space(Espaco::E8);
-            ui.add(Campo::novo("Saldo hoje (opcional)", saldo).marcador("0,00"));
+            if sessao.concede("financeiro.banco.saldo_inicial") {
+                ui.add_space(Espaco::E8);
+                ui.add(Campo::novo("Saldo hoje (opcional)", saldo).marcador("0,00"));
+            }
         },
         |ui, estado| {
             if ui.add(Botao::primario("Criar")).clicked() {

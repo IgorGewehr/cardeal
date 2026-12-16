@@ -137,6 +137,11 @@ impl EstadoTelaFinanceiro {
         // Funcionários e sócios também são parte de um lançamento (salário, pró-labore).
         let mut todas = self.clientes.clone();
         todas.extend(self.fornecedores.iter().cloned());
+        let ids = |v: &[ItemPessoa]| v.iter().map(|p| p.pessoa).collect();
+        self.grupos_das_pessoas = vec![
+            (Papel::Cliente, ids(&self.clientes)),
+            (Papel::Fornecedor, ids(&self.fornecedores)),
+        ];
         for papel in [Papel::Funcionario, Papel::Socio, Papel::Banco] {
             if let Ok(v) = motor.consultar(
                 sessao,
@@ -144,6 +149,7 @@ impl EstadoTelaFinanceiro {
                 &PessoasPorPapel { papel, busca: None },
             ) {
                 let v: Vec<ItemPessoa> = v;
+                self.grupos_das_pessoas.push((papel, ids(&v)));
                 todas.extend(v);
             }
         }
@@ -548,9 +554,29 @@ impl EstadoTelaFinanceiro {
                 let p = &self.parcelas[i];
                 situacao.combina(p, hoje)
                     && self.filtro_categoria.is_none_or(|c| c.combina(p.categoria))
+                    && self.do_grupo_filtrado(p)
                     && (termo.is_empty() || self.texto_busca(p).contains(&termo))
             })
             .collect()
+    }
+
+    fn do_grupo_filtrado(&self, p: &ItemTituloEmAberto) -> bool {
+        let Some(FiltroGrupo::De(papel)) = self.filtro_grupo else {
+            return true;
+        };
+        let Some(
+            Contraparte::Cliente(id)
+            | Contraparte::Fornecedor(id)
+            | Contraparte::Funcionario(id)
+            | Contraparte::Socio(id)
+            | Contraparte::Outro(id),
+        ) = p.contraparte
+        else {
+            return false;
+        };
+        self.grupos_das_pessoas
+            .iter()
+            .any(|(g, ids)| *g == papel && ids.contains(&id))
     }
 
     /// O que a busca da lista compara: contraparte, descrição, origem ("OS #12 — Maria",

@@ -219,6 +219,7 @@ impl PapelDeFabrica {
                 tudo: true,
                 nega_prefixo: &[
                     "financeiro.conta",
+                    "financeiro.banco.saldo_inicial",
                     "razao.reabrir_periodo",
                     "razao.estornar",
                 ],
@@ -230,7 +231,12 @@ impl PapelDeFabrica {
                 tudo: false,
                 // Aprovar pagamento acima do limite é de quem não lança nem paga: o
                 // Financeiro não aprova as próprias contas.
-                nega_prefixo: &["razao.reabrir_periodo", "financeiro.pagar.autorizar"],
+                // O saldo inicial muda o caixa sem lançamento de origem: só o administrador.
+                nega_prefixo: &[
+                    "razao.reabrir_periodo",
+                    "financeiro.pagar.autorizar",
+                    "financeiro.banco.saldo_inicial",
+                ],
                 modulos: &["financeiro", "razao"],
                 concede_prefixo: &[],
                 concede_sufixo: LEITURA,
@@ -540,6 +546,16 @@ mod testes {
         assert!(p.contains("razao.provar"));
         assert!(!p.contains("razao.estornar"));
         assert!(!p.contains("financeiro.receber.baixar"));
+    }
+
+    #[test]
+    fn saldo_inicial_e_so_do_administrador() {
+        for p in [PapelDeFabrica::Gerente, PapelDeFabrica::Financeiro] {
+            assert!(p
+                .politica()
+                .nega_prefixo
+                .contains(&"financeiro.banco.saldo_inicial"));
+        }
     }
 
     #[test]

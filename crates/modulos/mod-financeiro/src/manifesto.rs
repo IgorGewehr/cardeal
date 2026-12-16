@@ -243,8 +243,14 @@ const PERMISSOES: &[Permissao] = &[
     ),
     perm(
         "financeiro.banco.editar",
-        "Definir o saldo inicial e desativar conta do caixa/banco",
+        "Editar os dados e desativar conta do caixa/banco",
         Risco::Medio,
+        Some("bancos"),
+    ),
+    perm(
+        "financeiro.banco.saldo_inicial",
+        "Definir ou alterar o saldo inicial do caixa e dos bancos",
+        Risco::Alto,
         Some("bancos"),
     ),
     perm(

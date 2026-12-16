@@ -1362,6 +1362,15 @@ roda isso uma vez por sessão para quem pode editar o plano e avisa o que mudou;
 contas › Plano completo tem o botão "Completar com o plano padrão". Pendente: o DE/PARA com o
 plano referencial da RFB (o contador ainda informa o código dele conta a conta).
 
+## Ajustes do cliente (16/12/2026)
+
+- Todo campo de data tem calendário (componente `Campo` com `Mascara::Data`).
+- A baixa (uma ou em lote) pede a conta ou o caixa também em dinheiro, como o lançamento.
+- Saldo inicial é permissão própria, `financeiro.banco.saldo_inicial`: de fábrica, só o
+  Administrador. Gerente e Financeiro continuam editando e desativando contas.
+- As listas dizem "Pessoa/Empresa" e filtram pelo grupo da pessoa (clientes, fornecedores,
+  funcionários, sócios, bancos).
+
 ## Ajustes do cliente (15/12/2026)
 
 - Lançar a pagar/receber: data da operação + vencimento, Pessoa/Empresa, categoria obrigatória, centro de custo (novo cadastro), "já pago" sempre pergunta a conta/caixa, recorrência ou parcelamento (datas de cada parcela editáveis).

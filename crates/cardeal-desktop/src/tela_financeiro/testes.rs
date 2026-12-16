@@ -2374,6 +2374,62 @@ fn aba_plano_mostra_o_plano_financeiro_e_cria_categoria_no_grupo() {
     assert!(!estado.plano.recolhidos.contains(&grupo));
 }
 
+/// O recorte "Funcionários" da lista mostra só as contas de quem está nesse grupo de pessoas.
+#[test]
+fn lista_filtra_pelo_grupo_da_pessoa() {
+    let t = motor_de_teste();
+    let cadastrar = |nome: &str, papel: Papel| -> Id {
+        let mut p = crate::pessoa::EstadoPessoa::cadastro();
+        p.nome = nome.to_owned();
+        let r: PessoaCadastrada = t
+            .motor
+            .executar(
+                &t.sessao,
+                "clientes.criar_pessoa.v1",
+                &p.para_criar(papel, None).expect("cadastro"),
+            )
+            .expect("pessoa");
+        r.pessoa
+    };
+    let funcionario = cadastrar("Ana", Papel::Funcionario);
+    let fornecedor = cadastrar("Distribuidora", Papel::Fornecedor);
+    let hoje = Data::hoje(Fuso::BRASILIA);
+    for pessoa in [Some(funcionario), Some(fornecedor), None] {
+        let _: mod_financeiro::TituloAPagarLancado = t
+            .motor
+            .executar(
+                &t.sessao,
+                "financeiro.lancar_titulo_a_pagar.v1",
+                &mod_financeiro::LancarTituloAPagar {
+                    fornecedor: pessoa,
+                    valor_total: Dinheiro::reais(100),
+                    emissao: hoje,
+                    parcelas: 1,
+                    primeiro_vencimento: hoje,
+                    intervalo_dias: 0,
+                    observacao: None,
+                    categoria: None,
+                    quitado_agora: None,
+                },
+            )
+            .expect("título");
+    }
+    let mut estado = EstadoTelaFinanceiro {
+        aba: Aba::Pagar,
+        ..Default::default()
+    };
+    estado.carregar(&t.motor, &t.sessao);
+    let quantas =
+        |e: &EstadoTelaFinanceiro| e.parcelas_filtradas(FiltroParcelas::Todas, hoje).len();
+    assert_eq!(quantas(&estado), 3);
+    estado.filtro_grupo = Some(FiltroGrupo::De(Papel::Funcionario));
+    assert_eq!(quantas(&estado), 1);
+    estado.filtro_grupo = Some(FiltroGrupo::De(Papel::Socio));
+    assert_eq!(quantas(&estado), 0);
+    estado.filtro_grupo = Some(FiltroGrupo::Todos);
+    assert_eq!(quantas(&estado), 3);
+}
+
 /// A tarifa lançada uma vez com a categoria certa: na próxima linha com a mesma descrição do
 /// banco (outro mês, outro número), a categoria já vem sugerida.
 #[test]

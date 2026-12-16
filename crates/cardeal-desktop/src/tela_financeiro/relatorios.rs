@@ -458,7 +458,7 @@ fn contas_por_faixa(ui: &mut egui::Ui, motor: &Motor, estado: &mut EstadoTelaFin
         })
         .map(|f| f.total)
         .sum();
-    let pessoa = if receber { "Cliente" } else { "Fornecedor" };
+    let pessoa = "Pessoa/Empresa";
     // As linhas da tela e do arquivo, montadas uma vez.
     let mut linhas = Vec::new();
     let mut export = Vec::new();
@@ -579,7 +579,7 @@ fn contas_por_faixa(ui: &mut egui::Ui, motor: &Motor, estado: &mut EstadoTelaFin
         ui,
         "relatorio-faixas",
         vec![
-            ColunaGrade::nova(if receber { "Cliente" } else { "Fornecedor" }).largura(240.0),
+            ColunaGrade::nova("Pessoa/Empresa").largura(240.0),
             ColunaGrade::nova("Descrição"),
             ColunaGrade::nova("Categoria").largura(170.0),
             ColunaGrade::nova("Vencimento").largura(110.0),
@@ -725,7 +725,7 @@ fn baixas_por_dia(
                 "Pela data em que o dinheiro entrou ou saiu; baixa estornada não entra.".to_owned(),
             ),
             colunas: vec![
-                Coluna::texto("Pessoa", 3.0),
+                Coluna::texto("Pessoa/Empresa", 3.0),
                 Coluna::texto("Categoria", 2.0),
                 Coluna::texto("Descrição", 3.0),
                 Coluna::numero("Valor", 1.6),
@@ -738,7 +738,7 @@ fn baixas_por_dia(
         ui,
         "relatorio-por-dia",
         vec![
-            ColunaGrade::nova("Pessoa").largura(260.0),
+            ColunaGrade::nova("Pessoa/Empresa").largura(260.0),
             ColunaGrade::nova("Categoria").largura(200.0),
             ColunaGrade::nova("Descrição"),
             ColunaGrade::nova("Valor").largura(140.0).numero(),
@@ -917,7 +917,7 @@ fn previsto(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut Esta
             ),
             colunas: vec![
                 Coluna::texto("Vencimento", 1.6),
-                Coluna::texto("Pessoa", 2.4),
+                Coluna::texto("Pessoa/Empresa", 2.4),
                 Coluna::texto("Categoria", 1.8),
                 Coluna::texto("Descrição", 2.4),
                 Coluna::numero("Entrada", 1.4),
@@ -933,7 +933,7 @@ fn previsto(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut Esta
         "relatorio-previsto",
         vec![
             ColunaGrade::nova("Vencimento").largura(170.0),
-            ColunaGrade::nova("Pessoa").largura(220.0),
+            ColunaGrade::nova("Pessoa/Empresa").largura(220.0),
             ColunaGrade::nova("Categoria").largura(170.0),
             ColunaGrade::nova("Descrição"),
             ColunaGrade::nova("Entrada").largura(130.0).numero(),

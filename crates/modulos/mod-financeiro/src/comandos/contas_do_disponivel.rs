@@ -125,7 +125,7 @@ pub struct SaldoInicialDefinido {
 
 impl Comando for DefinirSaldoInicial {
     type Saida = SaldoInicialDefinido;
-    const PERMISSAO: &'static str = "financeiro.banco.editar";
+    const PERMISSAO: &'static str = "financeiro.banco.saldo_inicial";
     const RISCO: Risco = Risco::Medio;
     const AUDITA: bool = true;
 

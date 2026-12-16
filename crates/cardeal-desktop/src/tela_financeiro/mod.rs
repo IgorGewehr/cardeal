@@ -524,6 +524,10 @@ pub struct EstadoTelaFinanceiro {
     filtro_situacao: Option<FiltroParcelas>,
     /// Filtro de categoria da lista; `None` = todas.
     filtro_categoria: Option<FiltroCategoria>,
+    /// Recorte da lista de parcelas pelo grupo da pessoa (clientes, funcionários, sócios…).
+    filtro_grupo: Option<FiltroGrupo>,
+    /// Quem está em cada grupo de pessoas, para o recorte acima.
+    grupos_das_pessoas: Vec<(Papel, std::collections::HashSet<Id>)>,
     /// Aba Custos: receitas em vez de custos, quantos meses, e a projeção carregada.
     custos_receitas: bool,
     custos_meses: u8,
@@ -956,6 +960,22 @@ fn abas(
     }
 }
 
+/// Recorte da lista de parcelas pelo grupo de quem paga ou recebe.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FiltroGrupo {
+    Todos,
+    De(Papel),
+}
+
+/// Os grupos de pessoas que o Financeiro lista, com o nome no filtro.
+const GRUPOS_DE_PESSOAS: [(Papel, &str); 5] = [
+    (Papel::Cliente, "Clientes"),
+    (Papel::Fornecedor, "Fornecedores"),
+    (Papel::Funcionario, "Funcionários"),
+    (Papel::Socio, "Sócios"),
+    (Papel::Banco, "Bancos"),
+];
+
 /// Recorte de categoria da lista de parcelas.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum FiltroCategoria {
@@ -1204,7 +1224,8 @@ impl Dlg {
             parcela: p.parcela,
             valor: p.saldo().formatar(),
             data: Data::hoje(Fuso::BRASILIA).to_string(),
-            pagamento: crate::pagamento::EstadoPagamento::novo(MeioPagamento::Pix),
+            pagamento: crate::pagamento::EstadoPagamento::novo(MeioPagamento::Pix)
+                .com_todas_as_contas(),
             baixas: Vec::new(),
             baixas_carregadas: false,
             motivo_estorno: String::new(),

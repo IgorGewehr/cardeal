@@ -141,15 +141,11 @@ pub(super) fn criar_rapido(
                         }
                         _ => {}
                     }
-                    let quem = if papel == Papel::Fornecedor {
-                        "Favorecido"
-                    } else {
-                        "Cliente"
-                    };
+                    let quem = "Pessoa/Empresa";
                     notificar(
                         ctx,
                         Notificacao::sucesso(if criada {
-                            format!("{quem} cadastrado")
+                            format!("{quem} cadastrada")
                         } else {
                             format!("{quem} já cadastrado — usando o existente")
                         }),

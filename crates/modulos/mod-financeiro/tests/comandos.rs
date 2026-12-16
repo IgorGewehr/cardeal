@@ -2682,6 +2682,7 @@ fn sessao_bancos(empresa: Id) -> Sessao {
             "financeiro.banco.ver",
             "financeiro.banco.criar",
             "financeiro.banco.editar",
+            "financeiro.banco.saldo_inicial",
             "financeiro.banco.transferir",
         ],
     )

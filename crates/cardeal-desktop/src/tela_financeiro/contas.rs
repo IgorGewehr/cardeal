@@ -152,6 +152,19 @@ pub(super) fn lista(
                 .opcoes(opcoes_categoria)
                 .mostrar(ui);
         })
+        .filtro(|ui| {
+            SeletorOpcao::novo("Grupo de pessoas", &mut estado.filtro_grupo)
+                .sem_rotulo()
+                .placeholder("Todas as pessoas")
+                .opcoes(
+                    std::iter::once((FiltroGrupo::Todos, "Todas as pessoas")).chain(
+                        GRUPOS_DE_PESSOAS
+                            .iter()
+                            .map(|(p, nome)| (FiltroGrupo::De(*p), *nome)),
+                    ),
+                )
+                .mostrar(ui);
+        })
         .acao(|ui| {
             // "Receber/Pagar várias" liga o modo de seleção; ligado, a faixa abaixo assume.
             if estado.selecao.is_none() {
@@ -232,7 +245,7 @@ pub(super) fn lista(
     }
     for &l in &logicas {
         colunas.push(match l {
-            0 => ColunaGrade::nova(if a_receber { "Cliente" } else { "Favorecido" }).largura(170.0),
+            0 => ColunaGrade::nova("Pessoa/Empresa").largura(170.0),
             1 => ColunaGrade::nova("Categoria").largura(160.0),
             // A que reparte a sobra: a 1280 as fixas não encolhem (a de ações cortava os links).
             2 => ColunaGrade::nova("Referente a"),
@@ -563,7 +576,8 @@ fn barra_selecao(ui: &mut egui::Ui, estado: &mut EstadoTelaFinanceiro) {
                     {
                         estado.dlg = Dlg::BaixarLote {
                             data: Data::hoje(Fuso::BRASILIA).to_string(),
-                            pagamento: crate::pagamento::EstadoPagamento::novo(MeioPagamento::Pix),
+                            pagamento: crate::pagamento::EstadoPagamento::novo(MeioPagamento::Pix)
+                                .com_todas_as_contas(),
                         };
                     }
                     if ui

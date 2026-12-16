@@ -67,6 +67,7 @@ fn cena() -> Cena {
         "financeiro.banco.criar",
         "financeiro.banco.ver",
         "financeiro.banco.editar",
+        "financeiro.banco.saldo_inicial",
         "financeiro.receber.criar",
         "financeiro.receber.ver",
         "financeiro.cheque.ver",

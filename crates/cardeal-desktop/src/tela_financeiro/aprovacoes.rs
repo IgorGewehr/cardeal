@@ -176,7 +176,7 @@ pub(super) fn painel(
     let com_favorecido = nomes.iter().any(|n| n != "—");
     let mut colunas = Vec::with_capacity(6);
     if com_favorecido {
-        colunas.push(ColunaGrade::nova("Favorecido").largura(180.0));
+        colunas.push(ColunaGrade::nova("Pessoa/Empresa").largura(180.0));
     }
     colunas.extend([
         ColunaGrade::nova("Referente a"),

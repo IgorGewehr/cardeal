@@ -182,7 +182,7 @@ pub(super) fn secao_fila(
     }
     let mut acao: Option<Acao> = None;
     Grade::nova(vec![
-        ColunaGrade::nova("Cliente").largura(220.0),
+        ColunaGrade::nova("Pessoa/Empresa").largura(220.0),
         ColunaGrade::nova("Etapa").largura(170.0),
         ColunaGrade::nova("Valor").largura(120.0).numero(),
         ColunaGrade::nova("Prazo").largura(150.0),
