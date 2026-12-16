@@ -730,3 +730,18 @@ A venda ao consumidor informa o valor aproximado dos tributos (federal, estadual
 - **XML:** `IBSCBS` depois do COFINS no `imposto`; `IBSCBSTot` depois do `ICMSTot`. A contingência
   local (`nfce_offline`) e o `sefaz-api` geram o mesmo trecho; teste com `xmllint` no XSD `PL_010h`.
 - **Trilha:** a linha de cada item ganha "IBS/CBS: … pela regra … (versão …)".
+
+## Reforma tributária: prazos e o que o sistema faz (conferido em 16/12/2026)
+
+Datas dos Atos Conjuntos RFB/CGIBS 4/2026 e 7/2026 (o 12/2026 consolida as regras de emissão).
+
+| Documento | Regime normal, obrigatório desde | Simples, obrigatório desde | O que o sistema faz |
+|---|---|---|---|
+| NF-e | 03/08/2026 | 01/03/2027 | Normal: destaca IBS/CBS (2026 e 2027). Simples: sem o grupo |
+| NFC-e | 03/08/2026 | 01/03/2027 | Igual à NF-e, inclusive em contingência |
+| NFS-e, serviços em geral | 01/10/2026 | 01/01/2027 | Emite, **sem** o grupo `IBSCBS` |
+| NFS-e, subitens 1.03, 1.05, 1.09, 16.01 | 01/03/2027 | 01/03/2027 | Idem |
+| MDF-e | 03/08/2026 | 01/03/2027 | Não emite (o sefaz-api tem rotas, o app não) |
+
+A SEFAZ ainda não rejeita NF-e/NFC-e sem o grupo em produção (UB12-10, NT 2025.002 v1.61); a
+obrigação legal corre pelas datas acima.

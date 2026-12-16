@@ -235,6 +235,11 @@ pub fn conflita(nova: &Regra, existentes: &[Regra]) -> Option<String> {
             r.id != nova.id
                 && nova.substitui.as_deref() != Some(r.id.as_str())
                 && r.estado == EstadoRegra::Aprovada
+                // A alíquota de IBS/CBS que a empresa grava vale por cima da da biblioteca do
+                // mesmo período (a origem decide em `ordem`): não é empate.
+                && !(r.tributo() == Tributo::IbsCbs
+                    && r.fonte == FonteRegra::Biblioteca
+                    && nova.fonte != FonteRegra::Biblioteca)
                 && r.tributo() == nova.tributo()
                 && r.condicoes == nova.condicoes
                 && r.prioridade == nova.prioridade

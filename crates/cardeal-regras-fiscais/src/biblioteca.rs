@@ -12,7 +12,7 @@ use cardeal_kernel::{Id, Percentual};
 use crate::modelo::{Operacao, Regra};
 
 /// A versão da biblioteca (sobe a cada mudança de regra; vai na trilha das notas).
-pub const BIBLIOTECA_VERSAO: u32 = 1;
+pub const BIBLIOTECA_VERSAO: u32 = 2;
 
 /// As chaves estáveis das operações da biblioteca.
 #[allow(missing_docs)]
@@ -496,14 +496,38 @@ pub fn regras_padrao() -> Vec<Regra> {
         }
     }
     regras.push(regra_ibs_cbs_2026());
+    regras.push(regra_ibs_cbs_2027());
     regras
+}
+
+/// A regra de IBS/CBS de 2027 do regime normal: IBS de 0,05% da UF e 0,05% do município (LC
+/// 214/2025, art. 344) e CBS de 10,4% — a referência de 10,5% da Resolução do Senado 61/2026
+/// menos o 0,1 ponto do art. 347. Vale **só em 2027**: a resolução fixa a referência desse ano.
+///
+/// **A validar pelo contador**, como a de 2026: CST e `cClassTrib` são o caso comum.
+#[must_use]
+pub fn regra_ibs_cbs_2027() -> Regra {
+    Regra {
+        id: "bib:ibs_cbs:2027".into(),
+        resultado: Resultado::IbsCbs(crate::IbsCbs {
+            cst: "000".into(),
+            cclass_trib: "000001".into(),
+            aliquota_ibs_uf: Percentual::milesimos(50),
+            aliquota_ibs_mun: Percentual::milesimos(50),
+            aliquota_cbs: Percentual::milesimos(10_400),
+        }),
+        // 1º/jan/2027 até 1º/jan/2028 (exclusive).
+        vigencia: (
+            cardeal_kernel::Data::de_dias(20_819),
+            Some(cardeal_kernel::Data::de_dias(21_184)),
+        ),
+        ..regra_ibs_cbs_2026()
+    }
 }
 
 /// A regra de IBS/CBS de 2026 do regime normal: tributação integral (CST 000 e
 /// `cClassTrib` 000001) com as alíquotas de **teste** da LC 214/2025 (CBS 0,9% e IBS 0,1%, o do município
-/// 0%), para qualquer operação de saída. Vale até 31/dez/2026: de 2027 em diante a biblioteca
-/// não traz alíquota (o Senado ainda não fixou as de referência) e a empresa, com o contador,
-/// grava a regra da vigência nova; sem regra a nota sai sem o grupo e a tela avisa.
+/// 0%), para qualquer operação de saída. Vale até 31/dez/2026; a de 2027 é [`regra_ibs_cbs_2027`].
 ///
 /// **A validar pelo contador** (spec do motor, "cuidados"): o CST e o `cClassTrib` são o caso
 /// comum; produto com redução, isenção ou cesta básica vira regra por NCM ou por grupo.

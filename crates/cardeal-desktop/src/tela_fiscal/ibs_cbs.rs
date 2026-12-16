@@ -1,6 +1,6 @@
 //! Configurações › Fiscal › **IBS e CBS** (reforma tributária, NT 2025.002-RTC): a regra que
-//! vale para a empresa. A biblioteca traz a de 2026 (alíquotas de teste, 0,1% de IBS e 0,9% de
-//! CBS); de 2027 em diante a empresa — com a contabilidade — grava a sua. Só o regime normal
+//! vale para a empresa. A biblioteca traz a de 2026 (teste: 0,1% de IBS e 0,9% de CBS) e a de
+//! 2027 (0,1% de IBS e 10,4% de CBS); a empresa — com a contabilidade — pode gravar a sua. Só o regime normal
 //! destaca o grupo na nota; sem regra vigente a nota sai sem ele, e isto aqui avisa.
 
 use cardeal_cliente::{Motor, Sessao};
@@ -112,8 +112,9 @@ pub fn secao(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, f: &mut FormIbsC
             "IBS e CBS (reforma tributária)",
             "A NF-e e a NFC-e do regime normal passam a destacar o IBS e a CBS item a item. \
              A base é o valor do item sem o ICMS, o PIS e a COFINS — a contabilidade confirma. \
-             A biblioteca traz a regra de 2026 (as alíquotas de teste da lei). De 2027 em \
-             diante as alíquotas de referência dependem do Senado: grave aqui a da sua empresa. \
+             Já vêm prontas as de 2026 (teste) e de 2027 (CBS 10,4% e IBS 0,1%), que trocam \
+             sozinhas em 1º de janeiro. Grave uma regra aqui só se a contabilidade indicar outra, \
+             por exemplo um NCM com alíquota reduzida. \
              O CST tem 3 dígitos e a classificação tributária (cClassTrib), 6. No Simples \
              Nacional a nota ainda sai sem o grupo.",
         ));

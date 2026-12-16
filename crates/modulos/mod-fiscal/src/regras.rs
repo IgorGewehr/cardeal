@@ -123,12 +123,11 @@ impl MotorDaNota {
 
     /// O grupo IBS/CBS do item (Reforma Tributária), pela regra vigente na data da nota, com a
     /// decisão anotada na trilha. `liquido` é o valor do item (bruto − desconto) e `impostos` o
-    /// que a nota já destaca dele: a base é o líquido sem o ICMS, o PIS e a COFINS (na
-    /// transição o IBS e a CBS não incidem sobre eles).
+    /// que a nota já destaca dele: a base é o líquido sem o ICMS, o PIS e a COFINS e, de 2027
+    /// em diante, sem o próprio IBS e a própria CBS, que estão dentro do preço.
     ///
     /// `Ok(None)` — a nota sai **sem** o grupo — quando o emitente é do Simples (o grupo ainda
-    /// não é exigido dele) ou quando não há regra vigente (de 2027 em diante a biblioteca não traz
-    /// alíquota até a empresa configurar). A obrigatoriedade de rejeição ainda não tem data na
+    /// não é exigido dele) ou quando não há regra vigente (a biblioteca traz 2026 e 2027). A obrigatoriedade de rejeição ainda não tem data na
     /// NT 2025.002; ver ADR-0024.
     ///
     /// # Errors
@@ -164,11 +163,14 @@ impl MotorDaNota {
         g.conferir()?;
         let abatido =
             |v: Option<cardeal_kernel::Dinheiro>| v.unwrap_or(cardeal_kernel::Dinheiro::ZERO);
-        let base = (liquido
+        let mut base = (liquido
             - abatido(impostos.icms.valor)
             - abatido(impostos.pis.valor)
             - abatido(impostos.cofins.valor))
         .max(cardeal_kernel::Dinheiro::ZERO);
+        if self.data >= crate::tributacao::inicio_da_cbs() {
+            base = sem_o_proprio_ibs_cbs(base, g);
+        }
         let calculado = cardeal_fiscal::IbsCbsItem::calcular(
             &g.cst,
             &g.cclass_trib,
@@ -196,6 +198,19 @@ impl MotorDaNota {
             MOTIVO_COPIA_DA_ORIGEM,
         ));
     }
+}
+
+/// De 2027 em diante o IBS e a CBS estão dentro do preço (o `vProd` os contém, NT 2025.002) e
+/// ficam fora da própria base (LC 214, art. 12, § 2º, I): `base = valor ÷ (1 + alíquotas)`.
+fn sem_o_proprio_ibs_cbs(valor: cardeal_kernel::Dinheiro, g: &IbsCbs) -> cardeal_kernel::Dinheiro {
+    let cem = i128::from(cardeal_kernel::Percentual::CEM.unidades_internas());
+    let soma = [g.aliquota_ibs_uf, g.aliquota_ibs_mun, g.aliquota_cbs]
+        .iter()
+        .map(|p| i128::from(p.unidades_internas()))
+        .sum::<i128>();
+    let divisor = cem + soma;
+    let centavos = (i128::from(valor.em_centavos()) * cem + divisor / 2) / divisor;
+    cardeal_kernel::Dinheiro::centavos(i64::try_from(centavos).unwrap_or(i64::MAX))
 }
 
 #[cfg(feature = "sqlite")]

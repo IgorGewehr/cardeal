@@ -16,7 +16,6 @@ use cardeal_regras_fiscais::biblioteca::chave;
 use mod_estoque::ProdutoParaNota;
 
 use crate::regras::{MotorDaNota, Trilha, MOTIVO_REGRA};
-use crate::tributacao::tributar;
 
 /// Um item da venda, como o PDV o congelou.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -192,7 +191,7 @@ fn itens_da_nota(
                 continue;
             }
         };
-        match tributar(emitente.crt, &p.fiscal, liquido) {
+        match crate::tributacao::tributar_em(emitente.crt, &p.fiscal, liquido, motor.data) {
             Ok(mut t) => {
                 match motor.ibs_cbs_do_item(
                     operacao,
@@ -923,11 +922,51 @@ mod testes {
     }
 
     #[test]
-    fn a_partir_de_2027_sem_regra_a_nota_sai_sem_o_grupo_e_nao_trava() {
+    fn a_virada_para_2027_troca_pis_cofins_pela_cbs() {
+        let a = Id::novo();
+        let produtos = HashMap::from([(a, produto_normal(a))]);
+        let nota_em = |data: Data| {
+            let mut m = motor();
+            m.data = data;
+            montar_nfce(
+                emitente_normal(),
+                &venda_de(a, 10_000),
+                &produtos,
+                1,
+                7,
+                &m,
+                &mut Trilha::default(),
+            )
+            .unwrap()
+        };
+        // Último dia de 2026: PIS/COFINS do perfil e a CBS de teste.
+        let antes = nota_em(Data::de_ymd(2026, 12, 31).unwrap());
+        let i = &antes.itens[0].impostos;
+        assert_eq!(i.pis.valor, Some(Dinheiro::centavos(65)));
+        assert_eq!(
+            i.ibs_cbs.as_ref().unwrap().aliquota_cbs,
+            cardeal_kernel::Percentual::milesimos(900)
+        );
+        // Primeiro dia de 2027: sem PIS/COFINS, CBS de 10,4% e IBS de 0,05% + 0,05%.
+        let depois = nota_em(Data::de_ymd(2027, 1, 1).unwrap());
+        let i = &depois.itens[0].impostos;
+        for c in [&i.pis, &i.cofins] {
+            assert_eq!((c.cst.as_str(), c.valor), ("08", None));
+        }
+        let g = i.ibs_cbs.as_ref().unwrap();
+        // O preço contém o IBS e a CBS: (100,00 − ICMS 17,00) ÷ 1,105 = 75,11.
+        assert_eq!(g.base, Dinheiro::centavos(7_511));
+        assert_eq!(g.valor_ibs_uf, Dinheiro::centavos(4));
+        assert_eq!(g.valor_ibs_mun, Dinheiro::centavos(4));
+        assert_eq!(g.valor_cbs, Dinheiro::centavos(781));
+    }
+
+    #[test]
+    fn a_partir_de_2028_sem_regra_a_nota_sai_sem_o_grupo_e_nao_trava() {
         let a = Id::novo();
         let produtos = HashMap::from([(a, produto_normal(a))]);
         let mut m = motor();
-        m.data = Data::de_ymd(2027, 1, 4).unwrap();
+        m.data = Data::de_ymd(2028, 1, 3).unwrap();
         let nota = montar_nfce(
             emitente_normal(),
             &venda_de(a, 10_000),
@@ -993,10 +1032,10 @@ mod testes {
         .unwrap();
         let g = nota.itens[0].impostos.ibs_cbs.as_ref().unwrap();
         assert_eq!((g.cst.as_str(), g.cclass_trib.as_str()), ("200", "200003"));
-        // Base 79,35: IBS UF 0,05% = 0,04; município 0,05% = 0,04; CBS 3,48% = 2,76.
+        // Base (100,00 − ICMS 17,00) ÷ 1,0358 = 80,13: IBS 0,04 + 0,04; CBS 3,48% = 2,79.
         assert_eq!(g.valor_ibs_uf, Dinheiro::centavos(4));
         assert_eq!(g.valor_ibs_mun, Dinheiro::centavos(4));
-        assert_eq!(g.valor_cbs, Dinheiro::centavos(276));
+        assert_eq!(g.valor_cbs, Dinheiro::centavos(279));
     }
 
     #[test]

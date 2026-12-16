@@ -114,6 +114,8 @@ fn icms(crt: Crt, perfil: &CamposFiscais, base: Dinheiro) -> Result<(IcmsItem, b
     })
 }
 
+use cardeal_kernel::Data;
+
 /// Calcula ICMS, PIS e COFINS de um item cujo valor líquido é `base`.
 ///
 /// # Errors
@@ -178,6 +180,44 @@ pub fn tributar(
             ibs_cbs: None,
         },
     })
+}
+
+/// O primeiro dia em que o PIS e a COFINS não existem mais e a CBS é cobrada de verdade
+/// (LC 214/2025, arts. 347 e 542).
+pub(crate) fn inicio_da_cbs() -> Data {
+    Data::de_dias(20_819) // 01/01/2027
+}
+
+/// [`tributar`] na data da nota.
+///
+/// # Errors
+/// Os de [`tributar`].
+pub fn tributar_em(
+    crt: Crt,
+    perfil: &CamposFiscais,
+    base: Dinheiro,
+    data: Data,
+) -> Result<TributacaoDoItem, String> {
+    let mut t = tributar(crt, perfil, base)?;
+    aplicar_extincao_do_pis_cofins(crt, data, &mut t.impostos);
+    Ok(t)
+}
+
+/// De 2027 em diante a venda do regime normal sai sem PIS e sem COFINS, qualquer que seja o
+/// perfil do produto: CST 08 (operação sem incidência), sem base nem valor. O Simples não muda
+/// aqui (já saía zerado, dentro do DAS).
+fn aplicar_extincao_do_pis_cofins(crt: Crt, data: Data, impostos: &mut ImpostosItem) {
+    if crt.e_simples() || data < inicio_da_cbs() {
+        return;
+    }
+    for c in [&mut impostos.pis, &mut impostos.cofins] {
+        *c = ContribuicaoItem {
+            cst: "08".to_string(),
+            base: None,
+            aliquota: None,
+            valor: None,
+        };
+    }
 }
 
 #[cfg(test)]

@@ -47,3 +47,28 @@ oficial `PL_010h` (cópia em `cardeal-fiscal/tests/dados/nfe_xsd_rtc` e no sefaz
   Simples permanece fora até a SEFAZ confirmar a data de obrigatoriedade.
 - Pendências: tabela de `cClassTrib`, IS (imposto seletivo), `gTribRegular`, crédito presumido,
   compra governamental e o grupo do Simples (`gTribSN`).
+
+## Atualização de 16/12/2026 — a virada para 2027
+
+Lido nas fontes: LC 214/2025 (arts. 12, 344, 347 e 542), Resolução do Senado 61/2026, NT
+2025.002-RTC v1.61, Atos Conjuntos RFB/CGIBS 4, 7 e 12 de 2026.
+
+- A biblioteca ganhou `bib:ibs_cbs:2027`: IBS 0,05% UF + 0,05% município (art. 344) e CBS 10,4%
+  (10,5% da Resolução 61 menos 0,1 p.p. do art. 347). Vale só em 2027; a de 2028 depende de
+  resolução nova.
+- De 01/01/2027 o regime normal emite PIS e COFINS com CST 08, sem valores (art. 542). O grupo
+  continua indo porque o sefaz-api o exige.
+- De 01/01/2027 a base é `(líquido − ICMS) ÷ (1 + alíquotas)`: o IBS e a CBS estão dentro do
+  `vProd` e fora da própria base (art. 12, § 2º, I).
+- A regra de IBS/CBS da empresa não empata com a da biblioteca: vale por cima.
+- A decisão 4 continua: sem regra vigente a nota sai sem o grupo. A rejeição 1115 (UB12-10)
+  segue como "implementação futura para produção" na v1.61.
+
+Em aberto, a acompanhar:
+
+- `vItem` e `vNFTot` (VB01-05, W60-10): produção em 26/04/2027.
+- Simples na NF-e/NFC-e: obrigação em 01/03/2027 (Ato 7); os campos novos (`cAtivSN`,
+  `tpRegimeIBSCBS`) e as regras deles ainda estão saindo.
+- DPS da NFS-e sem o grupo `IBSCBS`.
+- O preço sugerido (ADR-0022) do regime normal ainda conta PIS/COFINS e não conta a CBS.
+- Fornecimento de 2026 faturado em 2027 (art. 408, `indTransicao408`) não é tratado.

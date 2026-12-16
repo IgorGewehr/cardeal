@@ -3233,9 +3233,10 @@ mod regras {
     #[test]
     fn a_regra_de_ibs_cbs_da_empresa_e_gravada_versionada_e_validada() {
         let m = Mundo::novo();
-        // A biblioteca traz a de 2026, e ela vale em 2026-12-08.
+        // A biblioteca traz a de 2026 e a de 2027; em 2026-12-08 vale a de 2026. A empresa grava
+        // a dela para 2027 logo abaixo sem empatar com a da biblioteca.
         let s = situacao_ibs_cbs(&m);
-        assert_eq!(s.regras.len(), 1, "{s:?}");
+        assert_eq!(s.regras.len(), 2, "{s:?}");
         assert_eq!(s.vigente.as_ref().unwrap().regra.id, "bib:ibs_cbs:2026");
         // Formato errado do CST, alíquota fora de 0–100 e NCM com letras: recusados.
         let ano = Data::de_ymd(2027, 1, 1).unwrap();
@@ -3255,7 +3256,7 @@ mod regras {
         assert_eq!((g2.id.as_str(), g2.versao), (g.id.as_str(), 2));
         gravar_ibs_cbs(&m, None, Some("8544"), ibs_cbs("200", "200003", 100), ano).unwrap();
         let s = situacao_ibs_cbs(&m);
-        assert_eq!(s.regras.len(), 3, "{s:?}");
+        assert_eq!(s.regras.len(), 4, "{s:?}");
         // Uma segunda geral na mesma vigência empata com a primeira.
         let e = gravar_ibs_cbs(&m, None, None, ibs_cbs("000", "000001", 100), ano).unwrap_err();
         assert!(e.mensagem.contains("Já existe a regra"), "{}", e.mensagem);
