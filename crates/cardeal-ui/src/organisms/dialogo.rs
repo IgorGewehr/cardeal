@@ -214,7 +214,12 @@ impl Dialogo {
                         } else {
                             None
                         };
-                        desenhar_corpo(ui, altura, altura_corpo_max, |ui| corpo(ui, estado));
+                        // O corpo nunca empurra o rodapé para fora da tela: com cabeçalho de
+                        // duas linhas num notebook a 150%, a fração da tela sozinha cortava os
+                        // botões.
+                        let cabe = tela.height() - ui.min_rect().height() - FORA_DO_CORPO;
+                        let altura_max = altura_corpo_max.min(cabe.max(120.0));
+                        desenhar_corpo(ui, altura, altura_max, |ui| corpo(ui, estado));
 
                         // Rodapé: faixa `superficie_2` de borda a borda, cantos de baixo
                         // acompanhando o raio do modal.
@@ -240,6 +245,10 @@ impl Dialogo {
         fechar
     }
 }
+
+/// O que vai abaixo do cabeçalho além do corpo: o rodapé, as margens do corpo e um respiro até
+/// a borda da tela.
+const FORA_DO_CORPO: f32 = 68.0 + 2.0 * Espaco::E16 + Espaco::E16;
 
 /// O corpo do dialog. `fixo = Some(altura)` (amplo): uma área dessa altura, sem margem nem
 /// rolagem, para o chamador dividir. `None`: margem padrão e rolagem até `altura_max`.

@@ -161,7 +161,8 @@ impl Widget for Campo<'_> {
                 return ui.add(Rotulo::interface(texto).quebravel());
             }
 
-            let resp = ui
+            let com_calendario = self.mascara == Mascara::Data && self.linhas == 1;
+            let mut resp = ui
                 .scope(|ui| {
                     if com_erro {
                         let v = ui.visuals_mut();
@@ -180,12 +181,23 @@ impl Widget for Campo<'_> {
                     } else {
                         egui::TextEdit::singleline(self.valor)
                     };
+                    // Campo de data reserva, à direita, o lugar do ícone do calendário.
+                    let direita = if com_calendario {
+                        super::calendario::LARGURA_ICONE
+                    } else {
+                        MARGEM_CAMPO.x
+                    };
                     let mut edicao = base
                         .password(self.senha)
                         .font(Papel::Interface.font_id())
                         .text_color(cores.texto)
                         .desired_width(f32::INFINITY)
-                        .margin(egui::Margin::symmetric(MARGEM_CAMPO.x, MARGEM_CAMPO.y));
+                        .margin(egui::Margin {
+                            left: MARGEM_CAMPO.x,
+                            right: direita,
+                            top: MARGEM_CAMPO.y,
+                            bottom: MARGEM_CAMPO.y,
+                        });
                     // Campo de data sem exemplo próprio mostra o formato que ele aceita.
                     let marcador = self.marcador.clone().or_else(|| {
                         (self.mascara == Mascara::Data).then(|| "dd/mm/aaaa".to_owned())
@@ -196,10 +208,26 @@ impl Widget for Campo<'_> {
                             .hint_text(egui::RichText::new(m.clone()).color(cores.texto_fraco));
                     }
                     let resp = ui.add(edicao);
-                    moldura_foco_campo(ui, &resp, MARGEM_CAMPO, com_erro.then_some(cores.negativo));
+                    // A resposta é a área do texto, sem a margem: com o ícone, a da direita é
+                    // maior que a simétrica que a moldura supõe.
+                    let mut contorno = resp.clone();
+                    contorno.rect.max.x += direita - MARGEM_CAMPO.x;
+                    moldura_foco_campo(
+                        ui,
+                        &contorno,
+                        MARGEM_CAMPO,
+                        com_erro.then_some(cores.negativo),
+                    );
                     resp
                 })
                 .inner;
+
+            if com_calendario
+                && ui.is_enabled()
+                && super::calendario::calendario_do_campo(ui, &resp, self.valor)
+            {
+                resp.mark_changed();
+            }
 
             if self.mascara != Mascara::Nenhuma && resp.lost_focus() {
                 let f = self.mascara.aplicar(self.valor);

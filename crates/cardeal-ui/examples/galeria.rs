@@ -76,6 +76,7 @@ struct Galeria {
     campo: String,
     campo_erro: String,
     campo_multilinha: String,
+    campo_data: String,
     celulas: [String; 3],
     busca: String,
     lista_busca: String,
@@ -632,6 +633,11 @@ impl eframe::App for Galeria {
                         .erro(Some("CNPJ inválido — 14 dígitos")),
                 );
                 ui.add_space(Espaco::E8);
+                ui.add(
+                    Campo::novo("Data (digite ou escolha no calendário)", &mut self.campo_data)
+                        .mascara(cardeal_ui::molecules::Mascara::Data),
+                );
+                ui.add_space(Espaco::E12);
                 ui.add(
                     Campo::novo("Campo de várias linhas", &mut self.campo_multilinha)
                         .multilinha(3)

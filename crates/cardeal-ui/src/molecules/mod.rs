@@ -5,6 +5,7 @@ mod abas;
 mod acoes_registro;
 mod barra_filtros;
 mod cabecalho_tela;
+mod calendario;
 mod campo;
 mod campo_busca;
 mod campo_selecao;
