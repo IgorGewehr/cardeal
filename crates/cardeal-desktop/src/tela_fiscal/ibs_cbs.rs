@@ -43,6 +43,38 @@ impl FormIbsCbs {
         self.situacao.regime_normal == Some(true) && self.situacao.vigente.is_none()
     }
 
+    /// Uma regra geral gravada pela empresa que vale em 2027 com alíquota diferente da da lei
+    /// (provavelmente chutada antes de o Senado fixar a CBS): o aviso, com os dois números.
+    fn divergencia_em_2027(&self) -> Option<String> {
+        let (inicio, fim) = (
+            Data::de_ymd(2027, 1, 1).ok()?,
+            Data::de_ymd(2028, 1, 1).ok()?,
+        );
+        let oficial = Percentual::milesimos(10_400);
+        self.situacao.regras.iter().find_map(|r| {
+            let regra = &r.regra;
+            let mod_fiscal::motor::Resultado::IbsCbs(g) = &regra.resultado else {
+                return None;
+            };
+            let da_empresa = !regra.id.starts_with("bib:");
+            let vale_em_2027 =
+                regra.vigencia.0 < fim && regra.vigencia.1.is_none_or(|f| f > inicio);
+            (da_empresa
+                && vale_em_2027
+                && regra.condicoes.ncm_prefixo.is_none()
+                && g.aliquota_cbs != oficial)
+                .then(|| {
+                    format!(
+                        "A regra gravada por esta empresa usa CBS de {} e vale por cima da de \
+                         2027 ({}). Confirme com a contabilidade antes de janeiro: alíquota \
+                         errada faz a SEFAZ rejeitar a nota.",
+                        g.aliquota_cbs.formatar_com_simbolo(),
+                        oficial.formatar_com_simbolo()
+                    )
+                })
+        })
+    }
+
     fn erro_em(&self, campo: &str) -> Option<String> {
         self.erro
             .as_ref()
@@ -152,6 +184,12 @@ pub fn secao(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, f: &mut FormIbsC
                     "Grave abaixo a regra desta empresa para voltar a destacar.",
                 ));
             }
+        }
+        if let Some(aviso) = f.divergencia_em_2027() {
+            ui.add_space(Espaco::E12);
+            ui.add(Etiqueta::atencao("Confira a alíquota de 2027").com_ponto());
+            ui.add_space(Espaco::E4);
+            ui.add(Rotulo::apoio(aviso).quebravel());
         }
         if f.situacao.regras.len() > 1 {
             ui.add_space(Espaco::E12);

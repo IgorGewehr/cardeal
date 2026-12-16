@@ -72,3 +72,8 @@ Em aberto, a acompanhar:
 - DPS da NFS-e sem o grupo `IBSCBS`.
 - O preço sugerido (ADR-0022) do regime normal ainda conta PIS/COFINS e não conta a CBS.
 - Fornecimento de 2026 faturado em 2027 (art. 408, `indTransicao408`) não é tratado.
+
+A confirmar com o contador: a base "por dentro" é leitura nossa (o preço cobrado já contém o IBS e
+a CBS). A NT v1.61 não dá fórmula para o `vBC` da NF-e (a UB16-10 foi removida), e o XSD da NFS-e
+(NT 009) descreve a base de 2027 como `vServ − descontos − ISSQN`, sem dividir. Num item de
+R$ 100,00 com ICMS de 17%: por dentro, base 75,11 e CBS 7,81; sem dividir, base 83,00 e CBS 8,63.

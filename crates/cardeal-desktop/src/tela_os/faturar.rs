@@ -22,9 +22,9 @@ pub(super) fn dialogo_faturar(
     let titulo = format!("Faturar OS #{} · {}", os.numero, equipamento_label(&os));
     let com_pecas =
         super::nfce_pecas::tem_peca_cobrada(&detalhe) && sessao.concede("fiscal.emitir");
-    let com_servico = super::nfse::pode_emitir_ao_faturar(motor, sessao, &detalhe);
     if estado.faturar_nfce.is_none() {
         estado.faturar_nfse = false;
+        estado.faturar_oferece_nfse = super::nfse::pode_emitir_ao_faturar(motor, sessao, &detalhe);
         estado.faturar_nfce =
             Some(com_pecas && super::nfce_pecas::emitir_ao_faturar(motor, sessao));
         estado.faturar_debito = false;
@@ -58,7 +58,7 @@ pub(super) fn dialogo_faturar(
                     crate::pagamento::Prazo::Parcelado,
                 );
             }
-            if com_servico {
+            if estado.faturar_oferece_nfse {
                 ui.add_space(Espaco::E12);
                 ui.add(Caixa::nova(
                     &mut estado.faturar_nfse,
@@ -188,6 +188,8 @@ pub(super) fn faturar_os(
                     Ok(m) => msg = format!("{msg} · {m}"),
                     Err(m) => aviso_nfse = Some(m),
                 }
+                // Relê a NFS-e: o detalhe não pode continuar oferecendo "Emitir NFS-e".
+                estado.nfse = Default::default();
             }
             estado.faturar_nfce = None;
             notificar(ctx, Notificacao::sucesso(msg));

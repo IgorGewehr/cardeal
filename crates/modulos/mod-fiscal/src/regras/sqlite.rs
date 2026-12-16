@@ -364,13 +364,15 @@ pub(crate) fn situacao_ibs_cbs(c: &Connection, ctx: &Ctx) -> Resultado<super::Si
         .collect();
     regras.sort_by_key(|r| std::cmp::Reverse(r.regra.vigencia.0));
     let hoje = hoje(ctx);
+    // A mesma precedência da emissão: a da empresa vale por cima da da biblioteca.
     let vigente = regras
         .iter()
-        .find(|r| {
+        .filter(|r| {
             r.regra.condicoes.ncm_prefixo.is_none()
                 && r.regra.estado == EstadoRegra::Aprovada
                 && r.regra.vigente_em(hoje)
         })
+        .max_by_key(|r| (r.regra.fonte != FonteRegra::Biblioteca, r.regra.vigencia.0))
         .cloned();
     let regime_normal = crate::nfce::sqlite::emitente(c, ctx.empresa)?
         .ok()

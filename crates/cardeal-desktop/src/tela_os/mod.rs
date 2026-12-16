@@ -288,6 +288,8 @@ pub struct EstadoTelaOs {
     faturar_debito: bool,
     /// No diálogo de faturar: emitir a NFS-e da mão de obra.
     faturar_nfse: bool,
+    /// No diálogo de faturar: a NFS-e pode ser oferecida (lido uma vez, ao abrir).
+    faturar_oferece_nfse: bool,
 }
 
 impl EstadoTelaOs {
