@@ -32,6 +32,7 @@ mod orcamento;
 mod orcamento_planilha;
 mod pacote_contador;
 mod pessoal;
+mod plano_categorias;
 mod plano_contas;
 mod recorrencias;
 mod regua;
@@ -84,6 +85,7 @@ use mod_financeiro::{
     TitulosAReceberEmAberto, TotalPagoNoPeriodo, TotalPorCategoriaNoPeriodo,
     TotalRecebidoNoPeriodo,
 };
+use plano_categorias::*;
 use plano_contas::*;
 use recorrencias::*;
 use renegociar::*;

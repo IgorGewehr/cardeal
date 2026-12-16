@@ -468,6 +468,9 @@ O plano em que a pessoa lança é o do modelo de planilha do cliente ("Modelo de
   classificar fica "sem grupo" até a pessoa mover (`financeiro.mover_categoria_no_plano.v1`).
 - O DFC gerencial põe o dinheiro de um título **na linha da categoria dele**; sem categoria, no
   lugar da conta contábil (`lugar_da_conta`). Juros de empréstimo são 05.02, não 04.02.
+- Na tela: Cadastros › Plano de contas › **Plano financeiro** (o contábil fica na aba do contador);
+  os seletores de categoria mostram `03.01.01 · Aluguel`, na ordem do plano. A recorrência criada
+  pelo diálogo de lançamento usa a conta contábil da categoria, sem perguntar.
 - `tests/plano_financeiro.rs` lança os valores de exemplo da planilha e confere o DFC.
 
 Diferenças deliberadas em relação às planilhas recebidas:

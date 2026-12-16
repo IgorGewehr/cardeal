@@ -529,6 +529,13 @@ impl EstadoTelaFinanceiro {
                 Err(e) => tracing::warn!("plano padrão não garantido: {}", e.mensagem),
             }
         }
+        // As listas de categoria seguem a ordem do plano de contas (01–06); as sem grupo, no fim.
+        self.plano.carregar(motor, sessao);
+        let plano = &self.plano;
+        self.categorias.sort_by_cached_key(|c| {
+            let codigo = plano.codigo_da_categoria(c.id).to_owned();
+            (codigo.is_empty(), codigo, c.nome.clone())
+        });
     }
 
     /// Índices de `parcelas` cujo nome de contraparte bate com `busca` — filtro client-side,

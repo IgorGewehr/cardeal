@@ -96,8 +96,10 @@ pub(super) fn dialogo_lancar(
             c.especie
                 .is_none_or(|e| (e == EspecieTitulo::Receber) == a_receber)
         })
-        .map(|c| (c.id, c.nome.clone()))
+        .map(|c| (c.id, estado.plano.rotulo_da_categoria(c.id, &c.nome)))
         .collect();
+    // A conta contábil da categoria: a recorrência lança nela, sem perguntar.
+    let contas_das_categorias = estado.plano.vinculos.clone();
     let centros: Vec<(Id, String)> = estado
         .centros
         .iter()
@@ -227,8 +229,16 @@ pub(super) fn dialogo_lancar(
                     return;
                 };
                 ui.add_space(Espaco::E12);
+                let conta_da_categoria = contas_das_categorias
+                    .iter()
+                    .find(|(_, c)| Some(*c) == f.categoria)
+                    .map(|(conta, _)| *conta);
+                if conta_da_categoria.is_some() {
+                    f.rec_conta = conta_da_categoria;
+                }
+                let contas_plano = conta_da_categoria.is_none().then_some(&contas_plano);
                 if f.repetir {
-                    painel_repetir(ui, f, a_receber, &contas_plano);
+                    painel_repetir(ui, f, a_receber, contas_plano);
                 } else {
                     ui.columns(2, |c| {
                         c[0].add(Rotulo::campo("Forma de pagamento"));
@@ -245,7 +255,7 @@ pub(super) fn dialogo_lancar(
                                 "Já pago"
                             }),
                         );
-                        painel_repetir(&mut c[1], f, a_receber, &contas_plano);
+                        painel_repetir(&mut c[1], f, a_receber, contas_plano);
                     });
                 }
             },
@@ -276,7 +286,7 @@ fn painel_repetir(
     ui: &mut egui::Ui,
     f: &mut FormLancar,
     a_receber: bool,
-    contas_plano: &[(Id, String)],
+    contas_plano: Option<&Vec<(Id, String)>>,
 ) {
     ui.add(Caixa::nova(&mut f.repetir, "Recorrência ou parcelamento"));
     if !f.repetir {
@@ -374,7 +384,7 @@ fn painel_recorrencia(
     ui: &mut egui::Ui,
     f: &mut FormLancar,
     a_receber: bool,
-    contas_plano: &[(Id, String)],
+    contas_plano: Option<&Vec<(Id, String)>>,
 ) {
     ui.add(Rotulo::apoio(
         "O sistema cria a conta sozinho a cada período, a partir do vencimento. Baixa imediata \
@@ -423,6 +433,10 @@ fn painel_recorrencia(
             ui.add(Campo::novo("Até", &mut f.rec_fim).mascara(Mascara::Data));
         }
     }
+    // Categoria do plano de contas já diz a conta; só a que não tem conta pergunta.
+    let Some(contas_plano) = contas_plano else {
+        return;
+    };
     ui.add_space(Espaco::E8);
     SeletorOpcao::novo(
         if a_receber {
