@@ -286,6 +286,8 @@ pub struct EstadoTelaOs {
     faturar_nfce: Option<bool>,
     /// No diálogo de faturar, com cartão e NFC-e: foi no débito (senão, crédito).
     faturar_debito: bool,
+    /// No diálogo de faturar: emitir a NFS-e da mão de obra.
+    faturar_nfse: bool,
 }
 
 impl EstadoTelaOs {
@@ -766,6 +768,20 @@ impl EstadoTelaOs {
                 crate::tela_orcamentos::preparar_demo(motor, sessao, &mut self.orc);
             }
             "os-faturar" => {
+                // Com a NFS-e configurada, o diálogo oferece emitir a da mão de obra.
+                let _: Result<mod_fiscal::nfse::ConfiguracaoNfse, _> = motor.executar(
+                    sessao,
+                    "fiscal.configurar_nfse.v1",
+                    &mod_fiscal::nfse::ConfigurarNfse {
+                        codigo_tributacao_nacional: "140101".into(),
+                        item_lc116: "14.01".into(),
+                        codigo_tributacao_municipal: None,
+                        nbs: None,
+                        aliquota: cardeal_kernel::Percentual::pontos(3),
+                        serie: 1,
+                        proximo_numero: None,
+                    },
+                );
                 self.abrir_detalhe(motor, sessao, id);
                 self.dlg = Dlg::faturar();
             }

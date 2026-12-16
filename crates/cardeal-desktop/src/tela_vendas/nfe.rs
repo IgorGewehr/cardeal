@@ -181,8 +181,8 @@ impl FormTransporte {
             if self.transportadoras.is_empty() {
                 ui.add(
                     Rotulo::apoio(
-                        "Nenhuma transportadora cadastrada: cadastre em Clientes, com o papel \
-                         Transportadora (CNPJ, IE e endereço vão na nota).",
+                        "Nenhuma transportadora cadastrada: cadastre em Pessoas, no grupo Transportadoras \
+                         (CNPJ, IE e endereço vão na nota).",
                     )
                     .quebravel(),
                 );
@@ -256,6 +256,35 @@ impl NfeDoPedido {
     }
 }
 
+/// O "Emitir NF-e" do rodapé do pedido faturado, enquanto ele não tem nota.
+pub(super) fn botao_emitir(
+    ui: &mut egui::Ui,
+    motor: &Motor,
+    sessao: &Sessao,
+    nfe: &mut NfeDoPedido,
+    pedido: Id,
+) {
+    if !sessao.concede("fiscal.ver") || !sessao.concede("fiscal.emitir") {
+        return;
+    }
+    if nfe.pedido != Some(pedido) || nfe.doc.is_some() {
+        return;
+    }
+    if ui.add(Botao::primario("Emitir NF-e")).clicked()
+        && nfe.transporte.gravar(ui.ctx(), motor, sessao, pedido)
+    {
+        let r: Result<DocumentoResumo, _> = motor.executar(
+            sessao,
+            "fiscal.emitir_nfe_do_pedido.v1",
+            &EmitirNfeDoPedido { pedido },
+        );
+        match r {
+            Ok(d) => nfe.guardar(ui.ctx(), motor, sessao, d),
+            Err(e) => notificar(ui.ctx(), Notificacao::erro(e.mensagem)),
+        }
+    }
+}
+
 /// A seção da NF-e no pedido faturado.
 pub(super) fn secao(
     ui: &mut egui::Ui,
@@ -274,21 +303,8 @@ pub(super) fn secao(
         if !pode {
             return;
         }
+        // O botão de emitir fica no rodapé do diálogo ([`botao_emitir`]): aqui só o transporte.
         nfe.transporte.mostrar(ui);
-        ui.add_space(Espaco::E12);
-        if ui.add(Botao::primario("Emitir NF-e")).clicked()
-            && nfe.transporte.gravar(ui.ctx(), motor, sessao, pedido)
-        {
-            let r: Result<DocumentoResumo, _> = motor.executar(
-                sessao,
-                "fiscal.emitir_nfe_do_pedido.v1",
-                &EmitirNfeDoPedido { pedido },
-            );
-            match r {
-                Ok(d) => nfe.guardar(ui.ctx(), motor, sessao, d),
-                Err(e) => notificar(ui.ctx(), Notificacao::erro(e.mensagem)),
-            }
-        }
         return;
     };
     // Rejeitada: o transporte ainda se corrige antes de reenviar.
@@ -338,7 +354,7 @@ mod testes {
     use crate::testes_comum::motor_de_teste;
 
     #[test]
-    fn sem_nota_mostra_o_botao_e_desenha() {
+    fn sem_nota_desenha_o_transporte() {
         let t = motor_de_teste();
         let mut nfe = NfeDoPedido::default();
         let ctx = egui::Context::default();

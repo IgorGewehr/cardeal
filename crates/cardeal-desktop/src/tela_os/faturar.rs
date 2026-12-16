@@ -22,7 +22,9 @@ pub(super) fn dialogo_faturar(
     let titulo = format!("Faturar OS #{} · {}", os.numero, equipamento_label(&os));
     let com_pecas =
         super::nfce_pecas::tem_peca_cobrada(&detalhe) && sessao.concede("fiscal.emitir");
+    let com_servico = super::nfse::pode_emitir_ao_faturar(motor, sessao, &detalhe);
     if estado.faturar_nfce.is_none() {
+        estado.faturar_nfse = false;
         estado.faturar_nfce =
             Some(com_pecas && super::nfce_pecas::emitir_ao_faturar(motor, sessao));
         estado.faturar_debito = false;
@@ -56,13 +58,17 @@ pub(super) fn dialogo_faturar(
                     crate::pagamento::Prazo::Parcelado,
                 );
             }
+            if com_servico {
+                ui.add_space(Espaco::E12);
+                ui.add(Caixa::nova(
+                    &mut estado.faturar_nfse,
+                    "Emitir a NFS-e da mão de obra",
+                ));
+            }
             if com_pecas {
                 ui.add_space(Espaco::E12);
                 let mut nfce = estado.faturar_nfce.unwrap_or(false);
-                ui.add(Caixa::nova(
-                    &mut nfce,
-                    "Emitir a NFC-e das peças cobradas (a mão de obra sai na NFS-e)",
-                ));
+                ui.add(Caixa::nova(&mut nfce, "Emitir a NFC-e das peças cobradas"));
                 estado.faturar_nfce = Some(nfce);
                 let cartao = matches!(
                     &estado.dlg,
@@ -176,9 +182,16 @@ pub(super) fn faturar_os(
                 }
                 estado.nfce_pecas.esquecer();
             }
+            let mut aviso_nfse = None;
+            if std::mem::take(&mut estado.faturar_nfse) {
+                match super::nfse::emitir(ctx, motor, sessao, os.id) {
+                    Ok(m) => msg = format!("{msg} · {m}"),
+                    Err(m) => aviso_nfse = Some(m),
+                }
+            }
             estado.faturar_nfce = None;
             notificar(ctx, Notificacao::sucesso(msg));
-            if let Some(m) = aviso {
+            for m in aviso.into_iter().chain(aviso_nfse) {
                 notificar(ctx, Notificacao::aviso(m));
             }
         }

@@ -835,6 +835,12 @@ fn dialogo_ver(
                 acoes(ui, motor, sessao, estado, &p);
             },
             |ui, estado| {
+                if matches!(
+                    p.estado,
+                    EstadoPedido::Faturado | EstadoPedido::EmEntrega | EstadoPedido::Concluido
+                ) {
+                    nfe::botao_emitir(ui, motor, sessao, &mut estado.nfe, p.pedido);
+                }
                 if ui.add(Botao::secundario("Fechar")).clicked() {
                     estado.dlg = Dlg::Fechado;
                 }

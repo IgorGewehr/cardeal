@@ -47,6 +47,52 @@ impl NfseDaOsAberta {
     }
 }
 
+/// O diálogo de faturar oferece a NFS-e? Só com mão de obra cobrada, permissão de emitir e a
+/// NFS-e já configurada.
+pub(super) fn pode_emitir_ao_faturar(
+    motor: &Motor,
+    sessao: &Sessao,
+    detalhe: &mod_os::DetalheOrdem,
+) -> bool {
+    sessao.concede("fiscal.emitir")
+        && detalhe
+            .itens_mao_de_obra
+            .iter()
+            .any(|i| i.valor.e_positivo())
+        && motor
+            .consultar(
+                sessao,
+                "fiscal.configuracao_nfse.v1",
+                &mod_fiscal::nfse::ConfiguracaoDaNfse,
+            )
+            .is_ok_and(|c| c.is_some())
+}
+
+/// Emite a NFS-e de uma OS recém-faturada e põe a fila para rodar. Devolve a frase para a
+/// notificação.
+pub(super) fn emitir(
+    ctx: &egui::Context,
+    motor: &Motor,
+    sessao: &Sessao,
+    ordem: Id,
+) -> Result<String, String> {
+    match motor.executar(
+        sessao,
+        "fiscal.emitir_nfse_da_os.v1",
+        &EmitirNfseDaOs { ordem },
+    ) {
+        Ok(n) if n.estado == EstadoNfse::Rejeitada => Err(format!(
+            "A NFS-e não saiu: {}",
+            n.motivo.unwrap_or_else(|| "veja a OS".into())
+        )),
+        Ok(_) => {
+            fiscal_fundo::disparar(ctx, motor, sessao);
+            Ok("NFS-e na fila".to_owned())
+        }
+        Err(e) => Err(format!("A NFS-e não saiu: {}", e.mensagem)),
+    }
+}
+
 /// Para quem vai o PDF da NFS-e.
 pub(crate) struct Contato {
     /// O nome do cliente.
