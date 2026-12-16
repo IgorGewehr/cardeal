@@ -444,6 +444,41 @@ stateDiagram-v2
 | `TotalPorCategoriaNoPeriodo` ✅ | `financeiro.categoria.ver` | Gráfico de custo/receita por categoria e mês (churn, MRR por projeto) | agregação em memória sobre `financeiro_baixa` join `financeiro_titulo`, filtrando por `data` |
 | `TituloDaOrigem` ✅ (novo, 2026-09-11) | `financeiro.receber.ver` | Detalhe de OS (`os`)/vendas/compras faturada: "qual título isto gerou" | `financeiro_titulo(empresa, origem_modulo, origem_id)` — o par de correlação que `Titulo` já carregava desde a origem; usado por outro módulo pela consulta pública, nunca por SQL direto em `financeiro_titulo` (`docs/contratos-internos.md` §7 regra 2) |
 
+## 6.12 Plano de contas financeiro, 01–06 (2026-12-16)
+
+O plano em que a pessoa lança é o do modelo de planilha do cliente ("Modelo de Plano de Contas" +
+"Modelo DFC"), e ele **já é a estrutura do DFC**:
+
+```text
+01 Receitas operacionais     01.01 Faturamento · 01.02 Deduções · 01.03 Impostos
+                                                    (=) Receita líquida
+02 Custos                                           (=) Margem de contribuição financeira
+03 Despesas operacionais     03.01 … 03.06          (=) Resultado financeiro operacional
+04 Financeiro                04.01 Receita · 04.02 Despesas
+05 Atividades de financiamentos   05.01 Créditos · 05.02 Débitos
+06 Atividade de investimentos                       (=) Resultado financeiro líquido
+```
+
+- O código fica em `financeiro_categoria.codigo_plano` (migração v21). O Razão **não** foi
+  renumerado: cada categoria aponta a conta contábil onde lança (`plano_financeiro/arvore.rs`).
+  Financiamentos, investimentos e devoluções podem apontar conta patrimonial ou redutora.
+- Empresa nova nasce com as 81 contas do modelo. Empresa antiga recebe por
+  `financeiro.garantir_plano_padrao.v1`: as categorias dela ganham o código (nome ou conta
+  contábil), as que faltam são criadas, nada é renomeado nem religado. O que não dá para
+  classificar fica "sem grupo" até a pessoa mover (`financeiro.mover_categoria_no_plano.v1`).
+- O DFC gerencial põe o dinheiro de um título **na linha da categoria dele**; sem categoria, no
+  lugar da conta contábil (`lugar_da_conta`). Juros de empréstimo são 05.02, não 04.02.
+- `tests/plano_financeiro.rs` lança os valores de exemplo da planilha e confere o DFC.
+
+Diferenças deliberadas em relação às planilhas recebidas:
+
+- `F27` (despesas operacionais) não soma o Marketing e `F11` (impostos) não soma o Simples
+  Nacional. O sistema soma os dois.
+- `F3` (faturamento) só puxa Venda de Mercadorias. O sistema soma as quatro receitas.
+- O "IOF" do grupo 05 se chama "IOF sobre Empréstimos", para não haver duas categorias "IOF".
+- O grupo 02 não tem subgrupo na planilha, mas as contas são `02.01.xx`: existe o 02.01 "Custos
+  diretos". `03.04.006` virou `03.04.06`.
+
 ## 6.11 Relatórios do caixa e exportação (2026-11-06)
 
 A "central de relatórios" do controle financeiro que serviu de base (§6.9), em Financeiro ›

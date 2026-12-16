@@ -315,6 +315,7 @@ const GESTAO: &[ContaDeModelo] = &[
     despesa("5.58.07", "Juros de fornecedores"),
     despesa("5.58.08", "Juros de custódias"),
     despesa("5.58.09", "Inadimplência"),
+    despesa("5.58.10", "IOF sobre empréstimos"),
 ];
 
 /// As contas que o modelo acrescenta ao plano base (as comuns primeiro; na gestão financeira, a

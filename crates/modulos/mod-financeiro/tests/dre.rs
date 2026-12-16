@@ -1027,7 +1027,10 @@ fn o_dfc_gerencial_poe_o_dinheiro_na_conta_do_titulo_com_o_orcado_ao_lado() {
     let a = linhas.iter().find(|l| l.conta == aluguel.conta).unwrap();
     assert_eq!(a.realizado[mes], Dinheiro::reais(-300));
     assert_eq!(a.orcado[mes], Dinheiro::reais(-350));
-    assert_eq!(a.agrupadora.as_deref(), Some("Despesas de estrutura"));
+    assert_eq!(
+        a.agrupadora.as_deref(),
+        Some("Outras despesas administrativas")
+    );
     let despesas_op = d
         .grupos
         .iter()
@@ -1380,8 +1383,10 @@ fn o_modelo_de_gestao_financeira_cria_a_arvore_e_as_categorias_ligadas() {
         },
     );
     assert!(r.criadas.len() > 70, "{}", r.criadas.len());
-    assert!(r.categorias_criadas > 60);
-    assert_eq!(r.categorias_vinculadas, r.categorias_criadas);
+    assert_eq!(
+        r.categorias_criadas, 81,
+        "uma categoria por conta do plano financeiro"
+    );
     // De novo: nada a criar (idempotente).
     let de_novo: ModeloAplicado = c.cmd(
         &s,
@@ -1450,9 +1455,9 @@ fn o_modelo_de_gestao_financeira_cria_a_arvore_e_as_categorias_ligadas() {
     );
     assert_eq!(aluguel.realizado[mes], Dinheiro::reais(-1_200));
     // A venda pela categoria "Venda de mercadorias" cai na receita de vendas do plano base.
-    assert!(cats.iter().any(|x| x.nome == "Venda de mercadorias"));
+    assert!(cats.iter().any(|x| x.nome == "Venda de Mercadorias"));
     // O Simples herda o papel da agrupadora: é dedução da receita, não despesa operacional.
     let (g, simples) = linha("Simples Nacional");
-    assert_eq!(g, GrupoGerencial::Deducoes);
+    assert_eq!(g, GrupoGerencial::Impostos);
     assert_eq!(simples.realizado[mes], Dinheiro::reais(-300));
 }

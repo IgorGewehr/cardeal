@@ -6,18 +6,18 @@
 //! D Banco / C Clientes a receber: a contraparte é a conta de passagem, não a receita. Aqui cada
 //! baixa (e o estorno dela) é ligada ao lançamento de competência da parcela — D Clientes a
 //! receber / C Receita de vendas — e o dinheiro vai, na proporção, para as contas do **outro
-//! lado** dele (a receita, a despesa da categoria, o estoque da compra). Do outro lado só contam
-//! as contas de natureza diferente da passagem: na venda a prazo, a baixa de estoque do CMV
-//! (C Estoque, um ativo como Clientes a receber) não é de onde o dinheiro veio.
+//! lado** dele (a receita, a despesa da categoria, o estoque da compra, o empréstimo). Na venda a
+//! prazo, a baixa de estoque do CMV não conta: não é de onde o dinheiro veio.
 //!
 //! O que não se liga a um título (o cartão que a operadora pagou, o cheque compensado, o título
 //! renegociado) fica na própria conta de passagem, com um rótulo que diz o que é. E a venda à
 //! vista que traz o CMV no mesmo lançamento (D Caixa, C Receita, D CMV, C Estoque) tem o par
 //! CMV/estoque anulado: ele não mexe no caixa.
 //!
-//! Os grupos seguem o recorte que o lojista conhece (o mesmo da DRE para as contas do resultado):
-//! receitas operacionais, deduções e impostos, custos e compras, despesas operacionais,
-//! resultado financeiro e as atividades de investimento e de financiamento. Ao lado do
+//! Os grupos e as linhas são os do plano de contas financeiro ([`crate::plano_financeiro`]):
+//! receitas operacionais, deduções, impostos, custos, despesas operacionais, financeiro,
+//! atividades de financiamento e de investimento. O dinheiro de um título com categoria vai para
+//! a linha da categoria; o resto, para o lugar da conta contábil. Ao lado do
 //! realizado vem o **orçado** ([`crate::orcamento`]), no mesmo sinal do caixa, para o orçado ×
 //! realizado e para a "visão DFC do orçamento".
 
@@ -34,37 +34,40 @@ use cardeal_modkit::Ctx;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
-/// Os grupos do DFC gerencial, na ordem de exibição.
+/// Os grupos do DFC gerencial, na ordem de exibição (a do modelo de planilha).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum GrupoGerencial {
-    /// Vendas, serviços e as outras receitas que entraram.
+    /// 01.01 — vendas, serviços e o mais que se faturou e entrou.
     Receitas,
-    /// Devoluções, descontos e os impostos sobre as vendas pagos.
+    /// 01.02 — devoluções e descontos.
     Deducoes,
-    /// Compras de mercadoria e matéria-prima, custo dos serviços.
+    /// 01.03 — os impostos sobre o faturamento pagos.
+    Impostos,
+    /// 02 — compras de mercadoria e insumos, embalagens, fretes.
     Custos,
-    /// Pessoal, ocupação, administrativas, comerciais.
+    /// 03 — estrutura, serviços profissionais, veículos, marketing, pessoal.
     Despesas,
-    /// Juros recebidos e pagos, tarifas financeiras.
+    /// 04 — juros cobrados, rendimentos, tarifas.
     Financeiro,
-    /// Imobilizado, aplicações.
-    Investimentos,
-    /// Empréstimos, aportes e retiradas dos sócios.
+    /// 05 — empréstimos (com os juros deles), aportes e distribuição de lucros.
     Financiamentos,
+    /// 06 — compra e venda de bens, aplicações.
+    Investimentos,
     /// O que não cabe nos outros (conta corrente do grupo, contas patrimoniais sem papel).
     Outros,
 }
 
 impl GrupoGerencial {
     /// Todos, na ordem de exibição.
-    pub const TODOS: [Self; 8] = [
+    pub const TODOS: [Self; 9] = [
         Self::Receitas,
         Self::Deducoes,
+        Self::Impostos,
         Self::Custos,
         Self::Despesas,
         Self::Financeiro,
-        Self::Investimentos,
         Self::Financiamentos,
+        Self::Investimentos,
         Self::Outros,
     ];
 
@@ -73,23 +76,40 @@ impl GrupoGerencial {
     pub const fn rotulo(self) -> &'static str {
         match self {
             Self::Receitas => "Receitas operacionais",
-            Self::Deducoes => "Deduções e impostos sobre as vendas",
-            Self::Custos => "Custos e compras",
+            Self::Deducoes => "Deduções sobre o faturamento",
+            Self::Impostos => "Impostos sobre o faturamento",
+            Self::Custos => "Custos",
             Self::Despesas => "Despesas operacionais",
-            Self::Financeiro => "Resultado financeiro",
-            Self::Investimentos => "Atividades de investimento",
-            Self::Financiamentos => "Atividades de financiamento",
+            Self::Financeiro => "Financeiro",
+            Self::Financiamentos => "Atividades de financiamentos",
+            Self::Investimentos => "Atividade de investimentos",
             Self::Outros => "Outros movimentos",
         }
     }
 
-    /// Se entra na geração de caixa operacional (receitas menos deduções, custos e despesas).
+    /// Se entra na geração de caixa operacional (receitas menos deduções, impostos, custos e
+    /// despesas).
     #[must_use]
     pub const fn operacional(self) -> bool {
         matches!(
             self,
-            Self::Receitas | Self::Deducoes | Self::Custos | Self::Despesas
+            Self::Receitas | Self::Deducoes | Self::Impostos | Self::Custos | Self::Despesas
         )
+    }
+
+    /// O grupo de um código do plano financeiro (`"05.02.06"` → financiamentos).
+    fn do_codigo(codigo: &str) -> Self {
+        match codigo {
+            c if c.starts_with("01.02") => Self::Deducoes,
+            c if c.starts_with("01.03") => Self::Impostos,
+            c if c.starts_with("01") => Self::Receitas,
+            c if c.starts_with("02") => Self::Custos,
+            c if c.starts_with("03") => Self::Despesas,
+            c if c.starts_with("04") => Self::Financeiro,
+            c if c.starts_with("05") => Self::Financiamentos,
+            c if c.starts_with("06") => Self::Investimentos,
+            _ => Self::Outros,
+        }
     }
 }
 
@@ -182,12 +202,12 @@ pub(crate) fn contas_orcaveis_pelo_caixa(contas: &[ContaDoPlano]) -> Vec<ContaOr
 pub struct LinhaGerencial {
     /// A conta.
     pub conta: Id,
-    /// O código da conta.
+    /// O código no plano financeiro (`"03.01.01"`); o da conta contábil, quando a linha não é de
+    /// uma conta do plano financeiro.
     pub codigo: String,
-    /// O rótulo ("Aluguel", "Compras: Mercadorias para revenda", "Recebimentos de cartões").
+    /// O rótulo ("Aluguel", "Pagamento de Parcelas de Empréstimos", "Recebimentos de cartões").
     pub nome: String,
-    /// A agrupadora intermediária da conta do resultado ("Despesas administrativas"), quando o
-    /// plano tem uma entre a raiz e a conta.
+    /// O subgrupo do plano financeiro em que a linha fica ("Despesas com veículos"), se houver.
     pub agrupadora: Option<String>,
     /// O que entrou (positivo) ou saiu (negativo) do caixa em cada mês, de janeiro a dezembro.
     pub realizado: [Dinheiro; 12],
@@ -243,6 +263,19 @@ pub struct DfcGerencial {
     /// Quanto passou por clientes a receber ou fornecedores sem se ligar a um título (em valor
     /// absoluto): o que ficou nas linhas "sem conta de origem".
     pub sem_origem: Dinheiro,
+    /// O realizado por conta do Razão, para o orçamento comparar (as linhas acima são por conta
+    /// do plano financeiro, que junta e separa contas contábeis).
+    #[serde(skip)]
+    pub realizado_por_conta: HashMap<Id, [Dinheiro; 12]>,
+}
+
+/// As categorias do plano financeiro, para o DFC saber em que linha cai cada título.
+#[derive(Debug, Clone, Default)]
+pub struct Categorizacao {
+    /// O código da categoria do título, por lançamento de baixa (e por parcela em aberto).
+    pub por_lancamento: HashMap<Id, String>,
+    /// O nome da categoria de cada código.
+    pub nomes: HashMap<String, String>,
 }
 
 impl DfcGerencial {
@@ -379,44 +412,6 @@ impl<'a> Plano<'a> {
         }
     }
 
-    fn grupo(&self, c: &ContaDoPlano) -> GrupoGerencial {
-        use GrupoGerencial as G;
-        if matches!(c.natureza, Natureza::Receita | Natureza::Despesa) {
-            return crate::dre::grupo_gerencial(&self.linha_de_resultado(c));
-        }
-        let papel = self.papel(&c.codigo).unwrap_or("");
-        let e = |p: PapelConta| papel == p.to_string();
-        match c.grupo_fluxo.as_deref() {
-            Some("Investimento") => return G::Investimentos,
-            Some("Financiamento") => return G::Financiamentos,
-            _ => {}
-        }
-        if c.codigo == "1.4" || c.codigo.starts_with("1.4.") {
-            // O imobilizado do plano padrão (móveis, máquinas) não leva grupo de fluxo.
-            G::Investimentos
-        } else if papel.starts_with("Estoque")
-            || e(PapelConta::Fornecedores)
-            || e(PapelConta::AdiantamentoFornecedor)
-            || e(PapelConta::ImpostosARecuperar)
-        {
-            G::Custos
-        } else if e(PapelConta::ClientesAReceber)
-            || e(PapelConta::CartoesAReceber)
-            || e(PapelConta::ChequesAReceber)
-            || e(PapelConta::AdiantamentoCliente)
-        {
-            G::Receitas
-        } else if e(PapelConta::ImpostosARecolher) {
-            G::Deducoes
-        } else if e(PapelConta::SalariosAPagar) || e(PapelConta::CartoesARepassar) {
-            G::Despesas
-        } else if e(PapelConta::Capital) || e(PapelConta::Retiradas) || e(PapelConta::Emprestimos) {
-            G::Financiamentos
-        } else {
-            G::Outros
-        }
-    }
-
     /// O rótulo da linha: o nome da conta, ou o que a conta de passagem quer dizer no caixa.
     fn rotulo(&self, c: &ContaDoPlano) -> String {
         let papel = self.papel(&c.codigo).unwrap_or("");
@@ -440,21 +435,6 @@ impl<'a> Plano<'a> {
         } else {
             c.nome.clone()
         }
-    }
-
-    /// A agrupadora entre a raiz e a conta do resultado, quando há uma ("5.50 Despesas
-    /// administrativas" de "5.50.01 Aluguel").
-    fn agrupadora(&self, c: &ContaDoPlano) -> Option<String> {
-        if !matches!(c.natureza, Natureza::Receita | Natureza::Despesa) {
-            return None;
-        }
-        let pai = &c.codigo[..c.codigo.rfind('.')?];
-        if !pai.contains('.') {
-            return None;
-        }
-        self.conta(pai)
-            .filter(|p| p.sintetica)
-            .map(|p| p.nome.clone())
     }
 
     /// O sinal do orçado no caixa: a conta se orça "no sentido em que se comporta" (a receita
@@ -529,7 +509,18 @@ fn pela_origem(
         // Fora do título, ou dos dois lados dele.
         return None;
     }
-    let natureza = plano.conta(codigo).map(|c| c.natureza);
+    // Do outro lado não contam as outras contas de passagem nem, num recebimento, a baixa de
+    // estoque do CMV. O resto conta mesmo sendo da mesma natureza: a parcela de um empréstimo é
+    // passivo contra fornecedores, a venda de um bem é ativo contra clientes.
+    let recebendo = matches!(
+        plano.papel(codigo),
+        Some("ClientesAReceber" | "CartoesAReceber" | "ChequesAReceber")
+    );
+    let fora = |c: &str| match plano.papel(c) {
+        Some("ClientesAReceber" | "CartoesAReceber" | "ChequesAReceber" | "Fornecedores") => true,
+        Some(p) => recebendo && p.starts_with("Estoque"),
+        None => false,
+    };
     let outro_lado: Vec<(String, Dinheiro)> = origem
         .iter()
         .filter(|(c, v)| {
@@ -540,7 +531,7 @@ fn pela_origem(
                     v.e_positivo()
                 })
                 && !plano.e_caixa(c)
-                && plano.conta(c).map(|k| k.natureza) != natureza
+                && !fora(c)
         })
         .cloned()
         .collect();
@@ -600,7 +591,16 @@ struct Acumulado {
     orcado: [Dinheiro; 12],
 }
 
-/// Soma os movimentos do ano nas linhas (pelo código; fora do plano, pelo nome com `?`) — no
+/// De onde vem um valor do DFC: a conta contábil, a categoria do título (se houver) e o sentido
+/// (a mesma conta de empréstimo é captação quando entra e parcela paga quando sai).
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct Chave {
+    conta: String,
+    categoria: Option<String>,
+    entrou: bool,
+}
+
+/// Soma os movimentos do ano por [`Chave`] (fora do plano, a conta é o nome com `?`) — no
 /// realizado ou no a vencer — e devolve a variação do caixa de cada mês e o que ficou sem título
 /// de origem.
 fn acumular(
@@ -608,7 +608,8 @@ fn acumular(
     ano: i32,
     movimentos: &[MovimentoDeCaixa],
     origens: &OrigensDasBaixas,
-    linhas: &mut HashMap<String, Acumulado>,
+    categorias: &Categorizacao,
+    linhas: &mut HashMap<Chave, Acumulado>,
     a_vencer: bool,
 ) -> ([Dinheiro; 12], Dinheiro) {
     let mut variacao = [Dinheiro::ZERO; 12];
@@ -622,10 +623,14 @@ fn acumular(
         variacao[mes] += m.caixa;
         let origem = origens.get(&m.lancamento);
         let mut partes: Vec<(String, Dinheiro)> = Vec::new();
+        // As contas que vieram do título de origem: são elas que levam a categoria dele (os
+        // juros da baixa, por exemplo, não).
+        let mut do_titulo: Vec<String> = Vec::new();
         for cp in &m.contrapartidas {
             if let Some(repartida) =
                 origem.and_then(|o| pela_origem(plano, &cp.codigo, cp.valor, o.as_slice()))
             {
+                do_titulo.extend(repartida.iter().map(|(c, _)| c.clone()));
                 partes.extend(repartida);
                 continue;
             }
@@ -643,7 +648,19 @@ fn acumular(
             partes.push((chave, cp.valor));
         }
         anular_custo_da_venda(plano, &mut partes);
-        for (chave, valor) in partes {
+        let categoria = categorias.por_lancamento.get(&m.lancamento);
+        for (conta, valor) in partes {
+            // O sentido do título (ou do movimento) decide, não o da parte: o estorno desfaz na
+            // mesma linha em que a baixa entrou.
+            let entrou = match origem.filter(|_| do_titulo.contains(&conta)) {
+                Some(o) => o.iter().any(|(k, v)| *k == conta && v.e_negativo()),
+                None => valor.e_negativo(),
+            };
+            let chave = Chave {
+                categoria: categoria.filter(|_| do_titulo.contains(&conta)).cloned(),
+                conta,
+                entrou,
+            };
             // O que a contrapartida carrega é, com o sinal trocado, o que entrou no caixa.
             let a = linhas.entry(chave).or_default();
             if a_vencer {
@@ -656,55 +673,126 @@ fn acumular(
     (variacao, sem_origem)
 }
 
-/// As contas com realizado ou orçado, nos grupos, pela ordem do plano, com os totais.
-fn agrupar(plano: &Plano, linhas: HashMap<String, Acumulado>) -> Vec<GrupoDfcGerencial> {
+/// A linha em que uma [`Chave`] aparece: o grupo e a linha ainda zerada.
+fn linha_da_chave(
+    plano: &Plano,
+    categorias: &Categorizacao,
+    chave: &Chave,
+) -> (GrupoGerencial, LinhaGerencial) {
+    use crate::plano_financeiro as pf;
+    let zero = [Dinheiro::ZERO; 12];
+    let conta = plano.conta(&chave.conta);
+    let lugar = chave.categoria.as_deref().or_else(|| {
+        let c = conta?;
+        pf::lugar_da_conta(
+            &c.codigo,
+            plano.papel(&c.codigo),
+            c.grupo_fluxo.as_deref(),
+            chave.entrou,
+        )
+    });
+    let mut linha = LinhaGerencial {
+        conta: conta.map_or(Id::NULO, |c| c.id),
+        codigo: conta.map_or_else(String::new, |c| c.codigo.clone()),
+        nome: conta.map_or_else(
+            || chave.conta.trim_start_matches('?').to_owned(),
+            |c| plano.rotulo(c),
+        ),
+        agrupadora: None,
+        realizado: zero,
+        a_vencer: zero,
+        orcado: zero,
+    };
+    let Some(lugar) = lugar else {
+        return (GrupoGerencial::Outros, linha);
+    };
+    let grupo = GrupoGerencial::do_codigo(lugar);
+    let subgrupo = if pf::grupo_por_codigo(lugar).is_some() {
+        lugar
+    } else {
+        // Uma conta do plano financeiro: a linha é dela, com o nome que a empresa usa.
+        lugar.clone_into(&mut linha.codigo);
+        if let Some(nome) = categorias.nomes.get(lugar).cloned().or_else(|| {
+            pf::CONTAS
+                .iter()
+                .find(|m| m.codigo == lugar)
+                .map(|m| m.nome.to_owned())
+        }) {
+            linha.nome = nome;
+        }
+        pf::grupo_de(lugar)
+    };
+    let com_subtitulo = matches!(
+        grupo,
+        GrupoGerencial::Receitas
+            | GrupoGerencial::Despesas
+            | GrupoGerencial::Financeiro
+            | GrupoGerencial::Financiamentos
+    );
+    if com_subtitulo {
+        linha.agrupadora = pf::grupo_por_codigo(subgrupo)
+            .filter(|g| g.codigo.contains('.'))
+            .map(|g| g.nome.to_owned());
+    }
+    (grupo, linha)
+}
+
+/// As linhas com realizado, a vencer ou orçado, nos grupos, pela ordem do plano financeiro, com
+/// os totais.
+fn agrupar(
+    plano: &Plano,
+    categorias: &Categorizacao,
+    acumulados: HashMap<Chave, Acumulado>,
+) -> Vec<GrupoDfcGerencial> {
+    use crate::plano_financeiro as pf;
+    let mut linhas: HashMap<(GrupoGerencial, String, String), LinhaGerencial> = HashMap::new();
+    for (chave, a) in acumulados {
+        let (grupo, nova) = linha_da_chave(plano, categorias, &chave);
+        let l = linhas
+            .entry((grupo, nova.codigo.clone(), nova.nome.clone()))
+            .or_insert(nova);
+        for i in 0..12 {
+            l.realizado[i] += a.realizado[i];
+            l.a_vencer[i] += a.a_vencer[i];
+            l.orcado[i] += a.orcado[i];
+        }
+    }
     let mut por_grupo: HashMap<GrupoGerencial, Vec<LinhaGerencial>> = HashMap::new();
-    for (chave, a) in linhas {
-        if a.realizado
+    for ((grupo, _, _), l) in linhas {
+        if l.realizado
             .iter()
-            .chain(&a.a_vencer)
-            .chain(&a.orcado)
+            .chain(&l.a_vencer)
+            .chain(&l.orcado)
             .all(|v| v.e_zero())
         {
             continue;
         }
-        let (grupo, linha) = match plano.conta(&chave) {
-            Some(c) => (
-                plano.grupo(c),
-                LinhaGerencial {
-                    conta: c.id,
-                    codigo: c.codigo.clone(),
-                    nome: plano.rotulo(c),
-                    agrupadora: plano.agrupadora(c),
-                    realizado: a.realizado,
-                    a_vencer: a.a_vencer,
-                    orcado: a.orcado,
-                },
-            ),
-            None => (
-                GrupoGerencial::Outros,
-                LinhaGerencial {
-                    conta: Id::NULO,
-                    codigo: String::new(),
-                    nome: chave.trim_start_matches('?').to_owned(),
-                    agrupadora: None,
-                    realizado: a.realizado,
-                    a_vencer: a.a_vencer,
-                    orcado: a.orcado,
-                },
-            ),
-        };
-        por_grupo.entry(grupo).or_default().push(linha);
+        por_grupo.entry(grupo).or_default().push(l);
     }
+    // As contas do plano financeiro primeiro, pelo código; depois as que só têm a conta contábil,
+    // ainda dentro do subgrupo delas.
+    let ordem = |l: &LinhaGerencial| {
+        let do_plano = l.codigo.starts_with('0');
+        let subgrupo = if do_plano {
+            pf::grupo_de(&l.codigo).to_owned()
+        } else {
+            l.agrupadora
+                .as_deref()
+                .and_then(|n| pf::GRUPOS.iter().find(|g| g.nome == n))
+                .map_or_else(|| "99".to_owned(), |g| g.codigo.to_owned())
+        };
+        (
+            subgrupo,
+            !do_plano,
+            chave_de_codigo(&l.codigo),
+            l.nome.clone(),
+        )
+    };
     GrupoGerencial::TODOS
         .iter()
         .filter_map(|g| {
             let mut ls = por_grupo.remove(g)?;
-            ls.sort_by(|a, b| {
-                chave_de_codigo(&a.codigo)
-                    .cmp(&chave_de_codigo(&b.codigo))
-                    .then_with(|| a.nome.cmp(&b.nome))
-            });
+            ls.sort_by_cached_key(ordem);
             let mut realizado = [Dinheiro::ZERO; 12];
             let mut a_vencer = [Dinheiro::ZERO; 12];
             let mut orcado = [Dinheiro::ZERO; 12];
@@ -729,7 +817,7 @@ fn agrupar(plano: &Plano, linhas: HashMap<String, Acumulado>) -> Vec<GrupoDfcGer
 /// Monta o DFC gerencial do ano a partir do caixa de 1º de janeiro, dos movimentos de caixa do
 /// ano, das parcelas em aberto (como movimentos na data em que se espera o dinheiro, ligadas ao
 /// título pelas mesmas origens), das origens das baixas, do plano e do orçado de cada conta (no
-/// sentido em que se orça).
+/// sentido em que se orça). Sem categorias: cada linha vai pelo lugar da conta contábil.
 #[must_use]
 pub fn montar(
     ano: i32,
@@ -740,21 +828,81 @@ pub fn montar(
     contas: &[ContaDoPlano],
     orcado: &[(Id, [Dinheiro; 12])],
 ) -> DfcGerencial {
+    montar_categorizado(
+        ano,
+        abertura,
+        movimentos,
+        a_vencer,
+        origens,
+        &Categorizacao::default(),
+        contas,
+        orcado,
+    )
+}
+
+/// Como [`montar`], com os títulos caindo na linha da categoria deles.
+#[must_use]
+#[allow(clippy::too_many_arguments)]
+pub fn montar_categorizado(
+    ano: i32,
+    abertura: Dinheiro,
+    movimentos: &[MovimentoDeCaixa],
+    a_vencer: &[MovimentoDeCaixa],
+    origens: &OrigensDasBaixas,
+    categorias: &Categorizacao,
+    contas: &[ContaDoPlano],
+    orcado: &[(Id, [Dinheiro; 12])],
+) -> DfcGerencial {
     let plano = Plano::novo(contas);
-    let mut linhas: HashMap<String, Acumulado> = HashMap::new();
-    let (variacao, sem_origem) = acumular(&plano, ano, movimentos, origens, &mut linhas, false);
-    let _ = acumular(&plano, ano, a_vencer, origens, &mut linhas, true);
+    let mut linhas: HashMap<Chave, Acumulado> = HashMap::new();
+    let (variacao, sem_origem) = acumular(
+        &plano,
+        ano,
+        movimentos,
+        origens,
+        categorias,
+        &mut linhas,
+        false,
+    );
+    let _ = acumular(
+        &plano,
+        ano,
+        a_vencer,
+        origens,
+        categorias,
+        &mut linhas,
+        true,
+    );
+    let mut realizado_por_conta: HashMap<Id, [Dinheiro; 12]> = HashMap::new();
+    for (chave, a) in &linhas {
+        if let Some(c) = plano.conta(&chave.conta) {
+            let t = realizado_por_conta
+                .entry(c.id)
+                .or_insert([Dinheiro::ZERO; 12]);
+            for (x, y) in t.iter_mut().zip(a.realizado) {
+                *x += y;
+            }
+        }
+    }
     for (conta, meses) in orcado {
         let Some(c) = plano.por_id.get(conta) else {
             continue;
         };
         let sinal = plano.sinal_do_orcado(c);
-        let a = linhas.entry(c.codigo.clone()).or_default();
-        for (o, v) in a.orcado.iter_mut().zip(meses) {
-            *o += if sinal > 0 { *v } else { -*v };
+        for (i, v) in meses.iter().enumerate() {
+            if v.e_zero() {
+                continue;
+            }
+            let valor = if sinal > 0 { *v } else { -*v };
+            let chave = Chave {
+                conta: c.codigo.clone(),
+                categoria: None,
+                entrou: valor.e_positivo(),
+            };
+            linhas.entry(chave).or_default().orcado[i] += valor;
         }
     }
-    let grupos = agrupar(&plano, linhas);
+    let grupos = agrupar(&plano, categorias, linhas);
     let mut saldo_inicial = [Dinheiro::ZERO; 12];
     let mut saldo_final = [Dinheiro::ZERO; 12];
     let mut saldo = abertura;
@@ -770,6 +918,7 @@ pub fn montar(
         variacao,
         saldo_final,
         sem_origem,
+        realizado_por_conta,
     }
 }
 
@@ -808,6 +957,7 @@ impl DfcGerencialDoAno {
             })?;
         let contas = sqlite::plano(conexao, empresa)?;
         let mut origens = sqlite::origens(conexao, empresa, periodo)?;
+        let categorias = sqlite::categorizacao(conexao, empresa)?;
         let a_vencer = sqlite::a_vencer(
             conexao,
             empresa,
@@ -816,12 +966,13 @@ impl DfcGerencialDoAno {
             &contas,
             &mut origens,
         )?;
-        Ok(montar(
+        Ok(montar_categorizado(
             self.ano,
             abertura,
             &movimentos,
             &a_vencer,
             &origens,
+            &categorias,
             &contas,
             orcado,
         ))
@@ -851,12 +1002,7 @@ pub(crate) fn caixa_por_conta(
     ano: i32,
 ) -> Resultado<HashMap<Id, [Dinheiro; 12]>> {
     let d = DfcGerencialDoAno { ano }.apurar(conexao, empresa, &[])?;
-    Ok(d.grupos
-        .into_iter()
-        .flat_map(|g| g.linhas)
-        .filter(|l| l.conta != Id::NULO)
-        .map(|l| (l.conta, l.realizado))
-        .collect())
+    Ok(d.realizado_por_conta)
 }
 
 /// O mês do ano (1 a 12) de uma competência; `None` noutro ano.
@@ -871,7 +1017,59 @@ pub(crate) mod sqlite {
     use cardeal_ledger::{ContrapartidaDeCaixa, MovimentoDeCaixa, Natureza};
     use rusqlite::{params, Connection};
 
-    use super::{ContaDoPlano, OrigensDasBaixas};
+    use super::{Categorizacao, ContaDoPlano, OrigensDasBaixas};
+
+    /// O código do plano financeiro da categoria de cada baixa (e estorno) e de cada parcela, e o
+    /// nome da categoria de cada código.
+    pub(super) fn categorizacao(c: &Connection, empresa: Id) -> Resultado<Categorizacao> {
+        let mut saida = Categorizacao::default();
+        let mut stmt = c
+            .prepare(
+                "WITH parcela(id, codigo) AS (
+                     SELECT p.id, k.codigo_plano
+                     FROM financeiro_parcela p
+                     JOIN financeiro_titulo t ON t.id = p.titulo
+                     JOIN financeiro_categoria k ON k.id = t.categoria
+                     WHERE t.empresa = ?1 AND k.codigo_plano IS NOT NULL
+                 )
+                 SELECT b.lancamento, p.codigo
+                 FROM financeiro_baixa b JOIN parcela p ON p.id = b.parcela
+                 UNION ALL
+                 SELECT rl.id, p.codigo
+                 FROM razao_lancamento rl
+                 JOIN financeiro_baixa b ON b.lancamento = rl.estorna
+                 JOIN parcela p ON p.id = b.parcela
+                 UNION ALL
+                 SELECT p.id, p.codigo FROM parcela p",
+            )
+            .map_err(falha)?;
+        let linhas = stmt
+            .query_map([empresa.em_bytes().as_slice()], |r| {
+                Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, String>(1)?))
+            })
+            .map_err(falha)?;
+        for l in linhas {
+            let (id, codigo) = l.map_err(falha)?;
+            saida.por_lancamento.insert(id_de(&id), codigo);
+        }
+        // A ativa por último: se uma desativada teve o mesmo código, vale o nome de hoje.
+        let mut stmt = c
+            .prepare(
+                "SELECT codigo_plano, nome FROM financeiro_categoria
+                 WHERE empresa = ?1 AND codigo_plano IS NOT NULL ORDER BY ativa",
+            )
+            .map_err(falha)?;
+        let linhas = stmt
+            .query_map([empresa.em_bytes().as_slice()], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+            })
+            .map_err(falha)?;
+        for l in linhas {
+            let (codigo, nome) = l.map_err(falha)?;
+            saida.nomes.insert(codigo, nome);
+        }
+        Ok(saida)
+    }
 
     #[allow(clippy::needless_pass_by_value)]
     fn falha(e: rusqlite::Error) -> Erro {
@@ -1111,7 +1309,7 @@ mod testes {
         use Natureza::{Ativo, Despesa, Passivo, PatrimonioLiquido, Receita};
         let mut emprestimos = conta("2.1.04", "Empréstimos", Passivo, Some("Emprestimos"));
         emprestimos.grupo_fluxo = Some("Financiamento".into());
-        let mut administrativas = conta("5.50", "Despesas administrativas", Despesa, None);
+        let mut administrativas = conta("5.52", "Despesas administrativas", Despesa, None);
         administrativas.sintetica = true;
         vec![
             conta("1.1.01", "Caixa", Ativo, Some("Caixa")),
@@ -1175,7 +1373,7 @@ mod testes {
                 Some("ImpostosSobreVenda"),
             ),
             administrativas,
-            conta("5.50.01", "Aluguel", Despesa, None),
+            conta("5.52.01", "Aluguel", Despesa, None),
         ]
     }
 
@@ -1239,7 +1437,7 @@ mod testes {
         // Compra de mercadoria a prazo: 900 de estoque e 100 de imposto a recuperar.
         let compra = origem(&[("1.3.01", 900), ("1.2.05", 100), ("2.1.01", -1_000)]);
         // Aluguel lançado com a categoria ligada à conta.
-        let aluguel = origem(&[("5.50.01", 300), ("2.1.01", -300)]);
+        let aluguel = origem(&[("5.52.01", 300), ("2.1.01", -300)]);
 
         let recebe = mov(3, 1_030, vec![cp("1.2.01", -1_000), cp("4.6", -30)]);
         let paga_metade = mov(3, -500, vec![cp("2.1.01", 500)]);
@@ -1260,19 +1458,22 @@ mod testes {
         );
         // A venda: os 1.000 recebidos são receita de vendas (o desconto já ficou fora: o outro
         // lado da parcela é a receita bruta, na proporção); o estoque do CMV não entra.
-        assert_eq!(linha(&d, "4.1").realizado[2], Dinheiro::reais(1_000));
+        assert_eq!(linha(&d, "01.01.01").realizado[2], Dinheiro::reais(1_000));
         assert_eq!(linha(&d, "4.6").realizado[2], Dinheiro::reais(30));
-        // A compra paga pela metade: metade do estoque, metade do imposto a recuperar.
-        assert_eq!(linha(&d, "1.3.01").realizado[2], Dinheiro::reais(-450));
         assert_eq!(
-            linha(&d, "1.3.01").nome,
-            "Compras: Mercadorias para revenda"
+            linha(&d, "4.6").agrupadora.as_deref(),
+            Some("Receita financeira")
+        );
+        // A compra paga pela metade: metade do estoque, metade do imposto a recuperar.
+        assert_eq!(linha(&d, "02.01.01").realizado[2], Dinheiro::reais(-450));
+        assert_eq!(
+            linha(&d, "02.01.01").nome,
+            "Compra de Mercadorias e Insumos"
         );
         assert_eq!(linha(&d, "1.2.05").realizado[2], Dinheiro::reais(-50));
         // O aluguel, na agrupadora dele.
-        let a = linha(&d, "5.50.01");
+        let a = linha(&d, "03.01.01");
         assert_eq!(a.realizado[3], Dinheiro::reais(-300));
-        assert_eq!(a.agrupadora.as_deref(), Some("Despesas administrativas"));
         // Nada ficou em clientes ou fornecedores.
         assert!(d
             .grupos
@@ -1392,8 +1593,8 @@ mod testes {
             &contas,
             &[],
         );
-        assert_eq!(linha(&d, "4.1").realizado[6], Dinheiro::reais(100));
-        assert_eq!(linha(&d, "1.3.01").realizado[6], Dinheiro::reais(-400));
+        assert_eq!(linha(&d, "01.01.01").realizado[6], Dinheiro::reais(100));
+        assert_eq!(linha(&d, "02.01.01").realizado[6], Dinheiro::reais(-400));
         assert!(d
             .grupos
             .iter()
@@ -1425,7 +1626,7 @@ mod testes {
             &OrigensDasBaixas::new(),
             &contas,
             &[
-                (id("5.50.01"), aluguel),
+                (id("5.52.01"), aluguel),
                 (id("4.1"), vendas),
                 (id("4.4"), descontos),
                 (id("3.3"), retiradas),
@@ -1439,16 +1640,16 @@ mod testes {
         assert_eq!(fin.realizado[1], Dinheiro::reais(17_000));
         // O orçado entra no sentido do caixa: a venda entra, o desconto e o aluguel saem, a
         // retirada sai.
-        assert_eq!(linha(&d, "4.1").orcado[1], Dinheiro::reais(10_000));
+        assert_eq!(linha(&d, "01.01.01").orcado[1], Dinheiro::reais(10_000));
         assert_eq!(linha(&d, "4.4").orcado[1], Dinheiro::reais(-200));
-        assert_eq!(linha(&d, "5.50.01").orcado[1], Dinheiro::reais(-300));
-        assert_eq!(linha(&d, "3.3").orcado[1], Dinheiro::reais(-2_000));
+        assert_eq!(linha(&d, "03.01.01").orcado[1], Dinheiro::reais(-300));
+        assert_eq!(linha(&d, "05.02.08").orcado[1], Dinheiro::reais(-2_000));
         assert_eq!(
             grupo(&d, GrupoGerencial::Deducoes).orcado[1],
             Dinheiro::reais(-200)
         );
         // A conta orçada sem movimento aparece, zerada no realizado.
-        assert_eq!(linha(&d, "4.1").realizado[1], Dinheiro::ZERO);
+        assert_eq!(linha(&d, "01.01.01").realizado[1], Dinheiro::ZERO);
         assert_eq!(d.variacao_orcada()[1], Dinheiro::reais(7_500));
         assert_eq!(d.geracao_operacional_orcada()[1], Dinheiro::reais(9_500));
         assert!(d.tem_orcamento());
@@ -1467,7 +1668,7 @@ mod testes {
         let contas = plano();
         // Uma venda a prazo em aberto (vence em dezembro) e o aluguel a pagar.
         let venda = origem(&[("1.2.01", 1_000), ("4.1", -1_000)]);
-        let aluguel = origem(&[("5.50.01", 300), ("2.1.01", -300)]);
+        let aluguel = origem(&[("5.52.01", 300), ("2.1.01", -300)]);
         let receber = mov(12, 1_000, vec![cp("1.2.01", -1_000)]);
         let pagar = mov(12, -300, vec![cp("2.1.01", 300)]);
         let mut origens = OrigensDasBaixas::new();
@@ -1482,9 +1683,9 @@ mod testes {
             &contas,
             &[],
         );
-        assert_eq!(linha(&d, "4.1").a_vencer[11], Dinheiro::reais(1_000));
-        assert_eq!(linha(&d, "5.50.01").a_vencer[11], Dinheiro::reais(-300));
-        assert!(linha(&d, "4.1").realizado.iter().all(|v| v.e_zero()));
+        assert_eq!(linha(&d, "01.01.01").a_vencer[11], Dinheiro::reais(1_000));
+        assert_eq!(linha(&d, "03.01.01").a_vencer[11], Dinheiro::reais(-300));
+        assert!(linha(&d, "01.01.01").realizado.iter().all(|v| v.e_zero()));
         assert!(d.variacao.iter().all(|v| v.e_zero()));
         assert_eq!(d.variacao_a_vencer()[11], Dinheiro::reais(700));
         assert!(d.tem_a_vencer());

@@ -453,7 +453,19 @@ const MIGRACOES: &[Migracao] = &[
         sql: SQL_CENTRO_DE_CUSTO,
         tipo: TipoMigracao::Esquema,
     },
+    Migracao {
+        versao: 21,
+        nome: "financeiro_plano_financeiro",
+        sql: SQL_PLANO_FINANCEIRO,
+        tipo: TipoMigracao::Esquema,
+    },
 ];
+
+/// v21: o código de cada categoria no plano de contas financeiro (`plano_financeiro/`), que é
+/// também a linha dela no DFC. Preenchido por `garantir_padrao_do_plano`, não aqui.
+const SQL_PLANO_FINANCEIRO: &str = "
+ALTER TABLE financeiro_categoria ADD COLUMN codigo_plano TEXT;
+";
 
 /// v20: o cadastro de centros de custo (`centro_custo.rs`) — "Administrativo", "Fábrica",
 /// "Logística". O título e a recorrência já guardavam `centro_custo`; faltava de onde escolher.

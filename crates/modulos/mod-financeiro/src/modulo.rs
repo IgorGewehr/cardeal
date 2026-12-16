@@ -45,6 +45,13 @@ impl Modulo for ModuloFinanceiro {
     fn registrar(&self, registro: &mut Registro) -> Resultado<()> {
         registro
             .comando::<crate::GarantirPlanoPadrao>("financeiro.garantir_plano_padrao.v1")
+            .consulta::<crate::plano_financeiro::PlanoFinanceiro>("financeiro.plano_financeiro.v1")
+            .comando::<crate::plano_financeiro::CriarCategoriaNoPlano>(
+                "financeiro.criar_categoria_no_plano.v1",
+            )
+            .comando::<crate::plano_financeiro::MoverCategoriaNoPlano>(
+                "financeiro.mover_categoria_no_plano.v1",
+            )
             .comando::<LancarTituloAReceber>("financeiro.lancar_titulo_a_receber.v1")
             .comando::<LancarTituloAPagar>("financeiro.lancar_titulo_a_pagar.v1")
             .comando::<crate::LancarTituloAPagarCompleto>(

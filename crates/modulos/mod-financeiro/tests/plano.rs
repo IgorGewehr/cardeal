@@ -477,7 +477,7 @@ fn renomear_categoria_da_conta_base_nao_mexe_na_conta() {
         c.consulta(&s, "financeiro.categorias.v1", &mod_financeiro::Categorias);
     let vendas = cats
         .iter()
-        .find(|x| x.nome == "Venda de mercadorias")
+        .find(|x| x.nome == "Venda de Mercadorias")
         .expect("categoria de vendas");
     let _: () = c.cmd(
         &s,

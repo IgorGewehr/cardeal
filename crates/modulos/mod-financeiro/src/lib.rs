@@ -194,6 +194,7 @@ pub use manifesto::{manifesto, MANIFESTO};
 pub use meio_pagamento::MeioPagamento;
 #[cfg(feature = "sqlite")]
 pub use modulo::ModuloFinanceiro;
+pub mod plano_financeiro;
 #[cfg(feature = "sqlite")]
 pub use plano::{aplicar_modelo_comum, garantir_padrao_do_plano, semear_plano_gerencial};
 pub use plano::{

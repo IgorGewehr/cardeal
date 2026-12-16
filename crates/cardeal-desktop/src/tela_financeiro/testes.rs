@@ -2396,7 +2396,7 @@ fn conciliacao_lembra_a_categoria_da_mesma_descricao_do_banco() {
     let tarifas = estado
         .categorias
         .iter()
-        .find(|c| c.nome == "Despesas bancárias")
+        .find(|c| c.nome == "Despesas Bancárias")
         .map(|c| c.id)
         .expect("categoria de tarifas");
     let hoje = Data::hoje(Fuso::BRASILIA);

@@ -135,9 +135,14 @@ pub fn conta_da_categoria(
 ) -> Resultado<Option<Id>> {
     conexao
         .query_row(
+            // Financiamentos, investimentos e devoluções do plano financeiro lançam em conta
+            // patrimonial ou redutora: ali vale a conta da categoria, de qualquer natureza.
             "SELECT r.id FROM financeiro_categoria c JOIN razao_conta r ON r.id = c.conta
              WHERE c.id = ?1 AND c.empresa = ?2 AND r.tipo = 'Analitica' AND r.ativa = 1
-               AND r.natureza = ?3",
+               AND (r.natureza = ?3
+                    OR (r.codigo NOT LIKE '1.1.%'
+                        AND (c.codigo_plano LIKE '05.%' OR c.codigo_plano LIKE '06.%'
+                             OR c.codigo_plano LIKE '01.02.%')))",
             params![blob(categoria), blob(empresa), natureza],
             |r| r.get::<_, Vec<u8>>(0),
         )
@@ -279,15 +284,6 @@ impl Comando for CriarContaDoPlano {
     }
 }
 
-/// As receitas que o controle por categoria usa e o plano base já tem com outro nome: a categoria
-/// da gestão financeira e o papel da conta em que ela lança.
-#[cfg(feature = "sqlite")]
-const RECEITAS_DA_BASE: &[(&str, &str)] = &[
-    ("Venda de mercadorias", "ReceitaVendas"),
-    ("Receita de serviços", "ReceitaServicos"),
-    ("Outras receitas", "OutrasReceitas"),
-];
-
 /// Acrescenta ao plano as contas de um modelo de segmento e liga as categorias de mesmo nome.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct AplicarModeloDePlano {
@@ -398,38 +394,20 @@ pub fn aplicar_modelo_comum(
                 criadas.push(c.codigo.to_owned());
             }
         }
-        // A gestão financeira é o controle por categoria: uma categoria por conta, com o mesmo
-        // nome (as que já existem ficam), para lançar já na conta certa.
-        let gestao = modelo == ModeloDePlano::GestaoFinanceira;
-        let categorias_criadas = if gestao {
-            criar_categorias_da_gestao(empresa, uow)?
+        let categorias_vinculadas = vincular_categorias_por_nome(uow.conexao(), empresa)?;
+        // A gestão financeira traz junto o plano de contas financeiro: as categorias 01–06 do
+        // DFC, já ligadas às contas (as que a empresa tem só ganham o código delas).
+        let categorias_criadas = if modelo == ModeloDePlano::GestaoFinanceira {
+            crate::plano_financeiro::garantir::garantir_categorias(uow, empresa)?.0
         } else {
             0
         };
-        let mut categorias_vinculadas = vincular_categorias_por_nome(uow.conexao(), empresa)?;
-        if gestao {
-            categorias_vinculadas += vincular_receitas_da_base(uow.conexao(), empresa)?;
-        }
         Ok(ModeloAplicado {
             criadas,
             categorias_criadas,
             categorias_vinculadas,
         })
     }
-}
-
-/// Já há uma categoria ativa ligada a uma conta analítica ativa desse papel.
-#[cfg(feature = "sqlite")]
-fn categoria_ligada_ao_papel(conexao: &Connection, empresa: Id, papel: &str) -> bool {
-    conexao
-        .query_row(
-            "SELECT 1 FROM financeiro_categoria c JOIN razao_conta r ON r.id = c.conta
-             WHERE c.empresa = ?1 AND c.ativa = 1 AND r.ativa = 1 AND r.tipo = 'Analitica'
-               AND r.papel_padrao = ?2 LIMIT 1",
-            params![blob(empresa), papel],
-            |_| Ok(()),
-        )
-        .is_ok()
 }
 
 /// Os nomes que as pessoas dão às categorias do dia a dia (sem acento, minúsculos, no singular
@@ -616,75 +594,6 @@ impl Comando for GarantirPlanoPadrao {
     fn executar(self, ctx: &Ctx, uow: &mut UnidadeDeTrabalho) -> Resultado<Self::Saida> {
         garantir_padrao_do_plano(uow, ctx.empresa)
     }
-}
-
-/// Uma categoria por conta analítica da gestão financeira, mais as receitas que o plano base já
-/// tem com outro nome — pulando as que já existem (pelo nome, sem caixa nem espaços).
-#[cfg(feature = "sqlite")]
-fn criar_categorias_da_gestao(empresa: Id, uow: &mut UnidadeDeTrabalho) -> Resultado<u32> {
-    use crate::categoria::CategoriaFinanceira;
-    use crate::repositorio::RepositorioFinanceiro;
-
-    let normalizar = |s: &str| s.trim().to_lowercase();
-    let existentes: Vec<String> = RepositorioFinanceiro::novo(uow)
-        .categorias_ativas(empresa)?
-        .iter()
-        .map(|c| normalizar(&c.nome))
-        .collect();
-    let contas = cardeal_ledger::contas_do_modelo(ModeloDePlano::GestaoFinanceira);
-    let das_contas = contas.iter().filter(|c| !c.agrupadora).map(|c| {
-        let especie = if c.natureza == cardeal_ledger::Natureza::Receita {
-            EspecieTitulo::Receber
-        } else {
-            EspecieTitulo::Pagar
-        };
-        (c.nome, especie)
-    });
-    // As receitas do controle por categoria que o plano base já tem (com outro nome): a
-    // categoria liga depois pela conta do papel (`vincular_receitas_da_base`).
-    // (pulando a que o usuário já tem ligada à conta do mesmo papel: "Serviço" já é a receita de
-    // serviços, e uma segunda categoria só dividiria os relatórios).
-    let da_base: Vec<(&str, EspecieTitulo)> = RECEITAS_DA_BASE
-        .iter()
-        .filter(|(_, papel)| !categoria_ligada_ao_papel(uow.conexao(), empresa, papel))
-        .map(|(nome, _)| (*nome, EspecieTitulo::Receber))
-        .collect();
-    let mut criadas = 0;
-    for (nome, especie) in das_contas.chain(da_base) {
-        if existentes.contains(&normalizar(nome)) {
-            continue;
-        }
-        let cat = CategoriaFinanceira::nova(empresa, nome, Some(especie))
-            .map_err(|e| Erro::de_dominio(&e))?;
-        RepositorioFinanceiro::novo(uow).inserir_categoria(&cat)?;
-        criadas += 1;
-    }
-    Ok(criadas)
-}
-
-/// Liga as categorias de [`RECEITAS_DA_BASE`] ainda sem conta à primeira conta analítica ativa
-/// do papel delas; devolve quantas ligou.
-#[cfg(feature = "sqlite")]
-fn vincular_receitas_da_base(conexao: &Connection, empresa: Id) -> Resultado<u32> {
-    let mut vinculadas = 0;
-    for (nome, papel) in RECEITAS_DA_BASE {
-        vinculadas += u32::try_from(
-            conexao
-                .execute(
-                    "UPDATE financeiro_categoria SET conta = (
-                         SELECT id FROM razao_conta
-                         WHERE empresa = ?1 AND papel_padrao = ?3 AND tipo = 'Analitica'
-                           AND ativa = 1
-                         ORDER BY LENGTH(codigo), codigo LIMIT 1)
-                     WHERE empresa = ?1 AND lower(nome) = lower(?2) AND ativa = 1
-                       AND conta IS NULL",
-                    params![blob(empresa), nome, papel],
-                )
-                .map_err(persist)?,
-        )
-        .unwrap_or(0);
-    }
-    Ok(vinculadas)
 }
 
 /// Faz as receitas/despesas lançadas com a categoria caírem numa conta do plano. `conta: None`

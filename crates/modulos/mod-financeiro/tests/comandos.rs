@@ -1700,14 +1700,14 @@ fn receita_de_outro_modulo_sem_categoria_ganha_a_da_receita_que_ela_e() {
             })
             .unwrap()
     };
-    assert_eq!(categoria_de(ids[0]).as_deref(), Some("Receita de serviços"));
+    assert_eq!(categoria_de(ids[0]).as_deref(), Some("Receita de Serviços"));
     assert_eq!(
         categoria_de(ids[1]).as_deref(),
-        Some("Venda de mercadorias")
+        Some("Venda de Mercadorias")
     );
     assert_eq!(
         categoria_de(ids[2]).as_deref(),
-        Some("Venda de mercadorias")
+        Some("Venda de Mercadorias")
     );
     assert_eq!(categoria_de(ids[3]), None);
 }

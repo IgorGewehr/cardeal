@@ -189,7 +189,7 @@ fn linhas_base(d: &DfcGerencial) -> Vec<LinhaBase> {
         }
         if tem_operacional {
             match g {
-                GrupoGerencial::Deducoes => linhas.push(subtotal("(=) Receita líquida", &acum)),
+                GrupoGerencial::Impostos => linhas.push(subtotal("(=) Receita líquida", &acum)),
                 GrupoGerencial::Custos => {
                     linhas.push(subtotal("(=) Margem de contribuição financeira", &acum));
                 }
@@ -875,6 +875,7 @@ mod testes {
             variacao,
             saldo_final,
             sem_origem: Dinheiro::ZERO,
+            realizado_por_conta: Default::default(),
         }
     }
 
@@ -896,7 +897,7 @@ mod testes {
                 ("Aluguel", Tipo::Conta),
                 ("Energia", Tipo::Conta),
                 ("(=) Resultado financeiro operacional", Tipo::Subtotal),
-                ("Atividades de financiamento", Tipo::Grupo),
+                ("Atividades de financiamentos", Tipo::Grupo),
                 ("Empréstimos", Tipo::Conta),
                 ("(=) Resultado financeiro líquido", Tipo::Subtotal),
                 (
@@ -923,7 +924,7 @@ mod testes {
         assert!(l
             .iter()
             .all(|l| l.rotulo != "Energia" && l.rotulo != "Empréstimos"));
-        assert!(l.iter().all(|l| l.rotulo != "Atividades de financiamento"));
+        assert!(l.iter().all(|l| l.rotulo != "Atividades de financiamentos"));
         // 50 + 600 + 600.
         assert_eq!(l.last().unwrap().valores[1], Dinheiro::reais(1_250));
         assert_eq!(receitas(&d, Fonte::Orcado)[0], Dinheiro::reais(900));
