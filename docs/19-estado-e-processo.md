@@ -5,6 +5,11 @@
 > Mantenha este arquivo curto: estado e pendências, não diário. Se ele mentir sobre o
 > repositório, é pior que não existir.
 
+
+> **2026-12-16** — o plano de contas em que se lança é o financeiro 01–06 do modelo do cliente, e o
+> DFC gerencial é lido por ele (`docs/modulos/financeiro.md` §6.12). Não volte a separar o plano
+> em "Entradas/Saídas" nem a criar categoria fora de um grupo do plano.
+
 ## 0. Estado em 2026-12-10
 
 **Produto:** o app se chama **Lunno** (crates, binário e pacotes seguem "Cardeal"). Foco: comércio e

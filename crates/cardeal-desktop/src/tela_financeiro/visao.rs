@@ -97,27 +97,11 @@ pub(super) fn kpi(rotulo: &str, valor: Dinheiro, tom: Tom, apoio: Option<&str>) 
 /// este painel (não é uma tela mestre-detalhe).
 pub(super) const LIMIAR_COLUNAS_VISAO: f32 = 760.0;
 
-pub(super) fn painel_visao(
-    ui: &mut egui::Ui,
-    motor: &Motor,
-    sessao: &Sessao,
-    estado: &mut EstadoTelaFinanceiro,
-) {
-    let cores = ui.cores();
-    topo_do_dashboard(ui, estado);
-    ui.add_space(Espaco::E16);
+/// A aba "Indicadores": a saúde do negócio e o que está em aberto.
+pub(super) fn indicadores(ui: &mut egui::Ui, estado: &EstadoTelaFinanceiro) {
     if let Some(saude) = estado.saude.clone() {
         cartao_saude(ui, &saude);
     }
-    super::conferencia::alerta_na_visao(ui, motor, sessao, estado);
-    super::regua::aviso_na_visao(ui, motor, sessao, estado);
-    super::contador::aviso_na_visao(ui, motor, sessao, estado);
-    aviso_do_certificado(ui, estado);
-
-    // Faixa de KPIs — três cartões esticados pra ocupar a largura toda, em vez de flutuar
-    // colados à esquerda com um vão morto do lado (pedido explícito do usuário: a Visão
-    // Geral estava "horrível", essa era a maior causa numa janela larga).
-    // O saldo do mês fica no "Mês a mês", ao lado do mês anterior e da média.
     let mut cartoes = vec![
         kpi(
             "A receber em aberto",
@@ -152,9 +136,11 @@ pub(super) fn painel_visao(
         ));
     }
     FaixaKpi::nova(cartoes).mostrar(ui);
-    ui.add_space(Espaco::E12);
+}
 
-    // Faixa "vence em 7 dias".
+/// A aba "Próximos vencimentos".
+pub(super) fn proximos_vencimentos(ui: &mut egui::Ui, estado: &mut EstadoTelaFinanceiro) {
+    let cores = ui.cores();
     let (nr, vr) = estado.dash_venc_receber;
     let (np, vp) = estado.dash_venc_pagar;
     // Só chama atenção quando há o que pagar na semana; senão é um cartão comum.
@@ -178,10 +164,20 @@ pub(super) fn painel_visao(
             );
         });
     });
-    ui.add_space(Espaco::E24);
+    ui.add_space(Espaco::E16);
     super::vencimentos::painel(ui, estado);
-    ui.add_space(Espaco::E24);
+}
+
+/// A aba "Análise temporal": mês a mês, recebido × pago e o recorte por categoria.
+pub(super) fn analise_temporal(
+    ui: &mut egui::Ui,
+    motor: &Motor,
+    sessao: &Sessao,
+    estado: &mut EstadoTelaFinanceiro,
+) {
+    let cores = ui.cores();
     mes_a_mes(ui, estado);
+    ui.add_space(Espaco::E16);
 
     let tem_dados = estado
         .serie
@@ -207,8 +203,7 @@ pub(super) fn painel_visao(
             );
     };
 
-    let largura = ui.available_width();
-    let lado_a_lado = largura >= LIMIAR_COLUNAS_VISAO && tem_dados && tem_categorias;
+    let lado_a_lado = ui.available_width() >= LIMIAR_COLUNAS_VISAO && tem_dados && tem_categorias;
     if lado_a_lado {
         ui.columns(2, |col| {
             cartao_grafico(
@@ -366,7 +361,7 @@ fn mes_a_mes(ui: &mut egui::Ui, estado: &EstadoTelaFinanceiro) {
 
 /// O certificado digital vencido ou perto de vencer (até 30 dias) — sem ele nenhuma nota sai.
 /// Empresa sem certificado não vê aviso aqui: nem toda empresa emite.
-fn aviso_do_certificado(ui: &mut egui::Ui, estado: &mut EstadoTelaFinanceiro) {
+pub(super) fn aviso_do_certificado(ui: &mut egui::Ui, estado: &mut EstadoTelaFinanceiro) {
     let Some(p) = estado.situacao_fiscal.as_ref().and_then(|s| {
         s.pendencias.iter().find(|p| {
             matches!(
@@ -439,36 +434,63 @@ pub(super) fn serie_do_caixa(
         .collect()
 }
 
-/// O topo do Dashboard: as contas e caixas com o saldo (cada uma abre o extrato) e, ao lado, o
-/// fluxo de caixa dos últimos 30 dias e a projeção dos próximos 60.
-fn topo_do_dashboard(ui: &mut egui::Ui, estado: &mut EstadoTelaFinanceiro) {
+/// A série do caixa com o que está carregado na tela.
+pub(super) fn serie_atual(estado: &EstadoTelaFinanceiro) -> Vec<(Data, Dinheiro)> {
     let hoje = Data::hoje(Fuso::BRASILIA);
-    let saldo_hoje = estado
-        .contas_disp
-        .iter()
-        .fold(Dinheiro::ZERO, |a, c| a + c.saldo);
     let movimentos: Vec<(Data, Dinheiro)> =
         estado.extrato.iter().map(|m| (m.data, m.valor)).collect();
     let pares = |v: &[ItemTituloEmAberto]| -> Vec<(Data, Dinheiro)> {
         v.iter().map(|p| (p.vencimento, p.saldo())).collect()
     };
-    let serie = serie_do_caixa(
-        saldo_hoje,
+    serie_do_caixa(
+        saldo_do_disponivel(estado),
         &movimentos,
         &pares(&estado.abertos_receber),
         &pares(&estado.abertos_pagar),
         hoje,
-    );
+    )
+}
+
+fn saldo_do_disponivel(estado: &EstadoTelaFinanceiro) -> Dinheiro {
+    estado
+        .contas_disp
+        .iter()
+        .fold(Dinheiro::ZERO, |a, c| a + c.saldo)
+}
+
+/// O painel com o gráfico do caixa (30 dias atrás e 60 à frente).
+pub(super) fn grafico_caixa(ui: &mut egui::Ui, serie: &[(Data, Dinheiro)]) {
     let rotulos: Vec<String> = serie
         .iter()
         .map(|(d, _)| format!("{:02}/{:02}", d.dia(), d.mes()))
         .collect();
     let valores: Vec<f64> = serie.iter().map(|(_, v)| reais_para_grafico(*v)).collect();
     let corte = usize::try_from(DIAS_ATRAS).unwrap_or(30) + 1;
+    let cor = ui.cores().rubro;
+    Painel::novo()
+        .plano()
+        .titulo("Fluxo de caixa · 30 dias atrás e 60 à frente")
+        .mostrar(ui, |ui| {
+            GraficoLinha::novo(&rotulos, &valores, corte, cor)
+                .altura(210.0)
+                .mostrar(ui);
+            ui.add(
+                Rotulo::apoio(
+                    "Tracejado: previsão pelo que vence a receber e a pagar a partir de amanhã. \
+                     O que já venceu está em Próximos vencimentos.",
+                )
+                .quebravel(),
+            );
+        });
+}
 
+/// O topo do Dashboard: as contas e caixas com o saldo (cada uma abre o extrato) e, ao lado, o
+/// fluxo de caixa dos últimos 30 dias e a projeção dos próximos 60.
+pub(super) fn topo_do_dashboard(ui: &mut egui::Ui, estado: &mut EstadoTelaFinanceiro) {
+    let serie = serie_atual(estado);
+    let saldo_hoje = saldo_do_disponivel(estado);
     let mut extrato: Option<String> = None;
     let mut gerenciar = false;
-    let cor = ui.cores().rubro;
     let tem_contas = !estado.contas_disp.is_empty();
     let mut contas = |ui: &mut egui::Ui| {
         Painel::novo()
@@ -519,23 +541,7 @@ fn topo_do_dashboard(ui: &mut egui::Ui, estado: &mut EstadoTelaFinanceiro) {
                 },
             );
     };
-    let fluxo = |ui: &mut egui::Ui| {
-        Painel::novo()
-            .plano()
-            .titulo("Fluxo de caixa · 30 dias atrás e 60 à frente")
-            .mostrar(ui, |ui| {
-                GraficoLinha::novo(&rotulos, &valores, corte, cor)
-                    .altura(210.0)
-                    .mostrar(ui);
-                ui.add(
-                    Rotulo::apoio(
-                        "Tracejado: previsão pelo que vence a receber e a pagar a partir de amanhã. \
-                         O que já venceu está no quadro Em atraso.",
-                    )
-                    .quebravel(),
-                );
-            });
-    };
+    let fluxo = |ui: &mut egui::Ui| grafico_caixa(ui, &serie);
     if ui.available_width() >= LIMIAR_COLUNAS_VISAO + 120.0 {
         ui.columns(2, |c| {
             contas(&mut c[0]);

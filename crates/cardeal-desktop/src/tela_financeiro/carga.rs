@@ -61,6 +61,7 @@ impl EstadoTelaFinanceiro {
         // O painel antes das parcelas: a projeção reaproveita o "em aberto" dele.
         self.carregar_dashboard(motor, sessao);
         if self.aba == Aba::Visao {
+            self.carregar_resumos(motor, sessao);
             self.carregar_saude(motor, sessao);
             self.conciliacao.carregar_conferencias(motor, sessao);
             self.carregar_fila_cobranca(motor, sessao);

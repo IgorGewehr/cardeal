@@ -1368,6 +1368,9 @@ plano referencial da RFB (o contador ainda informa o código dele conta a conta)
 - A baixa (uma ou em lote) pede a conta ou o caixa também em dinheiro, como o lançamento.
 - Saldo inicial é permissão própria, `financeiro.banco.saldo_inicial`: de fábrica, só o
   Administrador. Gerente e Financeiro continuam editando e desativando contas.
+- O Dashboard tem cinco abas (Visão geral, Próximos vencimentos, Análise temporal, Indicadores,
+  Projeções). A Visão geral traz contas e fluxo de caixa no topo e os cartões de semana, mês e
+  próximo mês (previsto, realizado e pendente, pelo vencimento das parcelas).
 - As listas dizem "Pessoa/Empresa" e filtram pelo grupo da pessoa (clientes, fornecedores,
   funcionários, sócios, bancos).
 

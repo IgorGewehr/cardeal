@@ -44,6 +44,7 @@ mod simples;
 mod testes;
 mod vencimentos;
 mod visao;
+mod visao_abas;
 
 use std::collections::HashMap;
 
@@ -91,6 +92,7 @@ use recorrencias::*;
 use renegociar::*;
 use saude::*;
 use visao::*;
+use visao_abas::painel_visao;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 enum Aba {
@@ -563,6 +565,8 @@ pub struct EstadoTelaFinanceiro {
     dfc_mensal: dfc_mensal::EstadoDfcMensal,
     /// Dentro de Resultado: 0 = DRE, 1 = DFC, 2 = balancete, 3 = Simples, 4 = orçamento.
     visao_resultado: u8,
+    aba_dashboard: visao_abas::AbaDashboard,
+    resumos: Vec<visao_abas::ResumoDoPeriodo>,
     /// O resumo do Simples do mês (`None`: sem a permissão).
     simples: Option<Result<mod_estoque::simples::ResumoDoSimples, String>>,
     /// O formulário do mês de abertura e do faturamento de antes do Cardeal.
