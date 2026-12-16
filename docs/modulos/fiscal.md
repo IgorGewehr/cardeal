@@ -293,7 +293,7 @@ que não é o da API (saía sem número, sem XML e sem a chave, que o cancelamen
 5726b25, que também faz a consulta pelo DPS buscar a nota pela chave. Não conferido contra o ADN de verdade.
 
 **NFS-e nacional direta (2026-11-23, ADR-0020):** nos municípios do padrão nacional a NFS-e não passa mais
-pelo `sefaz-api` — `cardeal_fiscal::nfse_nacional` monta a DPS 1.01 (leiaute vigente e o da NT 009), assina
+pelo `sefaz-api` — `cardeal_fiscal::nfse_nacional` monta a DPS (leiaute 1.01 ou o 1.02 da NT 009), assina
 (XMLDSig, `rsa-sha1`, C14N) com o A1 do cofre e envia à Sefin Nacional (`POST /nfse`, `GET /dps/{id}`,
 `GET /nfse/{chave}`, `POST /nfse/{chave}/eventos`) por TLS mútuo nativo (a Sefin renegocia para pedir o
 certificado; o rustls não renegocia). A porta (`PortaComNfseNacional`, montada pelo `ProvedorFiscal`) manda

@@ -23,7 +23,7 @@ trocada. A NT 009 (produção restrita desde 20/10/2026) muda de novo o leiaute 
 ## Decisão
 
 1. **A NFS-e de município do padrão nacional sai do Cardeal**, sem intermediário
-   (`cardeal_fiscal::nfse_nacional`): a DPS é montada no leiaute 1.01 (vigente e NT 009), assinada com o
+   (`cardeal_fiscal::nfse_nacional`): a DPS é montada no leiaute nacional (1.01 ou 1.02), assinada com o
    A1 da empresa e enviada à Sefin Nacional por TLS mútuo. São Paulo e os municípios no Betha seguem pelo
    `sefaz-api`, que continua com a NF-e, a NFC-e e o DF-e. A escolha é por município
    (`emite_pela_sefin_nacional`), dentro da porta (`PortaComNfseNacional`) — o resto do sistema não sabe.
@@ -39,10 +39,11 @@ trocada. A NT 009 (produção restrita desde 20/10/2026) muda de novo o leiaute 
    assinatura digital e não repúdio, "autenticação de cliente" quando há `extendedKeyUsage`, o
    CNPJ/CPF ICP-Brasil, a validade, e a chave privada abrir e ser a do certificado. A raiz fora da
    ICP-Brasil é aviso (a homologação aceita certificados de teste).
-5. **Duas versões do leiaute 1.01** convivem: a vigente na produção e a NT 009 na produção restrita
-   (`CARDEAL_NFSE_LEIAUTE` força uma). Se a Sefin recusar pelo esquema (E1235), a DPS é remontada no outro
-   leiaute e reenviada uma vez, e o processo passa a usar o que passou — a virada da produção para a NT 009
-   não para a emissão.
+5. **Dois leiautes** convivem: o 1.01 na produção e o 1.02 (NT 009) na produção restrita, que desde
+   o fim de 2026 recusa o 1.01 (`CARDEAL_NFSE_LEIAUTE` força `1.01` ou `1.02`). Se a Sefin recusar pelo
+   esquema (E1235), a DPS — ou o pedido de cancelamento — é remontada no outro leiaute e reenviada uma
+   vez; na emissão, o processo passa a usar o que passou — a virada da produção para o 1.02 não para a
+   emissão.
 6. **Uma nota por DPS**: toda recusa confere `GET /dps/{id}` antes de virar rejeição (o reenvio de uma
    DPS que já virou nota recupera a nota em vez de duplicar); a fila consulta pelo DPS quando a resposta
    se perde (como já fazia).
@@ -59,7 +60,7 @@ trocada. A NT 009 (produção restrita desde 20/10/2026) muda de novo o leiaute 
 ## Consequências
 
 - Positivas: a NFS-e nacional funciona sem a chave do `sefaz-api`; o certificado não sai da instalação;
-  a DPS é validada nos testes contra os **XSD oficiais** (vigente e NT 009, `xmllint`) e a assinatura por
+  a DPS é validada nos testes contra os **XSD oficiais** (1.01 e 1.02, `xmllint`) e a assinatura por
   um verificador independente (`xmlsec1`); a conexão foi conferida contra a produção restrita da Sefin (a
   renegociação acontece e a recusa de um certificado de teste chega como 403 legível).
 - Negativas: o leiaute nacional passa a ser nosso — cada nota técnica nova é trabalho daqui; Linux e o
@@ -69,7 +70,7 @@ trocada. A NT 009 (produção restrita desde 20/10/2026) muda de novo o leiaute 
 
 ## Quando revisitar
 
-- Quando a produção passar à NT 009 e o leiaute vigente sair: remover o leiaute antigo.
+- Quando a produção passar ao 1.02 e o leiaute vigente sair: remover o leiaute antigo.
 - Quando o grupo IBS/CBS passar a ser exigido para os serviços da base (cronograma da reforma).
 - Se o rustls ganhar renegociação, ou a Sefin passar a pedir o certificado no aperto de mão inicial (como
   o ADN já faz): voltar ao rustls e tirar a `libssl`.

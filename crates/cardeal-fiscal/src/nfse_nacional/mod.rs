@@ -1,5 +1,5 @@
 //! A **NFS-e do padrão nacional emitida pelo próprio Cardeal** (ADR-0020): a DPS montada no
-//! leiaute 1.01, assinada com o A1 da empresa (`XMLDSig`) e enviada à Sefin Nacional por TLS
+//! leiaute nacional (1.01 ou 1.02), assinada com o A1 da empresa (`XMLDSig`) e enviada à Sefin Nacional por TLS
 //! mútuo — sem intermediário. O `sefaz-api` continua com a NF-e, a NFC-e e as NFS-e dos
 //! municípios fora do padrão nacional (São Paulo e os do Betha).
 //!
@@ -8,7 +8,7 @@
 //!   consulta `GET /dps/{id}` recupera a nota, e um reenvio recusado por duplicidade também
 //!   (a recusa sempre confere se a DPS já virou nota);
 //! - **troca de leiaute sem parar**: se a Sefin recusar pelo esquema (E1235), a DPS é montada no
-//!   outro leiaute 1.01 (vigente ↔ NT 009) e reenviada uma vez — e o processo passa a usar o que
+//!   outro leiaute (1.01 ↔ 1.02) e reenviada uma vez — e o processo passa a usar o que
 //!   passou;
 //! - o certificado é conferido no padrão ICP-Brasil antes de abrir a conexão.
 
@@ -26,7 +26,7 @@ use std::sync::OnceLock;
 use cardeal_kernel::{Erro, Instante, Resultado};
 
 pub use cliente::url_sefin;
-pub use dps::{id_dps, montar_cancelamento, montar_dps, DpsMontada, LeiauteDps, NS_NFSE, VERSAO};
+pub use dps::{id_dps, montar_cancelamento, montar_dps, DpsMontada, LeiauteDps, NS_NFSE};
 
 use crate::certificado::{abrir_para_assinar, ChaveDeAssinatura};
 use crate::emissao::Emitente;
@@ -53,7 +53,7 @@ pub fn emite_pela_sefin_nacional(codigo_municipio: &str) -> bool {
     c.len() == 7 && !FORA_DO_PADRAO_NACIONAL.contains(&c.as_str())
 }
 
-/// A variável que força o leiaute (`vigente` ou `nt009`).
+/// A variável que força o leiaute (`1.01` ou `1.02`).
 pub const VAR_LEIAUTE: &str = "CARDEAL_NFSE_LEIAUTE";
 
 static LEIAUTE: [AtomicU8; 2] = [AtomicU8::new(0), AtomicU8::new(0)];
@@ -65,20 +65,20 @@ const fn indice(a: AmbienteFiscal) -> usize {
     }
 }
 
-/// O leiaute em uso no ambiente: o que passou por último; senão o da variável; senão o NT 009
+/// O leiaute em uso no ambiente: o que passou por último; senão o da variável; senão o 1.02
 /// na produção restrita (que já valida nele) e o vigente na produção.
 #[must_use]
 pub fn leiaute_em_uso(ambiente: AmbienteFiscal) -> LeiauteDps {
     match LEIAUTE[indice(ambiente)].load(Ordering::Relaxed) {
         1 => LeiauteDps::Vigente,
-        2 => LeiauteDps::Nt009,
+        2 => LeiauteDps::V102,
         _ => match std::env::var(VAR_LEIAUTE)
             .map(|v| v.trim().to_lowercase())
             .as_deref()
         {
-            Ok("nt009") => LeiauteDps::Nt009,
-            Ok("vigente") => LeiauteDps::Vigente,
-            _ if ambiente == AmbienteFiscal::Homologacao => LeiauteDps::Nt009,
+            Ok("1.02") => LeiauteDps::V102,
+            Ok("1.01") => LeiauteDps::Vigente,
+            _ if ambiente == AmbienteFiscal::Homologacao => LeiauteDps::V102,
             _ => LeiauteDps::Vigente,
         },
     }
@@ -87,7 +87,7 @@ pub fn leiaute_em_uso(ambiente: AmbienteFiscal) -> LeiauteDps {
 fn lembrar_leiaute(ambiente: AmbienteFiscal, l: LeiauteDps) {
     let v = match l {
         LeiauteDps::Vigente => 1,
-        LeiauteDps::Nt009 => 2,
+        LeiauteDps::V102 => 2,
     };
     LEIAUTE[indice(ambiente)].store(v, Ordering::Relaxed);
 }
@@ -108,7 +108,7 @@ pub fn dps_assinada(
     let xml = assinatura::assinar_enveloped(
         "DPS",
         NS_NFSE,
-        &[("versao", VERSAO)],
+        &[("versao", leiaute.versao())],
         &dps.inf_dps,
         &dps.id,
         chave,
@@ -125,6 +125,7 @@ pub fn cancelamento_assinado(
     c: &CancelamentoNfse,
     cnpj_autor: &str,
     ambiente: AmbienteFiscal,
+    leiaute: LeiauteDps,
     pedido_em: Instante,
     chave: &ChaveDeAssinatura,
 ) -> Result<String, ErroFiscal> {
@@ -139,7 +140,7 @@ pub fn cancelamento_assinado(
     assinatura::assinar_enveloped(
         "pedRegEvento",
         NS_NFSE,
-        &[("versao", VERSAO)],
+        &[("versao", leiaute.versao())],
         &inf,
         &id,
         chave,
@@ -239,13 +240,10 @@ impl NfseNacional {
             if let Ok(Some(achada)) = self.nota_da_dps(&id) {
                 return Ok(achada);
             }
-            let schema = cliente::codigos(&r.mensagens)
-                .iter()
-                .any(|c| matches!(*c, "E1235" | "RNG6110"));
-            if schema && !trocou {
+            if recusada_pelo_esquema(&r) && !trocou {
                 tracing::warn!(
                     ?leiaute,
-                    "Sefin recusou a DPS pelo esquema; tentando o outro leiaute 1.01"
+                    "Sefin recusou a DPS pelo esquema; tentando o outro leiaute"
                 );
                 leiaute = leiaute.outro();
                 trocou = true;
@@ -325,19 +323,35 @@ impl NfseNacional {
                 "a NFS-e não tem a chave de acesso de 50 dígitos guardada".into(),
             ]));
         }
-        let xml = cancelamento_assinado(
-            c,
-            &prestador.cnpj.sem_mascara(),
-            self.ambiente,
-            emissao_agora(),
-            chave,
-        )
-        .map_err(|e| Erro::de_dominio(&e))?;
-        let resposta = cliente
-            .evento(&c.chave, &xml)
+        let enviar = |leiaute| -> Resultado<RetornoNfse> {
+            let xml = cancelamento_assinado(
+                c,
+                &prestador.cnpj.sem_mascara(),
+                self.ambiente,
+                leiaute,
+                emissao_agora(),
+                chave,
+            )
             .map_err(|e| Erro::de_dominio(&e))?;
-        Ok(cliente::interpretar_cancelamento(&resposta))
+            let resposta = cliente
+                .evento(&c.chave, &xml)
+                .map_err(|e| Erro::de_dominio(&e))?;
+            Ok(cliente::interpretar_cancelamento(&resposta))
+        };
+        let leiaute = leiaute_em_uso(self.ambiente);
+        let r = enviar(leiaute)?;
+        if recusada_pelo_esquema(&r) {
+            return enviar(leiaute.outro());
+        }
+        Ok(r)
     }
+}
+
+/// A Sefin recusou o XML pelo esquema (é o que acontece com o leiaute errado)?
+fn recusada_pelo_esquema(r: &RetornoNfse) -> bool {
+    cliente::codigos(&r.mensagens)
+        .iter()
+        .any(|c| matches!(*c, "E1235" | "RNG6110"))
 }
 
 /// A hora do `dhEmi`/`dhEvento`: um minuto antes de agora — a Sefin recusa documento "do futuro",

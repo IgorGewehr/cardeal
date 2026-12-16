@@ -1,13 +1,9 @@
 //! A **DPS** (Declaração de Prestação de Serviço) e o **pedido de registro de evento** de
-//! cancelamento, no leiaute 1.01 do Sistema Nacional NFS-e — na ordem exata do XSD oficial
-//! (`DPS_v1.01.xsd`, `pedRegEvento_v1.01.xsd`).
+//! cancelamento, nos leiautes 1.01 e 1.02 do Sistema Nacional NFS-e — na ordem exata do XSD oficial
+//! (`DPS_v1.01.xsd`, `pedRegEvento_v1.01.xsd`; os arquivos do 1.02 mantêm esses nomes).
 //!
-//! Há dois leiautes 1.01 em circulação: o **vigente** em produção (esquemas de 09/02/2026) e o da
-//! **NT 009** (esquemas de 20/10/2026, já na produção restrita). Para uma nota de serviço comum a
-//! diferença é o `finNFSe`, que a NT 009 tornou obrigatório dentro do `infDPS` (e que o leiaute
-//! vigente não aceita ali), e a ordem do `cNBS` (antes da descrição na NT 009, depois no vigente). Os testes validam a DPS contra os dois conjuntos de XSD.
-//!
-//! O grupo `IBSCBS` (reforma tributária) é opcional nos dois leiautes e não é enviado.
+//! Há dois leiautes em circulação: o **1.01** em produção (esquemas de 09/02/2026) e o **1.02**
+//! da NT 009, o único que a produção restrita aceita e o próximo da produção.
 
 use cardeal_kernel::{Dinheiro, Fuso, Instante, Percentual};
 
@@ -18,27 +14,35 @@ use crate::porta::AmbienteFiscal;
 
 /// O namespace dos documentos do Sistema Nacional NFS-e.
 pub const NS_NFSE: &str = "http://www.sped.fazenda.gov.br/nfse";
-/// A versão do leiaute.
-pub const VERSAO: &str = "1.01";
 /// O `verAplic` (até 20 caracteres).
 const VER_APLIC: &str = concat!("Cardeal-", env!("CARGO_PKG_VERSION"));
 
-/// Qual leiaute 1.01 escrever.
+/// Qual leiaute escrever.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum LeiauteDps {
     /// O vigente em produção (esquemas de 09/02/2026).
     Vigente,
-    /// O da NT 009 (esquemas de 20/10/2026): `finNFSe` no `infDPS`.
-    Nt009,
+    /// O 1.02 da NT 009 (esquemas de 24/11/2026): `finNFSe` e `indDest` no `infDPS`, NBS antes
+    /// da descrição.
+    V102,
 }
 
 impl LeiauteDps {
+    /// O atributo `versao` dos documentos assinados neste leiaute.
+    #[must_use]
+    pub const fn versao(self) -> &'static str {
+        match self {
+            Self::Vigente => "1.01",
+            Self::V102 => "1.02",
+        }
+    }
+
     /// O outro leiaute (a troca quando a Sefin recusa pelo esquema).
     #[must_use]
     pub const fn outro(self) -> Self {
         match self {
-            Self::Vigente => Self::Nt009,
-            Self::Nt009 => Self::Vigente,
+            Self::Vigente => Self::V102,
+            Self::V102 => Self::Vigente,
         }
     }
 }
@@ -208,7 +212,7 @@ pub fn montar_dps(
     x.folha("nDPS", &n.numero.to_string());
     x.folha("dCompet", &n.competencia.formatar_iso());
     x.folha("tpEmit", "1");
-    if leiaute == LeiauteDps::Nt009 {
+    if leiaute == LeiauteDps::V102 {
         x.folha("finNFSe", "0");
     }
     x.folha("cLocEmi", &cmun);
@@ -255,6 +259,11 @@ pub fn montar_dps(
         x.fechar("toma");
     }
 
+    if leiaute == LeiauteDps::V102 {
+        // O destinatário do serviço é o próprio tomador.
+        x.folha("indDest", "0");
+    }
+
     x.abrir("serv", &[]);
     x.abrir("locPrest", &[])
         .folha("cLocPrestacao", &cmun)
@@ -267,7 +276,7 @@ pub fn montar_dps(
         LeiauteDps::Vigente => x
             .folha("xDescServ", &descricao)
             .talvez("cNBS", nbs.as_deref()),
-        LeiauteDps::Nt009 => x
+        LeiauteDps::V102 => x
             .talvez("cNBS", nbs.as_deref())
             .folha("xDescServ", &descricao),
     };

@@ -1,4 +1,4 @@
-//! A DPS e o cancelamento contra os **XSD oficiais** (vigente e NT 009, com o `xmllint`) e a
+//! A DPS e o cancelamento contra os **XSD oficiais** (1.01 e 1.02, com o `xmllint`) e a
 //! assinatura conferida por um verificador independente (`xmlsec1`). Sem as ferramentas na
 //! máquina, esses dois testes avisam e passam — a CI do projeto as instala.
 
@@ -93,7 +93,10 @@ fn esquemas(pasta: &str, destino: &Path) -> PathBuf {
     for e in std::fs::read_dir(&origem).unwrap() {
         let e = e.unwrap();
         let texto = std::fs::read_to_string(e.path()).unwrap();
-        let texto = texto.replace("value=\"^0{0,4}\\d{1,5}$\"", "value=\"0{0,4}\\d{1,5}\"");
+        let mut texto = texto.replace("value=\"^0{0,4}\\d{1,5}$\"", "value=\"0{0,4}\\d{1,5}\"");
+        if pasta == "v1.02" {
+            texto = texto.replace("value=\"1\\.00|1\\.01\"", "value=\"1\\.02\"");
+        }
         std::fs::write(alvo.join(e.file_name()), texto).unwrap();
     }
     alvo
@@ -154,7 +157,7 @@ fn a_dps_sai_na_ordem_do_xsd_e_com_o_texto_limpo() {
     let d = montar_dps(
         &nota(Crt::SimplesNacional),
         AmbienteFiscal::Homologacao,
-        LeiauteDps::Nt009,
+        LeiauteDps::V102,
         instante(),
     )
     .unwrap();
@@ -165,6 +168,7 @@ fn a_dps_sai_na_ordem_do_xsd_e_com_o_texto_limpo() {
         "{x}"
     );
     assert!(x.contains("<tpEmit>1</tpEmit><finNFSe>0</finNFSe><cLocEmi>4305108</cLocEmi>"));
+    assert!(x.contains("</toma><indDest>0</indDest><serv>"), "{x}");
     assert!(x.contains("<regTrib><opSimpNac>3</opSimpNac><regApTribSN>1</regApTribSN><regEspTrib>0</regEspTrib></regTrib>"));
     assert!(x.contains("<xNome>Maria da Silva &amp; Filhos &lt;ME&gt;</xNome>"));
     assert!(x.contains(
@@ -186,6 +190,7 @@ fn a_dps_sai_na_ordem_do_xsd_e_com_o_texto_limpo() {
         instante(),
     )
     .unwrap();
+    assert!(!vigente.inf_dps.contains("indDest"));
     assert!(!vigente.inf_dps.contains("finNFSe") && vigente.inf_dps.contains("<tpAmb>1</tpAmb>"));
 }
 
@@ -196,7 +201,7 @@ fn regime_normal_manda_a_aliquota_e_o_mei_nao_manda_percentual_do_simples() {
     let x = montar_dps(
         &n,
         AmbienteFiscal::Homologacao,
-        LeiauteDps::Nt009,
+        LeiauteDps::V102,
         instante(),
     )
     .unwrap()
@@ -209,7 +214,7 @@ fn regime_normal_manda_a_aliquota_e_o_mei_nao_manda_percentual_do_simples() {
     let x = montar_dps(
         &mei,
         AmbienteFiscal::Homologacao,
-        LeiauteDps::Nt009,
+        LeiauteDps::V102,
         instante(),
     )
     .unwrap()
@@ -230,7 +235,7 @@ fn o_que_impede_vem_em_frases() {
     let p = montar_dps(
         &n,
         AmbienteFiscal::Homologacao,
-        LeiauteDps::Nt009,
+        LeiauteDps::V102,
         instante(),
     )
     .unwrap_err();
@@ -240,7 +245,7 @@ fn o_que_impede_vem_em_frases() {
     let p = montar_dps(
         &n,
         AmbienteFiscal::Homologacao,
-        LeiauteDps::Nt009,
+        LeiauteDps::V102,
         instante(),
     )
     .unwrap_err();
@@ -275,8 +280,8 @@ fn a_dps_assinada_valida_nos_dois_xsd_e_a_assinatura_confere() {
         .enumerate()
     {
         for (leiaute, pasta, outra) in [
-            (LeiauteDps::Vigente, "vigente", "nt009"),
-            (LeiauteDps::Nt009, "nt009", "vigente"),
+            (LeiauteDps::Vigente, "vigente", "v1.02"),
+            (LeiauteDps::V102, "v1.02", "vigente"),
         ] {
             let (_, xml) =
                 dps_assinada(n, AmbienteFiscal::Homologacao, leiaute, instante(), &k).unwrap();
@@ -318,14 +323,18 @@ fn o_cancelamento_assinado_valida_e_confere() {
         motivo: MotivoCancelamentoNfse::Duplicidade,
         justificativa: "nota".into(),
     };
-    let xml = cancelamento_assinado(
-        &c,
-        "11222333000181",
-        AmbienteFiscal::Homologacao,
-        instante(),
-        &chave(),
-    )
-    .unwrap();
+    let assinado = |leiaute| {
+        cancelamento_assinado(
+            &c,
+            "11222333000181",
+            AmbienteFiscal::Homologacao,
+            leiaute,
+            instante(),
+            &chave(),
+        )
+        .unwrap()
+    };
+    let xml = assinado(LeiauteDps::Vigente);
     assert!(
         xml.contains("<cMotivo>9</cMotivo>"),
         "duplicidade é \"outros\" no padrão nacional"
@@ -335,7 +344,11 @@ fn o_cancelamento_assinado_valida_e_confere() {
         "{xml}"
     );
     assert!(xml.contains("Id=\"PRE43051082112223330001810000000000004226110123456789101101\""));
-    for pasta in ["vigente", "nt009"] {
+    for (leiaute, pasta) in [
+        (LeiauteDps::Vigente, "vigente"),
+        (LeiauteDps::V102, "v1.02"),
+    ] {
+        let xml = assinado(leiaute);
         validar(
             &xml,
             &format!("{pasta}/pedRegEvento_v1.01.xsd"),

@@ -405,7 +405,8 @@ mod testes {
 
     #[test]
     fn a_nota_autorizada_traz_numero_chave_e_xml() {
-        let chave = "43149022112223330001810000000000000126110123456789";
+        // Desde o leiaute 1.02 a chave pode trazer letras.
+        let chave = "431490221122233300018100000000000001261100001BKG39";
         let xml = format!("<NFSe><infNFSe Id=\"NFS{chave}\"><nNFSe>261</nNFSe></infNFSe></NFSe>");
         let corpo = serde_json::json!({
             "tipoAmbiente": 2, "idDps": "DPS1", "chaveAcesso": chave,
