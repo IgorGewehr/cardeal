@@ -49,13 +49,17 @@ struct Form {
     nome: String,
     nome_fantasia: String,
     documento: String,
+    documento_original: String,
+    /// Inscrição estadual (ou `ISENTO`): é o que diz à NF-e se o cliente é contribuinte.
+    ie: String,
+    ie_original: String,
     observacao: String,
     /// `true` depois de um clique em "Cadastrar"/"Salvar" — só a partir daí o campo Nome
     /// vazio aparece com o contorno de erro (não já de cara, num formulário recém-aberto).
     tentou_salvar: bool,
     // Só leitura (modo Ver):
     papeis: String,
-    /// Os grupos marcados (um por entrada de `GRUPOS`); o cadastro só acrescenta grupos.
+    /// Os grupos marcados (um por entrada de `GRUPOS`).
     grupos: [bool; 7],
     grupos_originais: [bool; 7],
     limite: String,
@@ -89,6 +93,9 @@ impl Form {
             nome: String::new(),
             nome_fantasia: String::new(),
             documento: String::new(),
+            documento_original: String::new(),
+            ie: String::new(),
+            ie_original: String::new(),
             observacao: String::new(),
             tentou_salvar: false,
             papeis: String::new(),
@@ -166,17 +173,25 @@ impl Form {
             &end_uf,
             &end_cep,
         );
+        let numero_de = |tipos: &[TipoDocumento]| {
+            d.documentos
+                .iter()
+                .find(|doc| tipos.contains(&doc.tipo))
+                .map(|doc| doc.numero.clone())
+                .unwrap_or_default()
+        };
+        let documento = numero_de(&[TipoDocumento::Cpf, TipoDocumento::Cnpj]);
+        let ie = numero_de(&[TipoDocumento::Ie]);
         Self {
             modo: Modo::Ver,
             pessoa: Some(p.id),
             tipo: Some(p.tipo),
             nome: p.nome.clone(),
             nome_fantasia: p.nome_fantasia.clone().unwrap_or_default(),
-            documento: d
-                .documentos
-                .first()
-                .map(|doc| doc.numero.clone())
-                .unwrap_or_default(),
+            documento_original: documento.clone(),
+            documento,
+            ie_original: ie.clone(),
+            ie,
             observacao: p.observacao.clone().unwrap_or_default(),
             tentou_salvar: false,
             papeis,
@@ -406,7 +421,7 @@ pub fn mostrar(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut E
     if let Some((pessoa, nome)) = estado.confirmar_exclusao.clone() {
         let resposta = cardeal_ui::organisms::dialogo_confirmacao(
             ui.ctx(),
-            "Excluir cliente",
+            "Excluir pessoa",
             &format!(
                 "Tem certeza que quer excluir \"{nome}\"? O cadastro sai da busca padrão, mas \
                  nada é apagado — dá pra reativar depois, se precisar.",
@@ -425,7 +440,7 @@ pub fn mostrar(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut E
 fn lista(ui: &mut egui::Ui, motor: &Motor, sessao: &Sessao, estado: &mut EstadoTelaClientes) {
     if estado.pessoas.is_empty() {
         let msg = if estado.busca.trim().is_empty() {
-            "Nenhum cliente cadastrado ainda."
+            "Ninguém cadastrado neste grupo ainda."
         } else {
             "Nenhuma pessoa para essa busca."
         };
@@ -582,16 +597,23 @@ fn dialogo(ctx: &egui::Context, motor: &Motor, sessao: &Sessao, estado: &mut Est
                         &mut f.documento,
                     )
                     .mascara(Mascara::Documento)
-                    .somente_leitura(leitura || f.modo == Modo::Editar),
+                    .somente_leitura(leitura),
                 );
             });
             ui.add_space(Espaco::E12);
 
             if pj {
-                ui.add(
-                    Campo::novo("Nome fantasia (opcional)", &mut f.nome_fantasia)
-                        .somente_leitura(leitura),
-                );
+                ui.columns(2, |c| {
+                    c[0].add(
+                        Campo::novo("Nome fantasia (opcional)", &mut f.nome_fantasia)
+                            .somente_leitura(leitura),
+                    );
+                    c[1].add(
+                        Campo::novo("Inscrição estadual (opcional)", &mut f.ie)
+                            .marcador("Número ou ISENTO")
+                            .somente_leitura(leitura),
+                    );
+                });
                 ui.add_space(Espaco::E12);
             }
 
@@ -766,7 +788,7 @@ fn criar(ctx: &egui::Context, motor: &Motor, sessao: &Sessao, estado: &mut Estad
         return;
     };
     if f.nome.trim().is_empty() {
-        notificar(ctx, Notificacao::aviso("Informe o nome do cliente."));
+        notificar(ctx, Notificacao::aviso("Informe o nome."));
         return;
     }
     let marcados: Vec<Papel> = GRUPOS
@@ -812,6 +834,7 @@ fn criar(ctx: &egui::Context, motor: &Motor, sessao: &Sessao, estado: &mut Estad
         endereco: montar_endereco_inicial(f),
         contato: contato_inicial,
     };
+    let f_ie = f.ie.trim().to_owned();
     match motor.executar(sessao, "clientes.criar_pessoa.v1", &cmd) {
         Ok(r) => {
             let r: PessoaCadastrada = r;
@@ -828,8 +851,18 @@ fn criar(ctx: &egui::Context, motor: &Motor, sessao: &Sessao, estado: &mut Estad
                 ) {
                     notificar(
                         ctx,
-                        Notificacao::aviso("Cliente criado, mas o e-mail não foi salvo")
+                        Notificacao::aviso("Pessoa cadastrada, mas o e-mail não foi salvo")
                             .detalhe(e.mensagem),
+                    );
+                }
+            }
+            if pj && !f_ie.is_empty() {
+                if let Err(e) = definir_documento(motor, sessao, r.pessoa, TipoDocumento::Ie, &f_ie)
+                {
+                    notificar(
+                        ctx,
+                        Notificacao::aviso("Cadastrado, mas a inscrição estadual não foi salva")
+                            .detalhe(e),
                     );
                 }
             }
@@ -862,25 +895,74 @@ fn salvar(ctx: &egui::Context, motor: &Motor, sessao: &Sessao, estado: &mut Esta
         return;
     };
     if f.nome.trim().is_empty() {
-        notificar(ctx, Notificacao::aviso("Informe o nome do cliente."));
+        notificar(ctx, Notificacao::aviso("Informe o nome."));
         return;
     }
     let Some(id) = f.pessoa else { return };
-    let novos_grupos: Vec<Papel> = GRUPOS
-        .iter()
-        .zip(f.grupos.iter().zip(f.grupos_originais))
-        .filter_map(|((p, _), (agora, antes))| (*agora && !antes).then_some(*p))
-        .collect();
-    for papel in novos_grupos {
-        if let Err(e) = motor.executar(
+    if !f.grupos.contains(&true) {
+        notificar(
+            ctx,
+            Notificacao::aviso("Deixe pelo menos um grupo marcado."),
+        );
+        return;
+    }
+    // Documento primeiro: se o número estiver errado ou for de outra pessoa, o formulário
+    // continua aberto para corrigir, sem ter salvo o resto pela metade.
+    let pj = matches!(f.tipo, Some(TipoPessoa::Juridica));
+    let mut documentos = Vec::new();
+    if f.documento.trim() != f.documento_original.trim() {
+        let digitos = cardeal_kernel::texto::somente_digitos(&f.documento);
+        let cnpj = if digitos.is_empty() {
+            pj
+        } else {
+            digitos.len() > 11
+        };
+        let tipo = if cnpj {
+            TipoDocumento::Cnpj
+        } else {
+            TipoDocumento::Cpf
+        };
+        documentos.push((tipo, f.documento.trim().to_owned()));
+    }
+    if f.ie.trim() != f.ie_original.trim() {
+        documentos.push((TipoDocumento::Ie, f.ie.trim().to_owned()));
+    }
+    for (tipo, numero) in documentos {
+        if let Err(e) = definir_documento(motor, sessao, id, tipo, &numero) {
+            notificar(ctx, Notificacao::erro(e));
+            return;
+        }
+    }
+    let mudaram = |marcado: bool| -> Vec<Papel> {
+        GRUPOS
+            .iter()
+            .zip(f.grupos.iter().zip(f.grupos_originais))
+            .filter_map(|((p, _), (agora, antes))| {
+                (*agora == marcado && antes != marcado).then_some(*p)
+            })
+            .collect()
+    };
+    // Primeiro entra nos novos, depois sai dos antigos: trocar de grupo não passa por zero.
+    for papel in mudaram(true) {
+        let r: Result<mod_clientes::PapelFoiAdicionado, _> = motor.executar(
             sessao,
             "clientes.adicionar_papel.v1",
             &AdicionarPapel { pessoa: id, papel },
-        ) {
-            notificar(
-                ctx,
-                Notificacao::aviso("Um grupo não foi salvo").detalhe(e.mensagem),
-            );
+        );
+        if let Err(e) = r {
+            notificar(ctx, Notificacao::erro(e.mensagem));
+            return;
+        }
+    }
+    for papel in mudaram(false) {
+        let r: Result<(), _> = motor.executar(
+            sessao,
+            "clientes.remover_papel.v1",
+            &mod_clientes::RemoverPapel { pessoa: id, papel },
+        );
+        if let Err(e) = r {
+            notificar(ctx, Notificacao::erro(e.mensagem));
+            return;
         }
     }
     let cmd = EditarPessoa {
@@ -911,7 +993,7 @@ fn salvar(ctx: &egui::Context, motor: &Motor, sessao: &Sessao, estado: &mut Esta
                 ) {
                     notificar(
                         ctx,
-                        Notificacao::aviso("Cliente atualizado, mas o telefone não foi salvo")
+                        Notificacao::aviso("Cadastro atualizado, mas o telefone não foi salvo")
                             .detalhe(e.mensagem),
                     );
                 }
@@ -930,7 +1012,7 @@ fn salvar(ctx: &egui::Context, motor: &Motor, sessao: &Sessao, estado: &mut Esta
                 ) {
                     notificar(
                         ctx,
-                        Notificacao::aviso("Cliente atualizado, mas o e-mail não foi salvo")
+                        Notificacao::aviso("Cadastro atualizado, mas o e-mail não foi salvo")
                             .detalhe(e.mensagem),
                     );
                 }
@@ -964,7 +1046,7 @@ fn salvar(ctx: &egui::Context, motor: &Motor, sessao: &Sessao, estado: &mut Esta
                     ) {
                         notificar(
                             ctx,
-                            Notificacao::aviso("Cliente atualizado, mas o endereço não foi salvo")
+                            Notificacao::aviso("Cadastro atualizado, mas o endereço não foi salvo")
                                 .detalhe(e.mensagem),
                         );
                     }
@@ -973,10 +1055,30 @@ fn salvar(ctx: &egui::Context, motor: &Motor, sessao: &Sessao, estado: &mut Esta
 
             estado.abrir_detalhe(motor, sessao, id);
             estado.carregar(motor, sessao);
-            notificar(ctx, Notificacao::sucesso("Cliente atualizado"));
+            notificar(ctx, Notificacao::sucesso("Cadastro atualizado"));
         }
         Err(e) => notificar(ctx, Notificacao::erro(e.mensagem)),
     }
+}
+
+fn definir_documento(
+    motor: &Motor,
+    sessao: &Sessao,
+    pessoa: Id,
+    tipo: TipoDocumento,
+    numero: &str,
+) -> Result<(), String> {
+    motor
+        .executar(
+            sessao,
+            "clientes.definir_documento.v1",
+            &mod_clientes::DefinirDocumento {
+                pessoa,
+                tipo,
+                numero: numero.to_owned(),
+            },
+        )
+        .map_err(|e| e.mensagem)
 }
 
 fn excluir(
@@ -1001,7 +1103,7 @@ fn excluir(
                 estado.form = None;
             }
             estado.carregar(motor, sessao);
-            notificar(ctx, Notificacao::sucesso("Cliente excluído"));
+            notificar(ctx, Notificacao::sucesso("Pessoa excluída"));
         }
         Err(e) => notificar(ctx, Notificacao::erro(e.mensagem)),
     }
@@ -1016,5 +1118,50 @@ impl EstadoTelaClientes {
             let id = p.pessoa;
             self.abrir_detalhe(motor, sessao, id);
         }
+    }
+}
+
+#[cfg(test)]
+mod testes_de_edicao {
+    use super::*;
+    use crate::testes_comum::motor_de_teste;
+
+    #[test]
+    fn editar_troca_de_grupo_e_completa_cnpj_e_inscricao() {
+        let t = motor_de_teste();
+        let criada: PessoaCadastrada = t
+            .motor
+            .executar(
+                &t.sessao,
+                "clientes.criar_pessoa.v1",
+                &CriarPessoa {
+                    tipo: TipoPessoa::Juridica,
+                    nome: "Oficina Alfa".into(),
+                    nome_fantasia: None,
+                    papel_inicial: Papel::Cliente,
+                    documento_tipo: None,
+                    documento_numero: None,
+                    data_nascimento: None,
+                    endereco: None,
+                    contato: None,
+                },
+            )
+            .unwrap();
+        let mut estado = EstadoTelaClientes::default();
+        estado.abrir_detalhe(&t.motor, &t.sessao, criada.pessoa);
+        let f = estado.form.as_mut().unwrap();
+        f.modo = Modo::Editar;
+        let indice = |papel| GRUPOS.iter().position(|(p, _)| *p == papel).unwrap();
+        f.grupos[indice(Papel::Cliente)] = false;
+        f.grupos[indice(Papel::Fornecedor)] = true;
+        f.documento = "11.222.333/0001-81".into();
+        f.ie = "255.123.456".into();
+        salvar(&egui::Context::default(), &t.motor, &t.sessao, &mut estado);
+
+        let f = estado.form.as_ref().unwrap();
+        assert_eq!(f.documento, "11222333000181");
+        assert_eq!(f.ie, "255123456");
+        assert!(f.grupos[indice(Papel::Fornecedor)]);
+        assert!(!f.grupos[indice(Papel::Cliente)]);
     }
 }

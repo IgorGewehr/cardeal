@@ -66,9 +66,10 @@ pub use cadastro::{Contato, DocumentoPessoa, Endereco, TipoContato, TipoDocument
 pub use comandos::{adicionar_contato_comum, criar_pessoa_comum};
 pub use comandos::{
     AdicionarContato, AdicionarEndereco, AdicionarPapel, ContatoFoiAdicionado, ContatoInicial,
-    CriarPessoa, DefinirLimiteCredito, DesativarPessoa, EditarPessoa, EnderecoFoiAdicionado,
-    EnderecoInicial, ImportarPessoas, LimiteCreditoDefinido, PapelFoiAdicionado, PessoaCadastrada,
-    PessoaDesativada, PessoaEditada, PessoaReativada, PessoasImportadas, ReativarPessoa,
+    CriarPessoa, DefinirDocumento, DefinirLimiteCredito, DesativarPessoa, EditarPessoa,
+    EnderecoFoiAdicionado, EnderecoInicial, ImportarPessoas, LimiteCreditoDefinido,
+    PapelFoiAdicionado, PessoaCadastrada, PessoaDesativada, PessoaEditada, PessoaReativada,
+    PessoasImportadas, ReativarPessoa, RemoverPapel,
 };
 #[cfg(feature = "sqlite")]
 pub use consultas::{

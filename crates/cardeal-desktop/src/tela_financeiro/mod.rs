@@ -988,12 +988,14 @@ enum FiltroGrupo {
 }
 
 /// Os grupos de pessoas que o Financeiro lista, com o nome no filtro.
-const GRUPOS_DE_PESSOAS: [(Papel, &str); 5] = [
+const GRUPOS_DE_PESSOAS: [(Papel, &str); 7] = [
     (Papel::Cliente, "Clientes"),
     (Papel::Fornecedor, "Fornecedores"),
     (Papel::Funcionario, "Funcionários"),
     (Papel::Socio, "Sócios"),
     (Papel::Banco, "Bancos"),
+    (Papel::Transportadora, "Transportadoras"),
+    (Papel::Vendedor, "Vendedores"),
 ];
 
 /// Recorte de categoria da lista de parcelas.

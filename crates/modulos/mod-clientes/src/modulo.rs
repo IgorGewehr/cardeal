@@ -6,8 +6,9 @@ use cardeal_modkit::{Manifesto, Modulo, Registro};
 use cardeal_storage::ConjuntoMigracoes;
 
 use crate::comandos::{
-    AdicionarContato, AdicionarEndereco, AdicionarPapel, CriarPessoa, DefinirLimiteCredito,
-    DesativarPessoa, EditarPessoa, ImportarPessoas, ReativarPessoa,
+    AdicionarContato, AdicionarEndereco, AdicionarPapel, CriarPessoa, DefinirDocumento,
+    DefinirLimiteCredito, DesativarPessoa, EditarPessoa, ImportarPessoas, ReativarPessoa,
+    RemoverPapel,
 };
 use crate::consultas::{DetalhePessoa, PessoasPorPapel, PreviaDaImportacaoDePessoas};
 use crate::manifesto::MANIFESTO;
@@ -30,6 +31,8 @@ impl Modulo for ModuloClientes {
             .comando::<CriarPessoa>("clientes.criar_pessoa.v1")
             .comando::<EditarPessoa>("clientes.editar_pessoa.v1")
             .comando::<AdicionarPapel>("clientes.adicionar_papel.v1")
+            .comando::<RemoverPapel>("clientes.remover_papel.v1")
+            .comando::<DefinirDocumento>("clientes.definir_documento.v1")
             .comando::<DefinirLimiteCredito>("clientes.definir_limite_credito.v1")
             .comando::<AdicionarContato>("clientes.adicionar_contato.v1")
             .comando::<AdicionarEndereco>("clientes.adicionar_endereco.v1")

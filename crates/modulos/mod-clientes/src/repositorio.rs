@@ -325,6 +325,20 @@ impl<'a, 'b> RepositorioClientes<'a, 'b> {
         Ok(())
     }
 
+    /// Apaga os documentos de um tipo de uma pessoa (antes de gravar o que vale agora).
+    ///
+    /// # Errors
+    /// [`CodigoErro::FALHA_INTERNA`] em erro do SQLite.
+    pub fn apagar_documentos_do_tipo(&mut self, pessoa: Id, tipo: TipoDocumento) -> Resultado<()> {
+        self.conn()
+            .execute(
+                "DELETE FROM clientes_documento WHERE pessoa = ?1 AND tipo = ?2",
+                params![blob(pessoa), tipo_documento_txt(tipo)],
+            )
+            .map_err(persist)?;
+        Ok(())
+    }
+
     /// Os documentos de uma pessoa, na ordem em que foram cadastrados.
     ///
     /// # Errors

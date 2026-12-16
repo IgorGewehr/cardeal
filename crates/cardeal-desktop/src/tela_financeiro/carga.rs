@@ -143,7 +143,13 @@ impl EstadoTelaFinanceiro {
             (Papel::Cliente, ids(&self.clientes)),
             (Papel::Fornecedor, ids(&self.fornecedores)),
         ];
-        for papel in [Papel::Funcionario, Papel::Socio, Papel::Banco] {
+        for papel in [
+            Papel::Funcionario,
+            Papel::Socio,
+            Papel::Banco,
+            Papel::Transportadora,
+            Papel::Vendedor,
+        ] {
             if let Ok(v) = motor.consultar(
                 sessao,
                 "clientes.pessoas_por_papel.v1",

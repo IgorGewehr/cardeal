@@ -916,3 +916,167 @@ fn importar_pessoas_cria_com_contatos_endereco_e_limite_e_nao_duplica() {
         .unwrap_err();
     assert_eq!(erro.codigo, CodigoErro::SEM_PERMISSAO);
 }
+
+#[test]
+fn tirar_de_um_grupo_tira_da_lista_e_o_ultimo_grupo_fica() {
+    let (_dir, arm, empresa) = base();
+    let d = Despachante::construir(&[&ModuloClientes]).unwrap();
+    let s = sessao(
+        empresa,
+        &[
+            "clientes.pessoa.criar",
+            "clientes.pessoa.ver",
+            "clientes.papel.gerenciar",
+        ],
+    );
+    let pessoa = criar_pessoa(&d, &arm, empresa, &s);
+    let amb = ambiente(empresa);
+    let papel = Papel::Fornecedor;
+    d.executar_comando(
+        "clientes.adicionar_papel.v1",
+        &carga(&AdicionarPapel { pessoa, papel }),
+        &s,
+        &amb,
+        arm.escritor(),
+    )
+    .unwrap();
+    let remover = |papel| {
+        d.executar_comando(
+            "clientes.remover_papel.v1",
+            &carga(&mod_clientes::RemoverPapel { pessoa, papel }),
+            &s,
+            &amb,
+            arm.escritor(),
+        )
+    };
+    remover(Papel::Fornecedor).unwrap();
+    let saida = d
+        .executar_consulta(
+            "clientes.pessoas_por_papel.v1",
+            &carga(&PessoasPorPapel { papel, busca: None }),
+            &s,
+            &amb,
+            arm.leitor(),
+        )
+        .unwrap();
+    let itens: Vec<ItemPessoa> = postcard::from_bytes(&saida).unwrap();
+    assert!(itens.is_empty());
+    remover(Papel::Fornecedor).expect("repetir não é erro");
+
+    let detalhe: Option<PessoaDetalhada> = postcard::from_bytes(
+        &d.executar_consulta(
+            "clientes.detalhe_pessoa.v1",
+            &carga(&DetalhePessoa { pessoa }),
+            &s,
+            &amb,
+            arm.leitor(),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let ultimo = detalhe
+        .unwrap()
+        .pessoa
+        .papeis
+        .into_iter()
+        .find(|p| p.ativo)
+        .unwrap();
+    assert_eq!(
+        remover(ultimo.papel).unwrap_err().codigo,
+        CodigoErro::VALOR_INVALIDO
+    );
+}
+
+#[test]
+fn documento_e_inscricao_estadual_entram_depois_do_cadastro() {
+    let (_dir, arm, empresa) = base();
+    let d = Despachante::construir(&[&ModuloClientes]).unwrap();
+    let s = sessao(
+        empresa,
+        &[
+            "clientes.pessoa.criar",
+            "clientes.pessoa.ver",
+            "clientes.pessoa.editar",
+        ],
+    );
+    let amb = ambiente(empresa);
+    let nova = |nome: &str| -> Id {
+        let saida = d
+            .executar_comando(
+                "clientes.criar_pessoa.v1",
+                &carga(&CriarPessoa {
+                    tipo: TipoPessoa::Juridica,
+                    nome: nome.to_owned(),
+                    nome_fantasia: None,
+                    papel_inicial: Papel::Cliente,
+                    documento_tipo: None,
+                    documento_numero: None,
+                    data_nascimento: None,
+                    endereco: None,
+                    contato: None,
+                }),
+                &s,
+                &amb,
+                arm.escritor(),
+            )
+            .unwrap();
+        postcard::from_bytes::<PessoaCadastrada>(&saida)
+            .unwrap()
+            .pessoa
+    };
+    let (a, b) = (nova("Alfa LTDA"), nova("Beta LTDA"));
+    let definir = |pessoa, tipo, numero: &str| {
+        d.executar_comando(
+            "clientes.definir_documento.v1",
+            &carga(&mod_clientes::DefinirDocumento {
+                pessoa,
+                tipo,
+                numero: numero.to_owned(),
+            }),
+            &s,
+            &amb,
+            arm.escritor(),
+        )
+    };
+    let numeros = |pessoa| -> Vec<(TipoDocumento, String)> {
+        let saida = d
+            .executar_consulta(
+                "clientes.detalhe_pessoa.v1",
+                &carga(&DetalhePessoa { pessoa }),
+                &s,
+                &amb,
+                arm.leitor(),
+            )
+            .unwrap();
+        let p: Option<PessoaDetalhada> = postcard::from_bytes(&saida).unwrap();
+        p.unwrap()
+            .documentos
+            .into_iter()
+            .map(|x| (x.tipo, x.numero))
+            .collect()
+    };
+
+    definir(a, TipoDocumento::Cnpj, "11.222.333/0001-81").unwrap();
+    definir(a, TipoDocumento::Cnpj, "11222333000181").expect("salvar de novo o mesmo");
+    assert_eq!(
+        numeros(a),
+        [(TipoDocumento::Cnpj, "11222333000181".to_owned())]
+    );
+    assert!(
+        definir(a, TipoDocumento::Cnpj, "11222333000182").is_err(),
+        "dígito errado"
+    );
+    assert_eq!(
+        definir(b, TipoDocumento::Cnpj, "11222333000181")
+            .unwrap_err()
+            .codigo,
+        CodigoErro::DUPLICADO
+    );
+
+    definir(a, TipoDocumento::Ie, "isento").unwrap();
+    definir(b, TipoDocumento::Ie, "ISENTO").expect("duas empresas podem ser isentas");
+    definir(b, TipoDocumento::Ie, "255.123.456").unwrap();
+    assert_eq!(numeros(b), [(TipoDocumento::Ie, "255123456".to_owned())]);
+    definir(b, TipoDocumento::Ie, "").unwrap();
+    assert!(numeros(b).is_empty());
+}

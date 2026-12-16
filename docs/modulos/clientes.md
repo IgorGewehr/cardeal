@@ -496,3 +496,10 @@ CREATE TABLE clientes_carteira (
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX clientes_carteira_cliente ON clientes_carteira(cliente);
 ```
+
+## Ajustes de 16/12/2026
+
+- `clientes.remover_papel.v1` tira a pessoa de um grupo (desativa o papel; o último grupo fica).
+- `clientes.definir_documento.v1` informa ou corrige CPF, CNPJ e inscrição estadual depois do
+  cadastro. A IE decide o `indIEDest` da NF-e; ela não é única (várias pessoas são `ISENTO`), por
+  isso o índice único de documentos a exclui (migração v5).

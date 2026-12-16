@@ -12,10 +12,12 @@ mod adicionar_contato;
 mod adicionar_endereco;
 mod adicionar_papel;
 mod criar_pessoa;
+mod definir_documento;
 mod definir_limite_credito;
 mod desativar_pessoa;
 mod editar_pessoa;
 mod importar_pessoas;
+mod remover_papel;
 
 #[cfg(feature = "sqlite")]
 pub use adicionar_contato::adicionar_contato_comum;
@@ -25,7 +27,9 @@ pub use adicionar_papel::{AdicionarPapel, PapelFoiAdicionado};
 #[cfg(feature = "sqlite")]
 pub use criar_pessoa::criar_pessoa_comum;
 pub use criar_pessoa::{ContatoInicial, CriarPessoa, EnderecoInicial, PessoaCadastrada};
+pub use definir_documento::DefinirDocumento;
 pub use definir_limite_credito::{DefinirLimiteCredito, LimiteCreditoDefinido};
 pub use desativar_pessoa::{DesativarPessoa, PessoaDesativada, PessoaReativada, ReativarPessoa};
 pub use editar_pessoa::{EditarPessoa, PessoaEditada};
 pub use importar_pessoas::{ImportarPessoas, PessoasImportadas};
+pub use remover_papel::RemoverPapel;

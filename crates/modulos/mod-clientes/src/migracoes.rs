@@ -112,6 +112,26 @@ ALTER TABLE clientes_papel_nova RENAME TO clientes_papel;
 CREATE INDEX clientes_papel_tipo ON clientes_papel(empresa, papel) WHERE ativo = 1;
 ";
 
+/// A unicidade do documento vale para quem identifica a pessoa; a inscrição estadual não
+/// (várias empresas são `ISENTO`, e o mesmo número existe em UFs diferentes).
+const SQL_IE_REPETIVEL: &str = r"
+CREATE TABLE clientes_documento_nova (
+    id                  BLOB PRIMARY KEY,
+    empresa             BLOB    NOT NULL,
+    pessoa              BLOB    NOT NULL REFERENCES clientes_pessoa(id),
+    tipo                TEXT    NOT NULL CHECK (tipo IN ('Cpf','Cnpj','Rg','Ie','Im','Passaporte')),
+    numero              TEXT    NOT NULL,
+    orgao_emissor       TEXT,
+    validado_sefaz_em   INTEGER
+) STRICT;
+INSERT INTO clientes_documento_nova
+    SELECT id, empresa, pessoa, tipo, numero, orgao_emissor, validado_sefaz_em FROM clientes_documento;
+DROP TABLE clientes_documento;
+ALTER TABLE clientes_documento_nova RENAME TO clientes_documento;
+CREATE UNIQUE INDEX clientes_documento_unico ON clientes_documento(empresa, tipo, numero)
+    WHERE tipo <> 'Ie';
+";
+
 const MIGRACOES: &[Migracao] = &[
     Migracao {
         versao: 1,
@@ -135,6 +155,12 @@ const MIGRACOES: &[Migracao] = &[
         versao: 4,
         nome: "clientes_papel_banco",
         sql: SQL_PAPEL_BANCO,
+        tipo: TipoMigracao::Esquema,
+    },
+    Migracao {
+        versao: 5,
+        nome: "clientes_ie_repetivel",
+        sql: SQL_IE_REPETIVEL,
         tipo: TipoMigracao::Esquema,
     },
 ];
