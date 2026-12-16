@@ -991,6 +991,13 @@ pub(crate) mod sqlite {
                     })?;
                     return Ok(Parar::Nao);
                 }
+                // `ERR` é o sefaz-api dizendo que não conseguiu falar com a SEFAZ (TLS, rede): não é
+                // recusa, então não gasta tentativa — senão uma pane de horas trava a nota.
+                Ok(ret) if ret.codigo == "ERR" => {
+                    let motivo = format!("não deu para dar ciência agora: {}", ret.motivo);
+                    adiar(x, &n.chave, motivo, false)?;
+                    return Ok(Parar::Nao);
+                }
                 Ok(ret) => {
                     let motivo = format!("a ciência foi recusada ({}): {}", ret.codigo, ret.motivo);
                     adiar(x, &n.chave, motivo, true)?;

@@ -596,6 +596,46 @@ fn ciencia_fora_do_prazo_pede_o_xml_ao_fornecedor_e_sai_da_espera_ao_importar() 
     );
 }
 
+#[test]
+fn falha_de_conexao_com_a_sefaz_nao_gasta_tentativa_de_ciencia() {
+    let m = Mundo::novo(AmbienteFiscal::Producao);
+    let resumida = chave('4');
+    m.sim.semear_documento(
+        1,
+        TipoDfe::ResumoDaNota,
+        &ChaveAcesso::nova(&resumida).unwrap(),
+        resumo(&resumida, 1),
+    );
+    // Mais falhas do que o limite de tentativas da ciência.
+    for _ in 0..8 {
+        m.sim.programar(cardeal_fiscal::RetornoSefaz {
+            situacao: cardeal_fiscal::SituacaoRetorno::Erro,
+            codigo: "ERR".into(),
+            motivo: "unable to get local issuer certificate".into(),
+            chave: None,
+            protocolo: None,
+            recebido_em: None,
+            xml: None,
+            xml_assinado: None,
+            xml_cancelamento: None,
+            erros: vec![],
+            nao_enviado: false,
+        });
+        m.buscar().unwrap();
+        let s = m.situacao();
+        assert!(s.notas[0].ciencia_em.is_none());
+        assert!(s.notas[0]
+            .motivo
+            .as_deref()
+            .unwrap()
+            .starts_with("não deu para dar ciência agora"));
+        m.ja_pode();
+    }
+    // A conexão voltou: a ciência sai.
+    m.buscar().unwrap();
+    assert!(m.situacao().notas[0].ciencia_em.is_some());
+}
+
 /// Uma chave de NF-e (modelo 55) com o último dígito `n`.
 fn chave_55(n: char) -> String {
     format!("4326114554391500018155001000004598100000{n}{n}{n}{n}")

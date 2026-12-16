@@ -380,7 +380,21 @@ const MIGRACOES: &[Migracao] = &[
         sql: SQL_V15,
         tipo: TipoMigracao::Esquema,
     },
+    Migracao {
+        versao: 16,
+        nome: "compras_ciencia_destravada",
+        sql: SQL_V16,
+        tipo: TipoMigracao::Dados,
+    },
 ];
+
+/// v16: falha de conexão com a SEFAZ (`ERR`) contava como recusa da ciência, e cinco delas
+/// tiravam a nota da fila. Devolve essas notas à fila.
+const SQL_V16: &str = "
+UPDATE compras_dfe_nota SET tentativas = 0, proxima_tentativa = 0
+WHERE estado = 'Aguardando' AND ciencia_em IS NULL
+  AND motivo LIKE 'a ciência foi recusada (ERR)%';
+";
 
 /// v15: a manifestação conclusiva das NF-e recebidas (`crate::manifestacao`): uma linha por
 /// nota e tipo, com o pedido, o que a SEFAZ respondeu e o XML do evento registrado.
